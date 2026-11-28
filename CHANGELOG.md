@@ -1,0 +1,48 @@
+# 변경 기록 (CHANGELOG)
+
+이 프로젝트의 주요 변경을 기록한다.
+
+- 형식: [Keep a Changelog 1.1.0](https://keepachangelog.com/ko/1.1.0/)
+- 버전: [SemVer](https://semver.org/lang/ko/) 0.x를 로드맵 Phase에 맞춘다 — `v0.1.0` = Phase 0(설계) 완료 … `v1.0.0` = Phase 7(게임화) 완료. 자세한 규칙은 [docs/BRANCH-STRATEGY.md §6](docs/BRANCH-STRATEGY.md#6-태그와-릴리스).
+- 분류: `추가`(Added) · `변경`(Changed) · `폐기 예정`(Deprecated) · `제거`(Removed) · `수정`(Fixed) · `보안`(Security)
+
+## 기록 규칙
+
+- **PR마다** 사용자에게 보이는 변경이 있으면 `[Unreleased]` 아래 해당 분류에 한 줄 추가한다. 끝에 PR 번호를 단다: `(#12)`
+- 컴포넌트를 앞에 굵게 적는다: **arena** · **red** · **blue** · **deception** · **orchestrator** · **infra** · **reports** · **catalog** · **docs** · **repo**
+- 취약 경로·미끼와 관련된 항목은 ID를 함께 적는다: `경로 C`, `HT-03`
+- Phase를 마치면 `[Unreleased]`를 `[0.N.0] - YYYY-MM-DD`로 바꾸고, 그 커밋에 태그를 단다. 맨 아래 비교 링크도 갱신한다.
+- 포맷·오타 같은 사소한 변경, CI·내부 리팩터링만 있는 PR은 적지 않아도 된다.
+
+---
+
+## [Unreleased]
+
+> Phase 0 — 설계. 완료되면 `v0.1.0`으로 릴리스한다. (완료 조건: [DESIGN §7](docs/DESIGN.md#7-로드맵과-문서-연결))
+
+### 추가
+- **docs** 기만형 허니팟 설계안 `DECEPTION.md` — 미끼 카탈로그(HT-01~07), 카나리 이벤트 스키마, 판정 확장(`TRAPPED`), ATT&CK·Engage 매핑, 가드레일
+- **docs** 상세 설계 `DESIGN.md` — 컨테이너·네트워크(`backend-net`·`arena-internal`·`arena-dns`), 라운드 상태 머신, 판정 우선순위, MTTD, 이벤트·원장·증거 스키마, 디렉터리별 인터페이스, Preflight
+- **docs** `DESIGN.md` 설계 결정 기록(D1~D11), 코어 규칙/런타임 바인딩 분리, 카탈로그 데이터 모델, Phase 7 게임화 (#2)
+- **docs** `DESIGN.md` 학습 단계(Tier T1·T2·T3) 구분, 디렉터리·로드맵에 Tier 표시 (#2)
+- **docs** 세미나 운영 가이드 `SEMINAR.md` — 교육 철학, 회차 흐름, 커리큘럼, 학습 효과 측정, 배포 범위 (#2)
+- **docs** 면접 대비 `INTERVIEW-PREP.md` — 경로 A·B·C, 판정 로직·기만 레이어·Docker 아키텍처 질문 (#2)
+- **docs** `VULN-CATALOG.md`를 방어 관점으로 재작성 — 경로 색인, 경로 A(SSH 약한 비밀번호)·B(웹 입력을 통한 서버 명령 실행)·C(설정 파일 노출 + 비밀번호 재사용), 미끼 HT-02·HT-04 설명 (#2)
+- **catalog** `catalog/` 데이터 모델 신설 — JSON Schema(path·decoy·host·event), `hosts.yaml`, 판정 적합성 테스트 벡터 `rules/verdict-cases.yaml` (#2)
+- **catalog** 경로 정본 `paths/A.yaml`·`B.yaml`·`C.yaml`, 미끼 정본 `decoys/HT-02.yaml`·`HT-04.yaml` — 모두 스키마 검증 통과 (#2)
+- **catalog** path 스키마에 세미나 필드(회차·방어 교훈·퀴즈) 추가 (#2)
+- **repo** 커밋 컨벤션 `docs/COMMIT-CONVENTION.md`, 기여 가이드 `CONTRIBUTING.md`, 커밋 템플릿 `.gitmessage` (#1)
+- **repo** 변경 기록 `CHANGELOG.md`
+- **repo** 초기 스캐폴드 — README(아레나 개요·게임 규칙·로드맵·안전 및 윤리), 폴더별 README, `.gitignore`
+
+### 변경
+- **docs** `DECEPTION.md` §11 열린 질문 확정 — 미끼 추적(시드 확률), 배치 시점(R1 후), MTTD 기준(자기 보고 + 감사 로그 검증), 비콘 열람(참조 URL 요청)
+- **docs** README 로드맵에 Phase 7(게임화) 추가 (#2)
+
+---
+
+<!-- 비교 링크: 첫 릴리스 후 아래처럼 바꾼다
+[Unreleased]: https://github.com/Jisu0917/spear-and-shield/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Jisu0917/spear-and-shield/releases/tag/v0.1.0
+-->
+[Unreleased]: https://github.com/Jisu0917/spear-and-shield/commits/main

@@ -64,6 +64,7 @@
 spear-and-shield/
 ├── README.md                  # 이 문서
 ├── CONTRIBUTING.md            # 기여 가이드 (작업 흐름 · 브랜치 · PR · 안전 체크리스트)
+├── CHANGELOG.md               # 변경 기록 (Phase 릴리스별)
 ├── catalog/                   # 📚 경로·미끼·호스트·판정 규칙의 정본 데이터 (YAML + JSON Schema) — 아레나와 게임이 공유
 ├── docs/
 │   ├── DESIGN.md              # 상세 설계 (아키텍처 · 오케스트레이터 · 로드맵)
