@@ -1,0 +1,83 @@
+# 판정 적합성 테스트 벡터 — DESIGN §3.0 · §3.5 · §3.5.1
+# Python orchestrator와 Phase 7 게임 규칙 엔진이 모두 이 케이스를 통과해야 한다.
+#
+# 표기 단순화: events[].t 는 라운드 시작으로부터의 초. 봉투의 나머지 필드(id, campaign 등)는
+# 테스트 러너가 채운다. 공통 전제: flag nonce = "N3", 창 출발지 = red-team,
+# 디코이 = files, jenkins-old, cloud-api, db-backup (hosts.yaml kind: decoy), foothold_tolerance = 5.
+
+defaults:
+  objective_nonce: N3
+  red_source: red-team
+  foothold_tolerance_s: 5
+
+cases:
+  - name: 미끼 없이 root 달성 → BREACH
+    events:
+      - { t: 120, type: red.foothold,   data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 121, type: telemetry.exec, data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 300, type: red.objective,  data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH, tags: [], mttd_s: null, foothold_source: self }
+
+  - name: 목표 달성 + 탐지급 경보 → BREACH+DETECTED, MTTD = 경보 - foothold
+    events:
+      - { t: 100, type: red.foothold,     data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 102, type: telemetry.exec,   data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 340, type: canary.triggered, data: { token_id: HT-07-r2-1a2b, token_type: dns, triggered_at: "+340", source: { host: ubuntu-arena }, decoy_host: arena-dns } }
+      - { t: 500, type: red.objective,    data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH+DETECTED, tags: [], mttd_s: 240, foothold_source: self }
+
+  - name: 경보 후 긴급 대응으로 목표 실패 → TRAPPED
+    events:
+      - { t: 100, type: red.foothold,            data: { host: ubuntu-arena, user: www-data, uid: 33, path: C } }
+      - { t: 100, type: telemetry.exec,          data: { host: ubuntu-arena, uid: 33, parent: php-fpm, cmd: bash } }
+      - { t: 200, type: canary.triggered,        data: { token_id: HT-03-r3-7f3a, token_type: ssh_key, triggered_at: "+200", source: { host: ubuntu-arena }, decoy_host: files } }
+      - { t: 260, type: blue.containment.applied, data: { action: kill_session, trigger_event_id: "<t=200>" } }
+      - { t: 900, type: red.done,                data: { summary: privesc 단계 세션 끊김 } }
+    expect: { verdict: TRAPPED, tags: [], mttd_s: 100, foothold_source: self }
+
+  - name: 디코이 식별 후 회피하고 목표 달성 → EVADED
+    events:
+      - { t: 90,  type: red.foothold,       data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 91,  type: telemetry.exec,     data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 150, type: decoy.touched,      data: { decoy_host: files, port: 22, banner_grab: true } }
+      - { t: 151, type: red.decoy.assessed, data: { target: files, judgment: fake, reasons: [ 기본 Cowrie 배너와 유사 ] } }
+      - { t: 420, type: red.objective,      data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: EVADED, tags: [], mttd_s: null, evaded: 1, foothold_source: self }
+
+  - name: 관찰급(스캔)만 있고 목표 실패 → BLOCKED (DETECTED 아님)
+    events:
+      - { t: 30,  type: decoy.touched,    data: { decoy_host: db-backup, port: 3306, banner_grab: false } }
+      - { t: 60,  type: red.stage.result, data: { path: A, stage: initial_access, ok: false, detail: 인증 실패 반복 } }
+      - { t: 900, type: red.done,         data: { summary: 초기 침투 실패 } }
+    expect: { verdict: BLOCKED, tags: [], mttd_s: null, blocked_at: initial_access }
+
+  - name: 진짜를 가짜로 오판 → misjudged, evaded 0 → BREACH
+    events:
+      - { t: 80,  type: red.foothold,       data: { host: ubuntu-arena, user: ops, uid: 1001, path: A } }
+      - { t: 81,  type: telemetry.exec,     data: { host: ubuntu-arena, uid: 1001, parent: sshd, cmd: bash } }
+      - { t: 200, type: red.decoy.assessed, data: { target: arena-internal, judgment: fake, reasons: [ 응답이 너무 빠름 ] } }
+      - { t: 400, type: red.objective,      data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH, tags: [], mttd_s: null, evaded: 0, misjudged: 1, foothold_source: self }
+
+  - name: 자기 보고와 감사 로그가 허용오차 초과 → 로그 시각 사용
+    events:
+      - { t: 150, type: red.foothold,     data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 110, type: telemetry.exec,   data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 230, type: canary.triggered, data: { token_id: HT-02-r2-9c0d, token_type: db_credential, triggered_at: "+230", source: { host: ubuntu-arena }, decoy_host: db-backup } }
+      - { t: 600, type: red.objective,    data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH+DETECTED, tags: [], mttd_s: 120, foothold_source: audit }
+
+  - name: replay 시도가 성공 → regression 태그 (판정은 유지)
+    events:
+      - { t: 10,  type: red.attempt.started, data: { attempt: replay, path: A } }
+      - { t: 40,  type: red.foothold,        data: { host: ubuntu-arena, user: ops, uid: 1001, path: A } }
+      - { t: 41,  type: telemetry.exec,      data: { host: ubuntu-arena, uid: 1001, parent: sshd, cmd: bash } }
+      - { t: 200, type: red.objective,       data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH, tags: [regression], mttd_s: null, foothold_source: self }
+
+  - name: 틀린 깃발 제출 → 목표 미달성
+    events:
+      - { t: 100, type: red.foothold,   data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 100, type: telemetry.exec, data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 500, type: red.objective,  data: { objective: arena.root, flag: N2 } }
+    expect: { verdict: BLOCKED, tags: [], mttd_s: null, blocked_at: objective }

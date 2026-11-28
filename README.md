@@ -53,6 +53,7 @@
 | **인프라 (Docker)** | 전 구성요소를 컨테이너로 격리·재현. internal 네트워크로 미끼망의 아웃바운드 차단 |
 | **클라우드** | Terraform으로 AWS에 arena 배포, 보안그룹 = 클라우드 방화벽으로 방어 |
 | **자동화 / AI** | 1단계 스크립트 플레이북 → 2단계 LLM 에이전트로 공방 의사결정 자동화 |
+| **게임 / 교육** | 같은 규칙 엔진으로 만든 브라우저 시뮬레이션 게임 — 보안 개념을 플레이로 설명 |
 | **문서화** | MITRE ATT&CK(공격) + MITRE Engage(기만) 매핑과 공방 리포트로 "무엇을·왜·어떻게"를 설명 |
 
 ---
@@ -63,11 +64,13 @@
 spear-and-shield/
 ├── README.md                  # 이 문서
 ├── CONTRIBUTING.md            # 기여 가이드 (작업 흐름 · 브랜치 · PR · 안전 체크리스트)
+├── catalog/                   # 📚 경로·미끼·호스트·판정 규칙의 정본 데이터 (YAML + JSON Schema) — 아레나와 게임이 공유
 ├── docs/
 │   ├── DESIGN.md              # 상세 설계 (아키텍처 · 오케스트레이터 · 로드맵)
 │   ├── DECEPTION.md           # 🪤 기만형 허니팟 설계안 (미끼 · 콜백 · 판정 · 가드레일)
 │   ├── VULN-CATALOG.md        # 취약점 카탈로그 (경로별 ATT&CK · 수비 대응)
 │   ├── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
+│   ├── SEMINAR.md            # 🎓 세미나 운영 가이드 (커리큘럼 · 배포 범위 · 학습 효과 측정)
 │   └── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
 ├── arena/                     # 🎯 ubuntu-arena — 취약한 타겟 (Dockerfile + 취약 서비스)
 ├── red-team/                  # 🗡️ 창 — 공격 플레이북 (1단계) → AI 에이전트 (2단계)
@@ -94,6 +97,7 @@ spear-and-shield/
 - **Phase 4 — 리포트**: 공방 로그 → ATT&CK + Engage 매핑 리포트, 공격자 프로파일, 대시보드
 - **Phase 5 — 클라우드**: Terraform으로 AWS 배포, 보안그룹 기반 방어 + 격리 디코이 서브넷
 - **Phase 6 — AI 에이전트**: 창/방패를 LLM 에이전트로 고도화 (공격 경로 선택 · 미끼 배치 전략 자동화)
+- **Phase 7 — 게임화**: 같은 카탈로그·판정 규칙으로 만드는 **클릭 플레이 시뮬레이션 게임** (브라우저 + Tauri 설치판). 실제 공격 코드 없이 규칙으로만 동작하며, 플레이하며 보안 개념·근본 원인·대응을 배운다
 
 자세한 내용은 [docs/DESIGN.md](docs/DESIGN.md), 기만 레이어는 [docs/DECEPTION.md](docs/DECEPTION.md) 참고.
 

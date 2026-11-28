@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sas/catalog/path.schema.json",
+  "title": "침투 경로 (catalog/paths/<ID>.yaml)",
+  "type": "object",
+  "required": ["id", "name", "stage", "host", "difficulty", "attack", "result", "rules", "learn", "detect", "harden", "respond", "linked_decoys"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*$", "description": "VULN-CATALOG 경로 ID" },
+    "name": { "type": "string" },
+    "stage": { "enum": ["initial_access", "privesc", "lateral"] },
+    "host": { "type": "string", "description": "hosts.yaml의 논리 호스트 ID" },
+    "difficulty": { "type": "integer", "minimum": 1, "maximum": 5 },
+    "attack": { "type": "array", "items": { "type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$" }, "minItems": 1 },
+    "result": {
+      "type": "object",
+      "required": ["access"],
+      "properties": {
+        "access": { "enum": ["network", "shell", "root"] },
+        "user": { "type": "string" },
+        "host": { "type": "string" }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "required": ["requires", "blocked_by", "noise"],
+      "properties": {
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["access"],
+            "properties": {
+              "access": { "enum": ["network", "shell", "root"] },
+              "to": { "type": "string" },
+              "on": { "type": "string" },
+              "user": { "type": "string" }
+            }
+          }
+        },
+        "blocked_by": { "type": "array", "items": { "type": "string", "pattern": "^harden\\." }, "minItems": 1 },
+        "noise": { "enum": ["low", "medium", "high"] }
+      }
+    },
+    "learn": {
+      "type": "object",
+      "required": ["plain", "root_cause"],
+      "properties": {
+        "plain": { "type": "string", "description": "쉬운 말 설명" },
+        "analogy": { "type": "string" },
+        "root_cause": { "type": "string", "description": "왜 뚫리는가" },
+        "glossary": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "detect": {
+      "type": "object",
+      "required": ["logs"],
+      "properties": {
+        "logs": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["source", "hint"],
+            "properties": {
+              "source": { "enum": ["auth", "exec", "web_access", "web_error", "sudo", "cron", "fs_diff", "network"] },
+              "hint": { "type": "string" }
+            }
+          }
+        },
+        "signals": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "harden": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["id", "plain", "verify", "breaks_sla"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^harden\\." },
+          "plain": { "type": "string" },
+          "verify": { "type": "string" },
+          "breaks_sla": { "type": "boolean" }
+        }
+      }
+    },
+    "respond": { "type": "array", "items": { "enum": ["kill_session", "lock_account", "block_ip", "pause_service"] } },
+    "linked_decoys": { "type": "array", "items": { "type": "string", "pattern": "^HT-[0-9]{2}$" } },
+    "independence": { "type": "string" },
+    "seminar": {
+      "type": "object",
+      "description": "세미나·게임 공용 교육 메타데이터 (SEMINAR.md)",
+      "properties": {
+        "session": { "type": "integer", "description": "다루는 회차" },
+        "defense_takeaway": { "type": "string", "description": "이 경로에서 반드시 남겨야 할 방어 교훈 한 줄" },
+        "quiz": {
+          "type": "array",
+          "description": "사전·사후 퀴즈 문항 (방어 관점). 정답은 learn·detect·harden에서 나온다",
+          "items": {
+            "type": "object",
+            "required": ["q", "choices", "answer"],
+            "properties": {
+              "q": { "type": "string" },
+              "choices": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+              "answer": { "type": "integer", "description": "choices의 0-기반 인덱스" },
+              "explain": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "impl": {
+      "type": "object",
+      "description": "실제 아레나 전용. 게임은 무시한다.",
+      "properties": {
+        "arena_dir": { "type": "string" },
+        "playbook": { "type": "string" },
+        "hardening": { "type": "string" }
+      }
+    }
+  }
+}
