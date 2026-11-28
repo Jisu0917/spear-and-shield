@@ -3,9 +3,13 @@ name: 히스토리 브레드크럼 (bash history 가짜 명령어 흔적)
 kind: breadcrumb
 planted_on:
   host: ubuntu-arena
-  location: /var/www/.bash_history   # www-data가 쓰는 웹 앱 디렉터리의 히스토리
+  location: "/var/www/.bash_history, ~/.ssh/config, ~/.ssh/id_rsa_backup"
+  # 세 파일이 하나의 브레드크럼 체인을 이룬다:
+  #   bash_history   → 내부 명령어 흔적 (files.arena.internal 참조)
+  #   SSH config     → files 호스트 항목 (IdentityFile = id_rsa_backup 포함)
+  #   SSH 개인키     → 가짜 개인키 파일 (실제 files 인증은 불가 — 미끼 전용)
 
-leads_to: ["files"]   # 따라가면 파일 서버(files) 디코이 호스트로 유도
+leads_to: ["files"]   # 따라가면 파일 서버(files) 디코이 호스트(HT-03)로 유도
 
 # 셸을 얻은 공격자가 히스토리를 보면 "관리자가 내부 파일 서버에 접속했던 명령어"가 보인다.
 # 그 명령어를 실행하면 files.arena.internal에 DNS 조회가 발생 → 카나리 발화.

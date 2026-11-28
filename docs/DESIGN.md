@@ -102,7 +102,7 @@
 - **고정 IP**: 모든 컨테이너에 고정 IP를 준다. 재현성(P1)을 위해서이고, `arena-dns`가 정적 존 파일로 이름을 응답하기 위해서이기도 하다.
 - **backend-net은 ubuntu-arena를 거쳐야만 닿는다.** 창은 arena-net에만 있으므로 `arena-internal`에 가려면 먼저 ubuntu-arena를 장악하고 그곳을 피벗으로 써야 한다(측면이동).
 - **db-backup은 backend-net에도 붙는다.** 피벗한 창의 눈에는 backend-net에 "진짜(arena-internal)와 가짜(db-backup)"가 나란히 보인다. 어느 쪽이 진짜인지 고르는 것 자체가 기만 게임이 된다.
-- **이름 해석은 `arena-dns`가 맡는다.** 모든 컨테이너의 `dns:`를 arena-dns로 지정하고, Docker 내장 DNS 대신 CoreDNS가 `*.arena.lab` 정적 존과 미끼 전용 이름(`vault.internal` 등)을 응답한다. 쿼리 로그는 receiver로 간다(HT-07 DNS 카나리).
+- **이름 해석은 `arena-dns`가 맡는다.** 모든 컨테이너의 `dns:`를 arena-dns로 지정하고, Docker 내장 DNS 대신 CoreDNS가 `*.arena.lab` 정적 존과 미끼 전용 이름(`canary.arena.internal` 등)을 응답한다. 쿼리 로그는 receiver로 간다(HT-07 DNS 카나리).
 
 ### 2.2 컨테이너 목록
 
@@ -112,9 +112,9 @@
 | `ubuntu-arena` | 진짜 타겟. 취약 경로 A~ 설치 | arena-net, backend-net | ubuntu:24.04 | **라운드마다 재빌드**(§3.2). snoopy + rsyslog 로그를 `arena-logs`에 쓴다 |
 | `arena-internal` | 측면이동 목표가 되는 진짜 내부 호스트 | backend-net | ubuntu:24.04 | 측면이동 경로(L-xx) 설치. 마찬가지로 라운드마다 재빌드 |
 | `files` | 디코이 SSH (HT-03) | arena-net | Cowrie | 배너·호스트키·가짜 FS 커스터마이즈 |
-| `jenkins-old` | 디코이 관리자 웹 (HT-06 일부) | arena-net | FastAPI + 정적 페이지 | 로그인 시도·UA·헤더 기록 |
+| `jenkins-old` | 디코이 관리자 웹 (HT-06) | arena-net | FastAPI + 정적 페이지 | 로그인 시도·UA·헤더 기록 |
 | `cloud-api` | 가짜 AWS API (HT-01) | arena-net | FastAPI | 원장에 있는 키만 "인증 성공"처럼 응답 |
-| `db-backup` | 디코이 MySQL (HT-02·HT-04) | arena-net, backend-net | OpenCanary | |
+| `db-backup` | 디코이 MySQL (HT-02) | arena-net, backend-net | OpenCanary | |
 | `arena-dns` | 내부 DNS + 쿼리 로그 (HT-07) | arena-net, backend-net | CoreDNS | 아웃바운드 forward 없음 |
 | `cdn-assets` | canary-receiver | arena-net, control-net | FastAPI + SQLite | 양쪽 망에 붙는 유일한 수신기. control-net 쪽으로는 이벤트 전송만 한다 |
 | `blue-team` | 방패. 분석·하드닝 요청기(`shield` CLI) | control-net | python-slim | arena에 직접 닿지 않는다. 하드닝은 orchestrator API로만 요청한다(§5.6) |
