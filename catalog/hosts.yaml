@@ -1,0 +1,19 @@
+# 논리 호스트 — DESIGN §2.1 토폴로지의 데이터 버전. 게임 맵의 칸도 여기서 나온다.
+# kind 는 방패·심판만 볼 수 있다. 창에게는 real/decoy 구분이 숨겨진다.
+networks:
+  - { id: arena-net,   cidr: 10.66.10.0/24, plain: 창이 처음 닿을 수 있는 망 }
+  - { id: backend-net, cidr: 10.66.20.0/24, plain: ubuntu-arena를 거쳐야만 닿는 내부망 }
+  - { id: control-net, cidr: 10.66.0.0/24,  plain: 심판과 방패의 관제망 }
+
+hosts:
+  - { id: red-team,       kind: player, display_name: 창의 거점,        networks: [{net: arena-net, ip: 10.66.10.10}], services: [] }
+  - { id: ubuntu-arena,   kind: real,   display_name: 웹 서버,          networks: [{net: arena-net, ip: 10.66.10.20}, {net: backend-net, ip: 10.66.20.20}], services: [ssh, http, cron] , role: 주 타겟 }
+  - { id: arena-internal, kind: real,   display_name: 내부 운영 서버,    networks: [{net: backend-net, ip: 10.66.20.21}], services: [ssh, http-api], role: 측면이동 목표 }
+  - { id: files,          kind: decoy,  display_name: 파일 서버,        networks: [{net: arena-net, ip: 10.66.10.31}], services: [ssh] }
+  - { id: jenkins-old,    kind: decoy,  display_name: 구 빌드 서버,      networks: [{net: arena-net, ip: 10.66.10.32}], services: [http] }
+  - { id: cloud-api,      kind: decoy,  display_name: 클라우드 API,      networks: [{net: arena-net, ip: 10.66.10.33}], services: [https-api] }
+  - { id: db-backup,      kind: decoy,  display_name: 백업 DB,          networks: [{net: arena-net, ip: 10.66.10.34}, {net: backend-net, ip: 10.66.20.34}], services: [mysql] }
+  - { id: cdn-assets,     kind: infra,  display_name: 정적 파일 CDN,     networks: [{net: arena-net, ip: 10.66.10.40}, {net: control-net, ip: 10.66.0.40}], services: [http], role: canary-receiver }
+  - { id: arena-dns,      kind: infra,  display_name: 내부 DNS,         networks: [{net: arena-net, ip: 10.66.10.53}, {net: backend-net, ip: 10.66.20.53}], services: [dns] }
+  - { id: orchestrator,   kind: infra,  display_name: 심판,             networks: [{net: control-net, ip: 10.66.0.2}], services: [api] }
+  - { id: blue-team,      kind: player, display_name: 방패의 관제실,      networks: [{net: control-net, ip: 10.66.0.3}], services: [] }

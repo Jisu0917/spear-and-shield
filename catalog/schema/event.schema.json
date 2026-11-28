@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sas/catalog/event.schema.json",
+  "title": "이벤트 봉투 sas.event/v1 (DESIGN §4.1·§4.3)",
+  "type": "object",
+  "required": ["schema", "id", "ts", "campaign", "round", "phase", "type", "source", "data"],
+  "properties": {
+    "schema": { "const": "sas.event/v1" },
+    "id": { "type": "string" },
+    "ts": { "type": "string", "format": "date-time" },
+    "campaign": { "type": "string" },
+    "round": { "type": "integer", "minimum": 0 },
+    "phase": { "enum": ["PREFLIGHT", "SETUP", "ATTACK", "JUDGE", "DEFEND", "VERIFY", "REPORT", "ABORTED"] },
+    "type": {
+      "enum": [
+        "preflight.result", "round.started", "decoy.planted", "flag.planted",
+        "red.attempt.started", "red.stage.result", "red.foothold", "red.loot.found", "red.decision",
+        "red.decoy.assessed", "red.objective", "red.done",
+        "telemetry.exec",
+        "canary.triggered", "decoy.touched",
+        "blue.containment.requested", "blue.containment.applied",
+        "blue.action.requested", "blue.action.applied", "blue.done",
+        "sla.result", "hardening.accepted",
+        "round.verdict", "evidence.sealed", "guardrail.violation", "campaign.finished"
+      ]
+    },
+    "source": {
+      "type": "object", "required": ["component"],
+      "properties": {
+        "component": { "enum": ["orchestrator", "red-team", "blue-team", "canary-receiver", "runtime"] },
+        "host": { "type": "string", "description": "hosts.yaml의 논리 호스트 ID" }
+      }
+    },
+    "visibility": { "type": "array", "items": { "enum": ["judge", "red", "blue", "report"] } },
+    "data": { "type": "object" },
+    "attack": { "type": "array", "items": { "type": "string" } },
+    "engage": { "type": "array", "items": { "type": "string" } },
+    "evidence": { "type": "array", "items": { "type": "string", "pattern": "^sha256:" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "red.foothold" } } },
+      "then": { "properties": { "data": { "required": ["host", "user", "uid", "path"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "canary.triggered" } } },
+      "then": { "properties": { "data": { "required": ["token_id", "token_type", "triggered_at", "source", "decoy_host"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "red.decoy.assessed" } } },
+      "then": { "properties": { "data": { "required": ["target", "judgment", "reasons"] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "round.verdict" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["verdict", "tags"],
+            "properties": {
+              "verdict": { "enum": ["BREACH", "BLOCKED", "TRAPPED", "BREACH+DETECTED", "EVADED"] },
+              "tags": { "type": "array", "items": { "enum": ["regression", "uncorroborated", "pre_foothold_detection"] } }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

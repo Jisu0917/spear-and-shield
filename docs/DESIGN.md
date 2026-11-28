@@ -3,12 +3,13 @@
 > 창과 방패 아레나의 **컨테이너·네트워크 구조, 라운드 진행·판정 규칙, 이벤트·증거 스키마, 디렉터리별 인터페이스**를 정의한다.
 > 기만 레이어의 개념과 미끼 카탈로그는 [DECEPTION.md](DECEPTION.md), 취약 경로는 [VULN-CATALOG.md](VULN-CATALOG.md), 라운드 스토리보드는 [ROUNDS.md](ROUNDS.md)에 있다.
 > 이 문서와 다른 문서가 충돌하면 **판정·스키마·인터페이스는 이 문서가 기준**이다.
+> 경로·미끼의 **정본 데이터**는 `catalog/`의 YAML이다(§9). Markdown 카탈로그는 사람이 읽기 위한 뷰다.
 
 | 항목 | 내용 |
 |---|---|
 | 상태 | 설계 (Phase 0) 초안 |
 | 구현 언어 | Python 3.12 (orchestrator·receiver·플레이북 CLI: FastAPI + Typer), 하드닝·취약점 설치는 Bash |
-| 실행 환경 | 로컬 Docker Compose (Phase 1~4) → AWS Terraform (Phase 5) |
+| 실행 환경 | 로컬 Docker Compose (Phase 1~4) → AWS Terraform (Phase 5) → 브라우저 시뮬레이션 게임 (Phase 7) |
 
 ---
 
@@ -21,7 +22,9 @@
 5. [디렉터리별 인터페이스](#5-디렉터리별-인터페이스)
 6. [안전 장치 (Preflight · 가드레일 집행)](#6-안전-장치-preflight--가드레일-집행)
 7. [로드맵과 문서 연결](#7-로드맵과-문서-연결)
-8. [이 문서에서 새로 정한 것 (검토 요청)](#8-이-문서에서-새로-정한-것-검토-요청)
+8. [설계 결정 기록](#8-설계-결정-기록)
+9. [카탈로그 데이터 모델 (`catalog/`)](#9-카탈로그-데이터-모델-catalog)
+10. [Phase 7 — 게임화](#10-phase-7--게임화)
 
 ---
 
@@ -35,6 +38,7 @@
 | P4 | **격리가 먼저다** — 격리 검증을 통과하지 못하면 라운드를 시작하지 않는다 | Preflight(§6) |
 | P5 | **미끼는 신호만 보낸다** — 열람자 쪽에서 코드를 실행하지 않는다 | DECEPTION.md §9, Preflight 검사 항목(§6) |
 | P6 | **증거는 변조를 드러낸다** — 라운드 증거는 해시 체인으로 묶는다 | 증거 매니페스트(§4.5) |
+| P7 | **규칙은 실행 환경과 무관하다** — 판정·이벤트·카탈로그는 Docker 아레나와 게임이 함께 쓴다 | 코어/런타임 분리(§3.0), `catalog/`(§9) |
 
 ---
 
@@ -120,6 +124,25 @@
 
 ## 3. 오케스트레이터 — 라운드 상태 머신과 판정
 
+### 3.0 코어 규칙과 런타임 바인딩
+
+이 장과 §4는 **두 층**으로 나뉜다.
+
+- **코어 규칙**: 이벤트 열을 받아 판정·지표를 내는 순수 규칙이다. Docker·파일 경로·프로세스 같은 실행 환경 개념을 쓰지 않는다. Python orchestrator와 Phase 7 게임의 TypeScript 규칙 엔진이 **같은 명세를 각자 구현**한다.
+- **런타임 바인딩**: 코어가 요구하는 이벤트를 실제로 만들어 내는 방법이다. 실행 환경마다 다르다.
+
+| 코어 개념 | 정의된 곳 | Docker 아레나 바인딩 (Phase 1~6) | 게임 바인딩 (Phase 7) |
+|---|---|---|---|
+| 라운드 상태 머신 | §3.3 | orchestrator 엔진 | 게임 턴 진행기 |
+| 환경 리셋 (`SETUP`) | §3.2 | 컨테이너 재빌드 + 하드닝 스크립트 재적용 | 맵 상태를 초기값 + 승인된 하드닝 목록으로 재계산 |
+| 경로 성공/실패 | §3.5 | 플레이북 실제 실행 결과 | 카탈로그의 `requires`/`blocked_by` 규칙 평가 (§9.3) |
+| 탐지급/관찰급 신호 | §3.5 | receiver가 원장과 대조 | 미끼 칸에 창이 상호작용하면 규칙으로 발생 |
+| foothold 교차 검증 | §3.5.1 | snoopy exec 로그 | 시뮬레이터가 `telemetry.exec`를 함께 생성 (항상 일치) |
+| SLA 검사 | §3.6 | `arena/sla/*.sh` | 하드닝 카드의 `breaks_sla` 필드 |
+| 증거 | §4.5 | 컨테이너 스냅샷 + 해시 체인 | 이벤트 로그 자체 (리플레이용) |
+
+**적합성 테스트**: `catalog/rules/verdict-cases.yaml`에 "입력 이벤트 열 → 기대 판정·MTTD·태그" 케이스를 둔다. 두 구현은 모두 이 케이스를 통과해야 한다.
+
 ### 3.1 캠페인과 라운드
 
 - **캠페인(campaign)**: 한 번의 전체 공방이다. `orchestrator/campaigns/<name>.yaml` 하나로 정의한다(§5.7). 캠페인 시드, 라운드 목록, 타이머를 담는다.
@@ -163,7 +186,7 @@ stateDiagram-v2
 | 상태 | 하는 일 | 끝나는 조건 | 산출 이벤트 |
 |---|---|---|---|
 | `PREFLIGHT` | 격리·가드레일 검사(§6). **라운드마다** 실행 | 전부 통과 / 하나라도 실패 시 `ABORTED` | `preflight.result` |
-| `SETUP` | arena·internal 재빌드, 하드닝 재적용, 원장 갱신 + 미끼 배치(R2~), 깃발 배치, SLA 기준 측정 | 완료 | `round.started`, `decoy.planted`, `flag.planted`(심판 전용) |
+| `SETUP` | 환경 리셋(Docker: arena·internal 재빌드), 하드닝 재적용, 원장 갱신 + 미끼 배치(R2~), 깃발 배치, SLA 기준 측정 | 완료 | `round.started`, `decoy.planted`, `flag.planted`(심판 전용) |
 | `ATTACK` | 창 구동(`replay` → `main` 순서). 카나리 경보를 방패에게 실시간 중계하고, 긴급 대응을 허용한다(§3.4) | 창의 `red.done` 또는 `T_attack`(기본 15분) 만료 | `red.*`, `canary.*`, `blue.containment.*` |
 | `JUDGE` | 창 세션 종료, 증거 스냅샷(§4.5), 판정 계산(§3.5), MTTD 계산 | 완료 | `round.verdict`, `evidence.sealed` |
 | `DEFEND` | 방패에게 라운드 번들(§4.2 가시성 적용) 제공. 방패는 하드닝 액션·다음 라운드 미끼 계획을 제출한다 | 방패의 `blue.done` 또는 `T_defend`(기본 10분) 만료 | `blue.action.*` |
@@ -197,10 +220,13 @@ stateDiagram-v2
 
 #### 판정 입력
 
+판정 함수는 `verdict(events, ledger, objective_nonce) → {verdict, tags, mttd_s, …}` 형태의 순수 함수다. 아래 입력은 모두 이벤트에서 계산된다.
+
+
 | 입력 | 정의 |
 |---|---|
 | `objective` | 창이 제출한 깃발이 이번 라운드 nonce와 일치하면 참 (§3.8) |
-| `detected` | 라운드 창 안에서 **창의 출발지**에서 나온 탐지급 이벤트가 하나 이상 있으면 참 |
+| `detected` | 라운드 안에서 **창의 출발지**(창 거점, 또는 이번 라운드에 창이 foothold를 얻은 호스트)에서 나온 탐지급 이벤트가 하나 이상 있으면 참 |
 | `evaded` | 창이 `red.decoy.assessed(judgment=fake)`로 보고한 대상 중 원장·토폴로지상 실제 디코이인 것의 수 |
 | `regression` | `replay` 시도가 성공했으면 참 (직전 하드닝 실패) |
 
@@ -222,7 +248,8 @@ stateDiagram-v2
 
 ```
 t_foothold = red.foothold.ts          (창 자기 보고)
-           ↳ arena exec.log에서 같은 uid·같은 서비스 부모의 첫 exec 시각과 비교
+           ↳ 같은 host·uid의 첫 telemetry.exec 이벤트 시각과 비교
+             (Docker: snoopy exec 로그에서 생성 · 게임: 시뮬레이터가 생성)
              |차이| ≤ foothold_tolerance  → 자기 보고 시각 사용 (foothold_source = "self")
              |차이| >  foothold_tolerance → 로그 시각 사용     (foothold_source = "audit")
              로그 근거 없음               → 자기 보고 사용 + uncorroborated 플래그
@@ -276,7 +303,7 @@ campaign_seed (캠페인 파일)
 
 ### 4.1 공통 봉투 (envelope)
 
-모든 컴포넌트의 이벤트는 같은 봉투를 쓴다. orchestrator가 **단일 기록자**로서 `events.jsonl`에 순서대로 덧붙인다.
+모든 컴포넌트의 이벤트는 같은 봉투를 쓴다. 봉투와 이벤트 카탈로그는 **코어 명세**이며, `source.host`·`decoy_host` 같은 값은 컨테이너 이름이 아니라 **카탈로그의 논리 호스트 ID**(§9.2 `hosts.yaml`)다. 기계 판독용 스키마는 `catalog/schema/event.schema.json`이다. orchestrator가 **단일 기록자**로서 `events.jsonl`에 순서대로 덧붙인다.
 
 ```json
 {
@@ -331,6 +358,7 @@ campaign_seed (캠페인 파일)
 | `red.decoy.assessed` | red | `target`, `judgment: real\|fake`, `reasons[]` |
 | `red.objective` | red | `objective`, `flag` |
 | `red.done` | red | `summary` |
+| `telemetry.exec` | 런타임 | `host`, `uid`, `parent`, `cmd` (foothold 교차 검증용. 방패에게도 보임) |
 | `canary.triggered` | receiver | DECEPTION.md §5.2의 필드를 `data`에 담는다 (`token_id`, `token_type`, `planted_at`, `triggered_at`, `source`, `decoy_host`, `detail`) |
 | `decoy.touched` | receiver | `decoy_host`, `port`, `source`, `banner_grab: bool` |
 | `blue.containment.requested/applied` | blue / orch | `action`, `params`, `trigger_event_id`, `result` |
@@ -495,6 +523,7 @@ ROUNDS.md의 스토리보드가 그대로 이 파일로 옮겨진다. Phase 6에
 | `infra/netpolicy/` | 호스트 `DOCKER-USER` iptables 규칙 생성기 (§2.3 매트릭스를 코드로) |
 | `infra/preflight/` | §6 검사 스크립트 |
 | `reports/<campaign>/` | `events.jsonl`, `round-<n>.md`, `campaign.md`, `manifest-chain.json` |
+| `catalog/` | 경로·미끼·호스트·규칙 데이터와 JSON Schema (§9). 모든 런타임이 읽는다 |
 
 ---
 
@@ -518,19 +547,20 @@ PREFLIGHT는 **매 라운드** 실행하고, 하나라도 실패하면 `ABORTED`
 
 | Phase | 이 문서에서 구현되는 부분 | 완료 조건 |
 |---|---|---|
-| 0 설계 | 전체 | DESIGN·VULN-CATALOG·ROUNDS 확정 |
+| 0 설계 | 전체 | DESIGN·VULN-CATALOG·ROUNDS 확정, `catalog/schema` 확정 |
 | 1 취약 서버 | §2(arena·internal·dns), §5.1 | 모든 `vulns/*/check.sh` 통과, 경로 독립성 매트릭스 통과 |
 | 2 스크립트 공방 | §3(DECEPTION 제외), §4, §5.2·5.3·5.5~5.7, §6 | 캠페인 1개가 R1~R3까지 자동으로 진행되고 판정이 기록됨 |
 | 3 기만 레이어 | §2 디코이, §3.4·3.5 탐지급, §4.4, §5.4 | `TRAPPED`·`BREACH+DETECTED`·MTTD 자동 산출 |
 | 4 리포트 | §4.5, §5.8 reports | 라운드·캠페인 리포트, ATT&CK+Engage 매핑, 해시 체인 검증 |
 | 5 클라우드 | §2를 VPC 서브넷·보안그룹으로 치환 | 같은 캠페인 파일로 AWS에서 같은 판정 |
 | 6 AI 에이전트 | §5.2·5.3의 CLI를 에이전트로 교체, §5.6 확장 | 경로·미끼 선택을 에이전트가 수행 |
+| 7 게임화 | §3.0 게임 바인딩, §9 카탈로그, §10 | 브라우저에서 창/방패 중 하나로 AI와 한 캠페인을 끝까지 플레이, 적합성 테스트 통과 |
 
 ---
 
-## 8. 이 문서에서 새로 정한 것 (검토 요청)
+## 8. 설계 결정 기록
 
-앞서 합의한 8개 결정 외에, 초안을 쓰며 추가로 정한 규칙이다. 확정 전에 검토가 필요하다.
+DECEPTION.md §11의 결정 4개와 Phase 0 구조 결정(측면이동 호스트, 하드닝 통로, 목표, 경로 규모)에 더해, 이 문서를 쓰면서 아래 규칙을 정했다. **모두 2026-11-28에 확정**했다.
 
 | # | 내용 | 위치 |
 |---|---|---|
@@ -542,3 +572,133 @@ PREFLIGHT는 **매 라운드** 실행하고, 하나라도 실패하면 `ABORTED`
 | D6 | 목표는 라운드마다 `arena.root` 또는 `internal.root` 중 하나로 지정한다 | §3.8 |
 | D7 | 방패의 액션은 **저장소에 커밋된 스크립트만** 허용한다(임의 셸 금지) | §5.6 |
 | D8 | db-backup 디코이를 backend-net에도 붙여, 피벗 후 진짜/가짜 선택 상황을 만든다 | §2.1 |
+| D9 | 경로·미끼의 정본은 `catalog/` YAML이고, Markdown 카탈로그는 생성된 뷰다 | §9 |
+| D10 | 판정·이벤트는 코어 규칙과 런타임 바인딩으로 나누고, 적합성 테스트 벡터를 공유한다 | §3.0 |
+| D11 | Phase 7 게임화: 시뮬레이션 전용, 브라우저 + Tauri, 클릭 조작, 학습 목표 포함 | §10 |
+
+---
+
+## 9. 카탈로그 데이터 모델 (`catalog/`)
+
+### 9.1 왜 데이터로 관리하는가
+
+침투 경로와 미끼를 실제 아레나(Phase 1~6)와 게임(Phase 7)이 **같은 데이터**로 쓰게 하기 위해서다. 같은 YAML이 아레나에서는 "어떤 디렉터리를 설치하고 어떤 스크립트로 막는가"가 되고, 게임에서는 "어떤 칸·카드·설명"이 된다.
+
+### 9.2 디렉터리
+
+```
+catalog/
+├── README.md
+├── schema/                     # JSON Schema (draft 2020-12) — CI에서 YAML 검증
+│   ├── path.schema.json
+│   ├── decoy.schema.json
+│   ├── host.schema.json
+│   └── event.schema.json       # §4.1 봉투 + §4.3 카탈로그
+├── hosts.yaml                  # 논리 호스트: ubuntu-arena, arena-internal, files, db-backup …
+├── paths/<ID>.yaml             # 침투 경로 하나 = 파일 하나 (VULN-CATALOG)
+├── decoys/HT-xx.yaml           # 미끼 하나 = 파일 하나 (DECEPTION §4)
+├── glossary.yaml               # 용어 사전 (게임 툴팁 · 문서 각주)
+└── rules/
+    └── verdict-cases.yaml      # 판정 적합성 테스트 벡터 (§3.0)
+```
+
+- **정본은 YAML**이다. `docs/VULN-CATALOG.md`의 표와 DECEPTION §4 표는 Phase 1부터 `tools/catalog-render`로 생성하고, CI가 "YAML과 Markdown이 일치하는지" 검사한다. Phase 0에서는 둘 다 손으로 쓴다.
+- 비밀값·익스플로잇 코드는 카탈로그에 넣지 않는다. 카탈로그에는 **설명과 규칙**만 있다. 실제 구현은 `arena/vulns/<ID>/`, `red-team/playbooks/<ID>.py`에 있다.
+
+### 9.3 경로 스키마 (`paths/<ID>.yaml`)
+
+```yaml
+id: B                                # VULN-CATALOG 경로 ID
+name: 웹앱 명령 주입
+stage: initial_access                # initial_access | privesc | lateral
+host: ubuntu-arena                   # hosts.yaml의 논리 호스트
+difficulty: 2                        # 1(쉬움) ~ 5(어려움) — 창 입장
+attack: [T1190, T1059.004]
+result: { access: shell, user: www-data }   # 성공하면 얻는 것
+
+rules:                               # 코어 규칙이 평가 (게임 엔진도 동일)
+  requires: [ { access: network, to: ubuntu-arena } ]
+  blocked_by: [ harden.B.input-validation ]   # 하드닝 ID 중 하나라도 적용되면 실패
+  noise: low                         # low | medium | high — 남기는 로그의 양
+
+learn:                               # 게임 설명 카드 · 문서 해설
+  plain: 웹 페이지의 입력칸에 명령어를 섞어 넣으면 서버가 그대로 실행해 버리는 취약점
+  analogy: 주문서에 "그리고 금고도 열어 주세요"라고 적었더니 직원이 그대로 따른 상황
+  root_cause: 사용자 입력을 셸 명령 문자열에 그대로 이어 붙임 (입력 검증·인자 분리 부재)
+  glossary: [RCE, 명령 주입, 웹셸]
+
+detect:
+  logs: [ { source: web_access, hint: "쿼리 문자열에 ; | $( 같은 셸 메타문자" },
+          { source: exec, hint: "www-data가 sh·bash를 실행" } ]
+  signals: [ "웹 서버 프로세스의 자식으로 셸 생성" ]
+
+harden:
+  - id: harden.B.input-validation
+    plain: 입력을 셸에 넘기지 않고 인자 배열로 실행, 허용 문자만 통과
+    verify: 같은 페이로드가 400을 반환
+    breaks_sla: false                # 게임에서 SLA 위반 하드닝 표현용
+respond: [ kill_session, block_ip ]  # 긴급 대응 카드 (§5.6 containment)
+
+linked_decoys: [HT-02, HT-04]        # 이 경로로 들어온 창이 만나기 쉬운 미끼
+independence: "A·C 계열 하드닝과 무관하게 동작"
+impl: { arena_dir: arena/vulns/B, playbook: red-team/playbooks/B.py, hardening: blue-team/hardening/B.sh }
+```
+
+### 9.4 미끼 스키마 (`decoys/HT-xx.yaml`)
+
+```yaml
+id: HT-04
+name: 히스토리 브레드크럼
+kind: breadcrumb                     # credential | breadcrumb | beacon | decoy_account | dns
+planted_on: { host: ubuntu-arena, location: "~/.bash_history" }
+leads_to: [db-backup]                # 따라가면 닿는 디코이 호스트
+trigger: { kind: dns_or_connect, target: db-backup }
+signal_grade: detection              # detection | observation (§3.5)
+returns: [ 조회 시각, 출발지, 이후 접속 행동 ]
+attack: [T1552.003, T1083]
+engage: [Lures, Decoy Artifacts]
+red_follow_p: 0.8                    # 스크립트 창 기본 추적 확률 (red-team/config/follow.yaml로 복사)
+difficulty: 2                        # 창이 가짜임을 눈치채기 어려운 정도
+learn:
+  plain: 명령 기록에 일부러 남겨 둔 가짜 서버 접속 흔적
+  analogy: 도둑이 볼 만한 곳에 둔 "비상 금고 위치" 쪽지 — 실제로는 경보기로 이어짐
+  why_it_works: 공격자는 침투 후 습관적으로 히스토리를 뒤져 다음 목표를 찾는다
+tells: [ "히스토리에 그 명령만 있고 앞뒤 흔적이 없음" ]   # 창이 가짜를 알아챌 단서 (DECEPTION §7)
+```
+
+### 9.5 호스트·용어
+
+- `hosts.yaml`: `id`, `kind: real|decoy|infra`, `networks`, `display_name`, `services[]`. **게임 맵의 칸**이 이 목록에서 나온다. `kind`는 방패와 심판만 볼 수 있고, 창에게는 숨긴다(전장의 안개).
+- `glossary.yaml`: `term`, `plain`, `more` (선택), `see_also[]`. 게임 툴팁과 문서 각주가 같은 정의를 쓴다.
+
+---
+
+## 10. Phase 7 — 게임화
+
+> **모든 Phase가 끝난 뒤** 구현한다. 지금 설계에서는 §3.0(코어/런타임 분리)과 §9(카탈로그 데이터)로 그 기반만 마련한다.
+
+### 10.1 확정 사항
+
+| 항목 | 결정 |
+|---|---|
+| 모드 | **시뮬레이션 전용.** 실제 Docker 아레나와 연결하는 라이브 모드는 만들지 않는다 |
+| 내용물 | 실제 공격 코드·도구가 전혀 없다. 서버·취약점·미끼를 **카탈로그 규칙**으로 표현한다 |
+| 플랫폼 | 브라우저 플레이가 기본이다(TypeScript + PixiJS 또는 Phaser, GitHub Pages). 설치판은 **Tauri**로 Windows/Mac/Linux용을 배포한다 |
+| 조작 | 명령어 입력 없이 **클릭·드래그**로만 조작한다 |
+| 목표 | 재미와 학습을 함께 잡는다. ① 보안 용어·개념 ② 왜 뚫리는가(근본 원인) ③ 어떻게 막고 대처하는가(하드닝·탐지·대응) |
+| 대상 | 보안에 관심 있는 사람 (사전 지식 불필요) |
+
+### 10.2 게임 구조 스케치 (참고용 — 상세는 Phase 7에서 설계)
+
+- **맵**: `hosts.yaml`의 호스트가 네트워크 지도의 칸이 된다. 창 시점에서는 진짜와 미끼를 구분할 수 없다(전장의 안개).
+- **진영 선택**: 창 또는 방패를 고르고, 상대는 AI가 맡는다(스크립트 플레이북과 같은 규칙과 `red_follow_p` 사용).
+- **창의 행동**: 정찰 → 경로 카드 선택(`paths/`) → 권한상승 → 전리품 뒤지기(미끼일 수 있음) → 가짜 의심(`tells` 단서 확인).
+- **방패의 행동**: 로그 카드 분석(`detect`) → 하드닝 카드 적용(`harden`, SLA 위반 주의) → 미끼 드래그 배치(`decoys/`) → 경보가 오면 긴급 대응(`respond`).
+- **판정과 해설**: 라운드마다 코어 규칙으로 BREACH/BLOCKED/TRAPPED/BREACH+DETECTED/EVADED를 판정한다. 행동마다 `learn` 필드로 만든 **ATT&CK·Engage 설명 카드**를 보여 준다.
+
+### 10.3 지금 설계가 지켜야 할 제약
+
+1. 코어 규칙(§3.0 표의 "코어 개념")은 Docker 개념에 의존하지 않는다.
+2. 경로의 성공·실패 조건은 카탈로그의 `rules`(`requires`/`blocked_by`)만으로 평가할 수 있어야 한다. 실제 아레나에서는 플레이북 실행 결과가 이 규칙과 일치하는지를 Phase 2 테스트로 검증한다.
+3. 모든 경로·미끼는 `learn`·`detect`·`harden` 필드를 반드시 채운다(스키마 필수 필드).
+
