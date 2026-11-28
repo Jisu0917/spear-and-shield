@@ -1,0 +1,27 @@
+id: HT-11
+name: NFS 공유 카나리 문서 (비콘)
+kind: beacon
+planted_on:
+  host: files
+  location: "NFS 공유 /data/internal_report.html (외부 이미지 참조 포함)"
+# 경로 D·측면이동으로 files 공유를 뒤지는 공격자가 문서를 '여는' 순간 걸린다.
+trigger:
+  kind: http_fetch
+  target: cdn-assets     # 문서 렌더링 시 비콘이 canary-receiver로 콜백
+signal_grade: detection
+returns:
+  - "canary.triggered: 소스 IP, 시각, 렌더러 UA"
+attack: [T1005, T1083]
+engage: ["Lure", "Detect"]
+red_follow_p: 0.5
+difficulty: 3
+learn:
+  plain: >-
+    NFS 공유에 "내부 보고서"처럼 보이는 HTML 문서를 둔다. 문서 안에 외부 이미지 참조가 있어
+    공격자가 문서를 열어(렌더링해) 보는 순간 비콘이 신호를 보낸다.
+  analogy: 열어 보면 조용히 신호가 가는 '추적 엽서'. 받은 사람이 펼치는 순간 발신자가 안다.
+  why_it_works: >-
+    공격자는 공유에서 찾은 문서를 내용 확인차 열어 본다. 여는 행위 자체가 탐지 트리거다.
+    HT-08(ubuntu-arena 로컬 문서)과 같은 방식이지만 NFS 공유를 경유한다.
+    (강의 노트 10-19: 파일 메타데이터·열람 흔적)
+tells: ["문서가 외부 이미지를 참조함(오프라인에서 깨짐)", "공유 안 다른 파일과 작성 패턴이 다름"]

@@ -1,0 +1,28 @@
+id: HT-12
+name: Rsync 브레드크럼
+kind: breadcrumb
+planted_on:
+  host: ubuntu-arena
+  location: "/var/www/.bash_history (rsync rsync://backup.arena.internal/data)"
+# 명령 기록을 뒤지는 공격자가 'backup.arena.internal'을 조회하는 순간 걸린다.
+trigger:
+  kind: dns_or_connect
+  target: backup.arena.internal   # 이름 조회 자체가 HT-07 DNS 카나리와 연동
+signal_grade: detection
+returns:
+  - "canary.triggered: 조회 시각, 소스 IP, 이후 873 접속 시도"
+attack: [T1083, T1552.003]
+engage: ["Lure", "Affect"]
+red_follow_p: 0.6
+difficulty: 2
+leads_to: [db-backup]
+learn:
+  plain: >-
+    명령 기록에 "백업 서버로 rsync 동기화"처럼 보이는 한 줄을 일부러 남긴다.
+    공격자가 그 서버 이름을 조회하거나 접속을 시도하면 경보가 울린다.
+  analogy: 도둑이 볼 만한 곳에 "비상 창고 주소" 쪽지를 두고, 그 주소를 찾는 순간 알림이 가게 하는 것.
+  why_it_works: >-
+    공격자는 침투 후 명령 기록을 뒤져 다음 목표(백업·내부 서버)를 찾는다.
+    브레드크럼의 호스트 이름 조회가 DNS 카나리(HT-07)와 묶여 가장 조용하고 빠른 경보가 된다.
+    (강의 노트 11-24: Rsync 오설정 — 무인증 공유로 가는 흔적)
+tells: ["그 명령만 있고 앞뒤 흔적이 없음", "backup.arena.internal이 미끼에만 등장"]
