@@ -1,0 +1,42 @@
+id: HT-03
+name: 가짜 SSH 서버 (Cowrie 허니팟 — files.arena.internal)
+kind: beacon
+planted_on:
+  host: files
+  location: "sshd (포트 22)"   # files 호스트 전체가 가짜 SSH 서버
+
+# arena-net 스캔 중 열린 SSH 포트를 발견한 공격자가 접속 시도 →
+# Cowrie가 "정상 서버처럼" 응답하며 모든 명령을 기록한다.
+trigger:
+  kind: connect
+  target: files   # 어떤 SSH 연결 시도도 카나리 발화
+
+signal_grade: detection   # 가짜 서버에 접속 = "이 호스트를 공략하려 했다"는 직접 증거
+
+returns:
+  - "canary.triggered: 소스 IP, 시각, 시도한 계정명·비밀번호, 접속 후 입력한 명령어 전체 기록 (Cowrie tty 로그)"
+
+attack: [T1021.004, T1083]   # T1021.004 SSH 원격 서비스 / T1083 파일·디렉터리 탐색
+engage: ["Lure", "Expose"]    # Lure = 가짜 서버로 유인; Expose = 공격자 행동 세부 노출
+
+red_follow_p: 0.5   # arena-net 내 SSH 포트 탐지 후 접속 시도 확률 50%
+
+difficulty: 3   # Cowrie가 실제 Ubuntu처럼 반응해 위장이 뛰어남; 고급 공격자는 셸 출력 패턴으로 의심할 수 있음
+
+learn:
+  plain: >-
+    실제 서버처럼 보이는 가짜 SSH 서버를 같은 네트워크에 올려 둔다.
+    공격자가 포트 스캔으로 열린 22번 포트를 발견하고 접속하면,
+    서버가 모든 명령어를 기록하면서 경보를 보낸다.
+  analogy: >-
+    폐쇄된 건물 입구처럼 보이는 가짜 출입문 — 들어가려 하면 내부에서 경비원에게
+    즉시 보고되고, 그 사람이 무슨 행동을 했는지 녹화된다.
+  why_it_works: >-
+    내부망에 접근한 공격자는 다음 목표를 찾기 위해 네트워크를 스캔하고 열린 포트에 접속해 본다.
+    실제로 접근할 필요가 없는 호스트이므로 "정상 사용자"는 절대 접속하지 않는다.
+    즉 접속 자체가 곧 침입 탐지다.
+
+tells:
+  - "Cowrie의 호스트키 지문이 ubuntu-arena와 동일한 패턴 — 같은 도구로 생성된 흔적"
+  - "셸 출력에 Cowrie 특유의 타이밍 지연(명령 응답이 일정하게 느림)이 있음"
+  - "'files'라는 호스트명이 운영 서버 명명 규칙과 다르게 너무 짧고 단순함"

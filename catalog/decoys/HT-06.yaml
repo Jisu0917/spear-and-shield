@@ -1,0 +1,43 @@
+id: HT-06
+name: 가짜 Jenkins 관리자 웹 (로그인 페이지 허니팟)
+kind: beacon
+planted_on:
+  host: jenkins-old
+  location: "HTTP 서비스 (포트 80)"   # jenkins-old 컨테이너 전체가 가짜 CI 서버
+
+# arena-net 스캔 중 열린 80번 포트를 발견한 공격자가 웹 브라우징 →
+# Jenkins 로그인 페이지처럼 보이는 허니팟 → 로그인 시도 → 카나리 발화.
+trigger:
+  kind: http_fetch
+  target: jenkins-old   # 어떤 HTTP 요청도 카나리 발화 (GET / 포함)
+
+signal_grade: detection   # 운영과 무관한 내부 관리 웹에 접근 = "의도적 탐색" 증거
+
+returns:
+  - "canary.triggered: 소스 IP, 시각, User-Agent, 요청 경로, 로그인 시도 계정명 기록"
+  - "HTTP 요청 헤더 전체 보존 (공격 도구 식별에 활용)"
+
+attack: [T1083, T1190]   # T1083 파일·디렉터리 탐색 / T1190 공개 애플리케이션 취약점 악용
+engage: ["Lure", "Expose"]   # Lure = 관리 패널처럼 보여 유인; Expose = User-Agent 등으로 공격 도구 노출
+
+red_follow_p: 0.6   # 포트 스캔으로 80 발견 후 HTTP 접근 확률 60%
+
+difficulty: 2   # Jenkins 외관이 실제와 유사해 위장 품질이 좋음; URL 경로 패턴에서 의심 가능
+
+learn:
+  plain: >-
+    실제 Jenkins처럼 보이는 가짜 관리자 웹 페이지를 내부망에 올려 둔다.
+    공격자가 포트 스캔으로 80번 포트를 발견하고 접속하면 로그인 시도 여부와 무관하게
+    경보가 발생한다 — 접근 자체가 "내부망을 탐색 중"이라는 신호다.
+  analogy: >-
+    폐업한 가게처럼 보이지만 내부에 보안 카메라가 가득한 건물.
+    들어가려 하면 경비실에 즉시 알림이 간다.
+  why_it_works: >-
+    내부망에 접근한 공격자는 더 많은 권한이나 추가 자원을 얻기 위해 관리 도구(Jenkins, Grafana, Admin 패널 등)를
+    적극적으로 탐색한다. 운영에 불필요한 호스트이므로 정상 사용자는 절대 접근하지 않는다.
+    접근 시도 자체가 "의도적 탐색"이고, User-Agent와 요청 패턴으로 공격 도구 종류도 파악할 수 있다.
+
+tells:
+  - "Jenkins 버전이 과도하게 오래됨 — 취약한 버전임을 강조하는 베이트 설계"
+  - "로그인 실패 후 에러 메시지 양식이 실제 Jenkins와 미묘하게 다름 (FastAPI 기반 시뮬레이션)"
+  - "URL 경로(/j/jenkins, /ci/)가 표준 Jenkins 경로 외에 비표준 경로도 같은 페이지를 반환함"

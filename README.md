@@ -71,6 +71,7 @@ spear-and-shield/
 │   ├── VULN-CATALOG.md        # 취약점 카탈로그 (경로별 ATT&CK · 수비 대응)
 │   ├── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
 │   ├── SEMINAR.md            # 🎓 세미나 운영 가이드 (커리큘럼 · 배포 범위 · 학습 효과 측정)
+│   ├── INTERVIEW-PREP.md      # 💼 경로·라운드별 면접 대비 질문 (Tier T1·T2 경험 정리)
 │   └── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
 ├── arena/                     # 🎯 ubuntu-arena — 취약한 타겟 (Dockerfile + 취약 서비스)
 ├── red-team/                  # 🗡️ 창 — 공격 플레이북 (1단계) → AI 에이전트 (2단계)

@@ -1,0 +1,46 @@
+id: HT-07
+name: DNS 카나리 존 (내부 전용 도메인 조회 탐지)
+kind: dns
+planted_on:
+  host: arena-dns
+  location: "카나리 존 (canary.arena.internal)"   # CoreDNS에 등록된 감시 전용 존
+
+# 내부망을 탐색하는 공격자가 DNS 조회를 하면 카나리 존에 걸린다.
+# HT-04(bash history 브레드크럼)가 이 존의 도메인으로 유도하기도 한다.
+# arena-net 내 모든 컨테이너 DNS가 arena-dns를 가리키므로 조회를 모두 감지할 수 있다.
+trigger:
+  kind: dns
+  target: "canary.arena.internal"   # *.canary.arena.internal 조회 모두 카나리 발화
+
+signal_grade: observation   # DNS 조회는 "이 도메인을 탐색 중"이라는 간접 신호
+
+returns:
+  - "canary.triggered: DNS 조회 소스 IP, 시각, 조회된 전체 도메인명 기록"
+
+attack: [T1016, T1046]   # T1016 시스템 네트워크 설정 탐색 / T1046 네트워크 서비스 스캔
+engage: ["Lure", "Expose"]   # Lure = 의미있는 내부 도메인처럼 보여 조회 유도; Expose = 탐색 행동 노출
+
+red_follow_p: 0.4   # DNS 조회가 카나리임을 모르는 공격자의 40%가 따라감 (HT-04 연동 시 50%)
+
+difficulty: 4   # DNS 조회 자체가 카나리임을 알아채기 매우 어려움; CoreDNS 쿼리 로그 분석 없이는 발각 불가
+
+learn:
+  plain: >-
+    내부 DNS 서버에 "감시 전용" 도메인 존을 만든다.
+    공격자가 내부망 탐색 중 그 도메인을 조회하면 경보가 발생한다.
+    실제 서비스와 연결된 도메인이 아니므로 정상 사용자는 절대 조회하지 않는다.
+  analogy: >-
+    지도에 "표기만 있고 실제로는 없는 길"을 넣어 두는 것(copyright trap).
+    그 길을 지도에서 복사한 사람이 그 길을 쓰면 복사 행위가 드러난다.
+    내부 도메인도 마찬가지 — 조회 자체가 "설계된 함정을 밟았다"는 증거다.
+  why_it_works: >-
+    내부망에 접근한 공격자는 다음 목표를 찾기 위해 DNS 조회, 역방향 조회, 존 전달을 시도한다.
+    특히 HT-04 같은 브레드크럼이 카나리 도메인을 가리키면 공격자가 의도적으로 조회하게 된다.
+    모든 컨테이너가 arena-dns를 쓰기 때문에 조회 소스 IP가 명확하게 기록된다.
+    (강의 노트 11-10: "타겟 시스템을 장악하려면 환경 변수와 시스템 설정 프로파일 파일들을
+    리로딩하는 프로파일 소싱을 수행해야 한다" — 공격자가 환경 탐색 중 DNS도 확인함)
+
+tells:
+  - "도메인명에 'canary', 'trap', 'monitor' 같은 단어가 쓰이지 않았지만 'vault', 'secret', 'backup' 같은 고가치 단어를 과도하게 담음"
+  - "해당 도메인에 대응하는 실제 서비스(A 레코드)가 없거나 있더라도 반응이 없음"
+  - "하위 도메인 패턴이 인공적으로 짜여 있음 (예: db.canary.arena.internal, keys.canary.arena.internal)"
