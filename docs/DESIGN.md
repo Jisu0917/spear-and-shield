@@ -38,7 +38,7 @@
 |---|---|---|---|
 | **T1** | 직접 작성 | 처음부터 끝까지 직접 쓰고 커밋한다 | `arena/`, `red-team/`, `blue-team/`, `deception/honeytokens/`, `catalog/paths/`, `catalog/decoys/`, `infra/Dockerfile·docker-compose.yml`, 하드닝·플레이북 스크립트 |
 | **T2** | 읽고 설명 | Claude가 초안을 쓰고 설명하면, 읽고 버그를 예측하고 답할 수 있어야 한다 | `orchestrator/`, `canary-receiver/`(`cdn-assets/`), ML·AI 파이프라인 |
-| **T3** | 구조만 이해 | Claude가 구현한다. 어떤 모듈로 이루어졌고 왜 필요한지만 말할 수 있으면 된다 | `game/`(TypeScript·PixiJS), Tauri 패키징, 빌드 툴링 |
+| **T3** | 구조만 이해 | Claude가 구현한다. 어떤 모듈로 이루어졌고 왜 필요한지만 말할 수 있으면 된다 | `game/`(TypeScript·Three.js), Tauri 패키징, 빌드 툴링 |
 
 ### Tier별 학습 장치
 
@@ -711,7 +711,7 @@ tells: [ "히스토리에 그 명령만 있고 앞뒤 흔적이 없음" ]   # �
 |---|---|
 | 모드 | **시뮬레이션 전용.** 실제 Docker 아레나와 연결하는 라이브 모드는 만들지 않는다 |
 | 내용물 | 실제 공격 코드·도구가 전혀 없다. 서버·취약점·미끼를 **카탈로그 규칙**으로 표현한다 |
-| 플랫폼 | 브라우저 플레이가 기본이다(TypeScript + PixiJS 또는 Phaser, GitHub Pages). 설치판은 **Tauri**로 Windows/Mac/Linux용을 배포한다 |
+| 플랫폼 | 브라우저 플레이가 기본이다(TypeScript + Three.js 3D, GitHub Pages — [GAME-DESIGN.md](GAME-DESIGN.md) G-04). 설치판은 **Tauri**로 Windows/Mac/Linux용을 배포한다 |
 | 조작 | 명령어 입력 없이 **클릭·드래그**로만 조작한다 |
 | 목표 | 재미와 학습을 함께 잡는다. ① 보안 용어·개념 ② 왜 뚫리는가(근본 원인) ③ 어떻게 막고 대처하는가(하드닝·탐지·대응) |
 | 대상 | 보안에 관심 있는 사람 (사전 지식 불필요) |
