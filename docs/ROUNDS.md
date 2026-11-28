@@ -219,7 +219,7 @@ HT-02는 SETUP 자동 배치. HT-01은 방패가 선택하면 추가 배치된�
 | 미끼 ID | 종류 | 위치 | 발화 조건 | 신호 등급 |
 |---|---|---|---|---|
 | HT-04 | 브레드크럼 | `/var/www/.bash_history` | files DNS 조회 | observation |
-| HT-05 | 계정 미끼 | `/etc/passwd` (가짜 root 계정) | su/ssh 로그인 시도 | detection |
+| HT-05 | 계정 미끼 | `/etc/passwd` (가짜 관리자 계정 sysadmin) | su/ssh 로그인 시도 | detection |
 | HT-06 | 비컨 | `jenkins-old:80` | 로그인 시도 | detection |
 | HT-02 | 자격증명 | `/var/www/html/.env` | db-backup 접속 | detection |
 

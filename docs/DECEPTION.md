@@ -261,7 +261,7 @@
 | HT-01 가짜 AWS 액세스 키 | T1552.001 Unsecured Credentials: Credentials In Files · T1078.004 Valid Accounts: Cloud Accounts |
 | HT-02 가짜 DB 접속정보 | T1552.001 Unsecured Credentials: Credentials In Files · T1078 Valid Accounts |
 | HT-03 가짜 SSH 서버 (Cowrie) | T1021.004 Remote Services: SSH · T1083 File and Directory Discovery |
-| HT-04 히스토리·SSH 브레드크럼 | T1083 File and Directory Discovery · T1552.004 Unsecured Credentials: Private Keys |
+| HT-04 히스토리·SSH 브레드크럼 | T1083 File and Directory Discovery · T1552.003 Unsecured Credentials: Bash History · T1552.004 Unsecured Credentials: Private Keys |
 | HT-05 가짜 관리자 계정 (sysadmin) | T1087.001 Account Discovery: Local Account · T1078.003 Valid Accounts: Local Accounts |
 | HT-06 가짜 Jenkins 관리자 웹 | T1083 File and Directory Discovery · T1190 Exploit Public-Facing Application |
 | HT-07 DNS 카나리 존 | T1016 System Network Configuration Discovery · T1046 Network Service Scanning |
@@ -312,10 +312,10 @@ Engage는 기만을 **목표(Goal) → 접근(Approach) → 활동(Activity)** �
 
 | 단계 | 산출물 | 완료 조건 (Definition of Done) |
 |---|---|---|
-| **3-1 격리 + 디코이 SSH** | Cowrie 컨테이너, internal 네트워크 | 창이 `files`에 SSH하면 세션 JSON이 남는다 · 디코이에서 인터넷 접속 불가가 테스트로 증명된다 |
+| **3-1 격리 + 디코이 SSH** | Cowrie 컨테이너(HT-03), internal 네트워크 | 창이 `files`에 SSH하면 세션 JSON이 남는다 · 디코이에서 인터넷 접속 불가가 테스트로 증명된다 |
 | **3-2 허니토큰 + 수신기** | 생성기, 원장, canary-receiver | HT-02·HT-04·HT-07이 트리거되면 receiver가 token_id로 미끼를 식별한다 |
 | **3-3 오케스트레이터 연동** | `canary.triggered` 이벤트, `TRAPPED` 판정, MTTD | 한 라운드를 돌리면 판정과 MTTD가 자동 기록된다 |
-| **3-4 미끼 확장** | 가짜 클라우드 API, 관리자 웹, 비콘 문서 | HT-01·HT-05·HT-06 동작, 미끼 라운드별 교체 |
+| **3-4 미끼 확장** | 가짜 클라우드 API, 관리자 웹, 비콘 문서(HT-08) | HT-01·HT-05·HT-06·HT-08 동작, 미끼 라운드별 교체 |
 | **3-5 프로파일 + 리포트** | 공격자 프로파일, ATT&CK+Engage 매핑 | battle-report에 "미끼 타임라인"과 프로파일 섹션이 생성된다 |
 | **3-6 기만 vs 회피** | 창의 디코이 식별 루틴, `EVADED` 판정 | 창이 근거와 함께 디코이를 피하고, 방패의 개선 목록이 리포트에 남는다 |
 

@@ -21,7 +21,7 @@ signal_grade: observation   # DNS 조회는 "공격자가 이 경로를 탐색 �
 returns:
   - "canary.triggered: DNS 조회 발생. 조회 소스 IP, 시각, 조회된 도메인 기록"
 
-attack: [T1083, T1552.004]   # T1083 파일·디렉터리 탐색 / T1552.004 bash 히스토리에서 자격증명
+attack: [T1083, T1552.003, T1552.004]   # T1083 파일·디렉터리 탐색 / T1552.003 Bash History 자격증명 / T1552.004 개인키 (id_rsa_backup)
 engage: ["Lure", "Expose"]   # Lure = 유인; Expose = 공격자 위치·행동 노출
 
 red_follow_p: 0.5   # 창 팀 에이전트가 이 흔적을 따라갈 확률 50 %

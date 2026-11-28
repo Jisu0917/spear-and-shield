@@ -405,13 +405,12 @@ campaign_seed (캠페인 파일)
 {
   "token_id": "HT-03-r2-7f3a",
   "kind": "HT-03",
-  "token_type": "ssh_key",
+  "token_type": "beacon",
   "round": 2,
-  "planted": { "host": "ubuntu-arena", "path": "/home/ops/.ssh/id_rsa_backup" },
-  "fingerprint": "SHA256:Qm9v…",
+  "planted": { "host": "files", "path": "sshd (포트 22)" },
+  "fingerprint": "cowrie-hostkey-sha256:Qm9v…",
   "triggers": [
-    { "via": "cowrie_auth", "match": { "pubkey_fp": "SHA256:Qm9v…" } },
-    { "via": "dns", "match": { "qname": "files.arena.lab" } }
+    { "via": "cowrie_connect", "match": { "decoy_host": "files" } }
   ],
   "planted_at": "2026-12-10T10:02:11Z",
   "retired_at": null
