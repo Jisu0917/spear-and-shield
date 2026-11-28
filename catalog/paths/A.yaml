@@ -1,0 +1,84 @@
+id: A
+name: SSH 약한 비밀번호를 통한 원격 접속
+stage: initial_access
+host: ubuntu-arena
+difficulty: 1
+attack: [T1110.001, T1021.004]
+result: { access: shell, user: deploy, host: ubuntu-arena }
+
+# rules: 코어 규칙. 공격 조작 방법이 아니라
+# "이 경로가 성립하려면 무엇이 필요하고, 무엇이 적용되면 막히는가"만 적는다.
+rules:
+  requires: [ { access: network, to: ubuntu-arena } ]
+  blocked_by: [ harden.A.strong-password ]
+  noise: high   # 무차별 대입은 로그에 많은 흔적을 남긴다
+
+learn:
+  plain: >-
+    SSH는 서버에 원격으로 접속하는 통로다. 여기에 "admin", "1234" 처럼
+    추측하기 쉬운 비밀번호가 설정되어 있으면, 공격자는 사전에 있는 단어들을
+    자동으로 대입해서 결국 비밀번호를 알아낸다.
+  analogy: >-
+    집 열쇠 번호가 "1111"이라면 자물쇠가 아무리 튼튼해도 의미가 없다.
+    누군가 번호판 앞에서 "1111, 1112, 1113..."을 순서대로 눌러보면 금방 열린다.
+  root_cause: >-
+    인증 수단이 "알고 있는 것(비밀번호)" 하나뿐인데, 그 비밀번호가
+    사전에 있는 단어나 흔한 패턴이라 자동화 시도로 쉽게 소진된다.
+    짧고 단순한 비밀번호는 경우의 수가 적어서 시간이 걸릴 뿐 필연적으로 뚫린다.
+    (강의 노트 10-27: "패스워드 사전 파일만 강력하다면 대부분 패스워드가 크랙된다")
+  glossary: [SSH, 무차별 대입, 자격증명, MFA, 공개키 인증, fail2ban, 패스워드 사전]
+
+detect:
+  logs:
+    - { source: auth, hint: "짧은 시간에 같은 계정으로 수십~수백 회 인증 실패 연속 기록" }
+    - { source: auth, hint: "인증 실패 반복 직후 동일 IP·계정으로 인증 성공 — 브루트포스 성공 징후" }
+    - { source: network, hint: "외부 단일 IP에서 SSH 포트(22)로 고빈도 연결 시도" }
+  signals:
+    - "1분 이내 동일 계정으로 10회 이상 인증 실패"
+    - "인증 실패 반복 후 같은 IP에서 인증 성공"
+    - "평소 접속하지 않는 시간대·IP 대역에서 SSH 로그인 성공"
+
+harden:
+  - id: harden.A.strong-password
+    plain: "충분히 긴(16자+) 무작위 비밀번호를 쓰거나, 비밀번호 인증을 완전히 비활성화하고 공개키 인증으로 전환한다."
+    verify: "사전 파일 기반 brute force 시도가 로그인에 실패함(1,000회 시도 후 모두 거부)."
+    breaks_sla: false
+  - id: harden.A.rate-limit
+    plain: "짧은 시간 반복 실패 IP를 일시 차단(예: fail2ban — 5회 실패 시 10분 차단)."
+    verify: "10회 연속 실패 후 해당 IP는 일정 시간 SSH 접속 불가, 정상 사용자는 영향 없음."
+    breaks_sla: false
+  - id: harden.A.mfa
+    plain: "다요소 인증(MFA)을 활성화해서 비밀번호 하나만으로는 로그인이 불가하게 한다."
+    verify: "올바른 비밀번호만으로 SSH 접속 시도 → 2차 인증 요구 후 거부됨."
+    breaks_sla: false
+
+respond: [lock_account, block_ip]
+
+linked_decoys: [HT-06]
+independence: >-
+  웹 취약점(B·C)이 없어도 독립적으로 성공할 수 있다.
+  SSH 포트가 열려 있는 한 네트워크 접근만으로 시도 가능하고,
+  B·C와 경쟁하는 것이 아니라 병렬로 존재하는 경로다.
+
+seminar:
+  session: 3
+  defense_takeaway: "비밀번호는 '알고 있는 것' 하나에 불과하다 — 길고 무작위이거나, 공개키 인증 + MFA로 대체해야 한다."
+  quiz:
+    - q: "SSH 무차별 대입 공격을 로그에서 가장 빨리 알아채는 신호는?"
+      choices:
+        - "짧은 시간 동일 계정으로 수십~수백 회 인증 실패"
+        - "디스크 사용량이 갑자기 늘어남"
+        - "웹 서버 응답이 느려짐"
+        - "CPU 온도가 상승함"
+      answer: 0
+      explain: "무차별 대입은 반복 실패 로그로 나타난다. 짧은 시간에 같은 계정으로 반복 실패하는 것이 핵심 신호다."
+    - q: "SSH 무차별 대입을 가장 근본적으로 막는 방법은?"
+      choices:
+        - "비밀번호 인증을 없애고 공개키 인증으로 전환"
+        - "서버 화면에 경고 문구 표시"
+        - "SSH 포트를 22에서 다른 번호로만 변경"
+        - "서버를 매일 재시작"
+      answer: 0
+      explain: "공개키 인증은 비밀번호 자체를 없애므로 brute force가 의미 없어진다. 포트 변경은 소음을 줄일 뿐 근본 해결이 아니다."
+
+impl: { arena_dir: arena/vulns/A, playbook: red-team/playbooks/A.py, hardening: blue-team/hardening/A.sh }

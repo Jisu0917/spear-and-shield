@@ -1,0 +1,83 @@
+id: C
+name: 설정 파일 노출과 비밀번호 재사용
+stage: initial_access
+host: ubuntu-arena
+difficulty: 2
+attack: [T1083, T1552.001, T1078]
+result: { access: shell, user: webapp, host: ubuntu-arena }
+
+# rules: 코어 규칙. 공격 조작 방법이 아니라
+# "이 경로가 성립하려면 무엇이 필요하고, 무엇이 적용되면 막히는가"만 적는다.
+rules:
+  requires: [ { access: network, to: ubuntu-arena } ]
+  blocked_by: [ harden.C.no-expose ]
+  noise: low   # 단 한 번의 정상처럼 보이는 로그인이라 탐지하기 어렵다
+
+learn:
+  plain: >-
+    웹 서버에서 의도치 않게 접근 가능해진 설정 파일(예: .env, db.conf)에
+    DB 비밀번호가 평문으로 적혀 있다. 그 비밀번호를 관리자가 SSH 로그인에도
+    그대로 재사용하면, 공격자는 설정 파일 하나로 서버 접속까지 뚫게 된다.
+  analogy: >-
+    회사 로비 안내판에 금고 비밀번호가 적혀 있고, 그 번호가 사무실 문 비밀번호와
+    같을 때 — 안내판을 본 사람은 사무실까지 들어갈 수 있다.
+  root_cause: >-
+    두 가지 실수가 연쇄된다. (1) 자격증명이 담긴 파일이 웹을 통해 외부에서
+    읽힐 수 있도록 잘못 배치되었고, (2) 그 자격증명이 여러 서비스에서 재사용되었다.
+    각각만으로도 위험하지만 두 가지가 겹치면 초기 침투로 이어진다.
+    (강의 노트 10-27: "특히 메일 주소의 사용자명이 서버의 로그인 사용자명인 경우가 많아서
+    사용자명 추측은 비교적 쉬운 편이다")
+  glossary: [자격증명 노출, 비밀번호 재사용, .env 파일, 디렉터리 탐색, 최소 권한, 비밀 관리자]
+
+detect:
+  logs:
+    - { source: web_access, hint: "설정 파일 경로(예: /.env, /backup/, /config/)에 대한 직접 HTTP GET 요청" }
+    - { source: auth, hint: "평소 사용하지 않던 계정으로 SSH 로그인 성공 — 직전 웹 로그에서 설정 파일 접근이 있었는지 연결해서 볼 것" }
+  signals:
+    - "설정 파일·백업 디렉터리 경로에 직접 접근하는 HTTP 요청"
+    - "웹 로그에서 비정상 경로 탐색 직후 SSH 로그인 성공 — 두 이벤트의 시간 연관성"
+
+harden:
+  - id: harden.C.no-expose
+    plain: "설정 파일을 웹 루트 밖에 두거나, 웹 서버에서 .env·.conf 확장자 파일에 대한 직접 HTTP 접근을 차단한다."
+    verify: "외부에서 /.env 등 경로에 HTTP 요청 시 403/404 응답."
+    breaks_sla: false
+  - id: harden.C.unique-password
+    plain: "서비스별로 서로 다른 비밀번호를 쓴다. 하나가 노출되어도 다른 서비스로 연결되지 않도록."
+    verify: "웹 앱 DB 비밀번호로 SSH 로그인 시도 → 실패."
+    breaks_sla: false
+  - id: harden.C.secret-manager
+    plain: "비밀번호·API 키를 설정 파일에 평문으로 넣지 않고 환경 변수 주입이나 비밀 관리 도구로 주입한다."
+    verify: "설정 파일에 비밀번호 평문 없음. 소스 코드에서 하드코딩된 자격증명 없음."
+    breaks_sla: false
+
+respond: [lock_account, block_ip]
+
+linked_decoys: [HT-01, HT-02]
+independence: >-
+  SSH 무차별 대입(A)과 달리 조용하게(노이즈 낮음) 진행된다.
+  웹 서버 접근만으로 자격증명을 얻기 때문에 로그인 시도 자체는 단 한 번이라
+  A처럼 반복 실패 패턴이 나타나지 않는다 — 탐지하기 더 까다롭다.
+
+seminar:
+  session: 3
+  defense_takeaway: "자격증명은 절대 소스 파일·설정 파일에 평문으로 넣지 않는다. 그리고 한 비밀번호를 여러 곳에 쓰지 않는다."
+  quiz:
+    - q: "경로 C(설정 파일 노출+재사용)가 경로 A(SSH 무차별 대입)보다 탐지하기 어려운 이유는?"
+      choices:
+        - "로그인 시도가 단 한 번뿐이라 반복 실패 패턴이 없음"
+        - "공격자가 더 빠르게 움직이기 때문"
+        - "서버가 느려서 로그가 늦게 남기 때문"
+        - "블루팀이 쉬고 있어서"
+      answer: 0
+      explain: "올바른 비밀번호로 단 한 번만 로그인하면 성공이므로, 무차별 대입처럼 수백 번 실패하는 패턴이 나타나지 않는다. '정상 로그인처럼 보이는 것'이 이 경로의 핵심 위험이다."
+    - q: "설정 파일 노출을 막는 가장 직접적인 하드닝 방법은?"
+      choices:
+        - "설정 파일을 웹 루트 밖에 두거나 직접 HTTP 접근 차단"
+        - "서버 로그를 더 자주 확인"
+        - "방화벽 규칙만 추가"
+        - "서버를 재시작"
+      answer: 0
+      explain: "가장 확실한 방법은 애초에 설정 파일이 웹을 통해 접근 불가하도록 위치나 권한을 바꾸는 것이다. 로그 모니터링은 탐지를 보완하지만 근본 차단이 아니다."
+
+impl: { arena_dir: arena/vulns/C, playbook: red-team/playbooks/C.py, hardening: blue-team/hardening/C.sh }
