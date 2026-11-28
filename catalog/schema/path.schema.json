@@ -84,6 +84,28 @@
     "respond": { "type": "array", "items": { "enum": ["kill_session", "lock_account", "block_ip", "pause_service"] } },
     "linked_decoys": { "type": "array", "items": { "type": "string", "pattern": "^HT-[0-9]{2}$" } },
     "independence": { "type": "string" },
+    "seminar": {
+      "type": "object",
+      "description": "세미나·게임 공용 교육 메타데이터 (SEMINAR.md)",
+      "properties": {
+        "session": { "type": "integer", "description": "다루는 회차" },
+        "defense_takeaway": { "type": "string", "description": "이 경로에서 반드시 남겨야 할 방어 교훈 한 줄" },
+        "quiz": {
+          "type": "array",
+          "description": "사전·사후 퀴즈 문항 (방어 관점). 정답은 learn·detect·harden에서 나온다",
+          "items": {
+            "type": "object",
+            "required": ["q", "choices", "answer"],
+            "properties": {
+              "q": { "type": "string" },
+              "choices": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+              "answer": { "type": "integer", "description": "choices의 0-기반 인덱스" },
+              "explain": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "impl": {
       "type": "object",
       "description": "실제 아레나 전용. 게임은 무시한다.",
