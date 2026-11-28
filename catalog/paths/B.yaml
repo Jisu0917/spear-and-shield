@@ -1,0 +1,73 @@
+id: B
+name: 웹 입력을 통한 서버 명령 실행
+stage: initial_access
+host: ubuntu-arena
+difficulty: 2
+attack: [T1190, T1059.004]
+result: { access: shell, user: www-data, host: ubuntu-arena }
+
+# rules: 코어 규칙(게임 엔진)과 아레나가 함께 쓰는 추상 조건. 공격 조작 방법이 아니라
+# "이 경로가 성립하려면 무엇이 필요하고, 무엇이 적용되면 막히는가"만 적는다.
+rules:
+  requires: [ { access: network, to: ubuntu-arena } ]
+  blocked_by: [ harden.B.no-shell ]
+  noise: medium
+
+learn:
+  plain: >-
+    관리용 웹 페이지의 입력칸(예: 상태 점검 기능)이 사용자가 적어 넣은 값을 그대로
+    서버 명령으로 넘겨 버린다. 그래서 공격자가 값 대신 명령을 적으면 서버가 그 명령까지 실행한다.
+  analogy: >-
+    주문서에 "커피 한 잔"이라고 적는 칸에 "커피 한 잔, 그리고 금고도 열어 주세요"라고
+    적었더니 직원이 의심 없이 그대로 따르는 상황.
+  root_cause: >-
+    서버가 외부 입력을 '신뢰할 수 없는 데이터'가 아니라 '실행해도 되는 명령의 일부'로
+    다룬다. 입력을 검증·분리하지 않고 명령 문자열에 그대로 이어 붙이는 것이 근본 원인이다.
+    (지난 회차의 웹 페이지 변조도 결국 "서버가 외부 입력을 너무 믿었다"는 같은 뿌리에서 나온다.)
+  glossary: [명령 주입, RCE, 입력 검증, 신뢰 경계]
+
+detect:
+  logs:
+    - { source: web_access, hint: "정상적인 값이 올 자리에 셸에서 의미를 갖는 특수문자(구분자·치환 기호)가 섞여 들어온 요청" }
+    - { source: exec, hint: "웹 서버 계정(www-data)이 셸이나 스크립트 해석기를 자식 프로세스로 띄우는 것 — 평소에는 일어나지 않는 일" }
+  signals:
+    - "웹 요청 직후, 웹 서버 프로세스의 자식으로 명령 해석기가 생성됨"
+    - "웹 서버 계정이 외부로 연결을 열려고 시도(리버스 셸 징후)"
+
+harden:
+  - id: harden.B.no-shell
+    plain: "입력을 셸을 거치지 않고 처리하고(명령과 인자를 분리 실행), 허용된 형식(예: IP 형태)만 통과시킨다."
+    verify: "같은 공격성 입력에는 거부 응답, 정상 입력은 그대로 동작."
+    breaks_sla: false
+  - id: harden.B.disable-page
+    plain: "문제의 진단 기능을 아예 제거한다(임시 대응)."
+    verify: "해당 페이지가 더 이상 존재하지 않음."
+    breaks_sla: true   # 정상 운영 기능도 사라지므로 SLA 영향 — 근본 수정(no-shell)이 우선
+
+respond: [ kill_session, block_ip, pause_service ]
+
+linked_decoys: [HT-02, HT-04]
+independence: >-
+  SSH 계열(A·C)과 코드·계정이 분리되어 있다. 이 경로를 막아도 다른 초기 침투 경로는 남는다.
+
+seminar:
+  session: 2
+  defense_takeaway: "외부에서 들어온 값은 '데이터'일 뿐 '명령'이 아니다 — 신뢰 경계에서 반드시 검증·분리한다."
+  quiz:
+    - q: "웹 입력으로 서버 명령이 실행되는 가장 근본적인 원인은?"
+      choices:
+        - "서버의 CPU가 느려서"
+        - "서버가 외부 입력을 검증 없이 명령의 일부로 다뤄서"
+        - "사용자의 비밀번호가 약해서"
+        - "방화벽이 꺼져 있어서"
+      answer: 1
+      explain: "핵심은 '신뢰 경계'다. 외부 입력을 데이터가 아니라 실행 가능한 명령으로 취급한 것이 원인이다."
+    - q: "이 취약점을 블루팀이 로그에서 알아채는 가장 좋은 단서는?"
+      choices:
+        - "웹 서버 계정이 셸·스크립트 해석기를 자식 프로세스로 띄움"
+        - "디스크 사용량이 늘어남"
+        - "메모리가 가득 참"
+        - "화면 밝기가 바뀜"
+      answer: 0
+      explain: "웹 서버 계정(www-data)이 명령 해석기를 실행하는 것은 평소에 없는 비정상 행동이라 탐지 포인트가 된다."
+impl: { arena_dir: arena/vulns/B, playbook: red-team/playbooks/B.py, hardening: blue-team/hardening/B.sh }
