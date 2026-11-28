@@ -1,0 +1,23 @@
+
+# <type>(<scope>): <subject>   ← 50자 안팎, 마침표 없음, 명령형
+#
+# type : feat | fix | harden | docs | refactor | test | build | ci
+#        infra | perf | style | chore | revert
+# scope: arena | red | blue | deception | honeypot | honeytoken | canary
+#        orchestrator | compose | terraform | reports | docs | repo
+# 호환성이 깨지면 type 뒤에 ! — 예) feat(orchestrator)!: ...
+#
+# ── body: 왜 바꿨는지 (72자 줄바꿈) ─────────────────────────────
+
+
+# ── footer: 해당될 때만 ──────────────────────────────────────────
+# Vuln-ID: A
+# Honeytoken-ID: HT-01
+# ATT&CK: T1110
+# Engage: Decoy Credentials
+# Round: R2
+# Refs: #
+# BREAKING CHANGE:
+#
+# 🔒 실제 자격증명·키·실존 인물 정보가 들어가지 않았는지 확인!
+# 자세한 규칙: docs/COMMIT-CONVENTION.md

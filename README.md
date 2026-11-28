@@ -62,11 +62,13 @@
 ```
 spear-and-shield/
 ├── README.md                  # 이 문서
+├── CONTRIBUTING.md            # 기여 가이드 (작업 흐름 · 브랜치 · PR · 안전 체크리스트)
 ├── docs/
 │   ├── DESIGN.md              # 상세 설계 (아키텍처 · 오케스트레이터 · 로드맵)
 │   ├── DECEPTION.md           # 🪤 기만형 허니팟 설계안 (미끼 · 콜백 · 판정 · 가드레일)
 │   ├── VULN-CATALOG.md        # 취약점 카탈로그 (경로별 ATT&CK · 수비 대응)
-│   └── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
+│   ├── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
+│   └── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
 ├── arena/                     # 🎯 ubuntu-arena — 취약한 타겟 (Dockerfile + 취약 서비스)
 ├── red-team/                  # 🗡️ 창 — 공격 플레이북 (1단계) → AI 에이전트 (2단계)
 ├── blue-team/                 # 🛡️ 방패 — 하드닝·미끼 배치 스크립트 (1단계) → AI 에이전트 (2단계)
