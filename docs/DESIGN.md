@@ -15,6 +15,7 @@
 
 ## 목차
 
+0. [학습 단계 (Tier 구분)](#0-학습-단계-tier-구분)
 1. [설계 목표와 원칙](#1-설계-목표와-원칙)
 2. [컨테이너·네트워크 아키텍처](#2-컨테이너네트워크-아키텍처)
 3. [오케스트레이터 — 라운드 상태 머신과 판정](#3-오케스트레이터--라운드-상태-머신과-판정)
@@ -25,6 +26,33 @@
 8. [설계 결정 기록](#8-설계-결정-기록)
 9. [카탈로그 데이터 모델 (`catalog/`)](#9-카탈로그-데이터-모델-catalog)
 10. [Phase 7 — 게임화](#10-phase-7--게임화)
+
+---
+
+## 0. 학습 단계 (Tier 구분)
+
+이 프로젝트에서 **직접 쓰는 코드와 문서의 범위**를 세 단계로 나눈다.
+배움의 깊이를 조절하고, 무엇을 직접 짓고 무엇을 읽어서 이해하는지 명확히 한다.
+
+| Tier | 이름 | 의미 | 해당 영역 |
+|---|---|---|---|
+| **T1** | 직접 작성 | 처음부터 끝까지 직접 쓰고 커밋한다 | `arena/`, `red-team/`, `blue-team/`, `deception/honeytokens/`, `catalog/paths/`, `catalog/decoys/`, `infra/Dockerfile·docker-compose.yml`, 하드닝·플레이북 스크립트 |
+| **T2** | 읽고 설명 | Claude가 초안을 쓰고 설명하면, 읽고 버그를 예측하고 답할 수 있어야 한다 | `orchestrator/`, `canary-receiver/`(`cdn-assets/`), ML·AI 파이프라인 |
+| **T3** | 구조만 이해 | Claude가 구현한다. 어떤 모듈로 이루어졌고 왜 필요한지만 말할 수 있으면 된다 | `game/`(TypeScript·PixiJS), Tauri 패키징, 빌드 툴링 |
+
+### Tier별 학습 장치
+
+- **T1**: 코드에 의도적인 버그를 한 개씩 숨겨 두고, 세미나에서 발견하는 연습을 한다. 커밋 메시지와 주석을 본인이 직접 쓴다.
+- **T2**: 각 컴포넌트 초안에 "이 함수에서 버그가 나면 어떤 판정 오류가 생기나?" 예측 질문을 붙인다. 답을 맞히면 Tier 완료.
+- **T3**: Phase 7 전까지 건드릴 일이 없다. 필요하면 그 시점에 별도 세션으로 설계한다.
+
+### Tier 구분 적용 기준 (확정, 2026-11-28)
+
+| # | 항목 | Tier | 이유 |
+|---|---|---|---|
+| T-01 | Dockerfile · docker-compose.yml | **T1** | 컨테이너 환경을 직접 짜야 "왜 격리되는가"를 체화할 수 있다 |
+| T-02 | canary-receiver (`cdn-assets/`) 백엔드 | **T2** | FastAPI + SQLite + 토큰 조회 로직이 복잡하다. 동작을 읽고 판정 오류를 예측할 수 있어야 한다 |
+| T-03 | 면접 대비 질문 | **별도 파일** | `docs/INTERVIEW-PREP.md`에서 경로·라운드별로 관리한다 |
 
 ---
 
@@ -413,7 +441,7 @@ JUDGE 단계에서 다음을 수집해 `evidence/<campaign>/r<N>/`에 content-ad
 
 ## 5. 디렉터리별 인터페이스
 
-### 5.1 `arena/` — 취약 타겟
+### 5.1 `arena/` — 취약 타겟 `[T1]`
 
 ```
 arena/
@@ -431,7 +459,7 @@ arena/
 
 계약: 경로끼리 **설치·하드닝이 서로 독립적**이어야 한다. `vulns/B/check.sh`는 `A`의 하드닝을 적용한 뒤에도 통과해야 한다(Phase 1 CI 매트릭스로 검증).
 
-### 5.2 `red-team/` — 창
+### 5.2 `red-team/` — 창 `[T1]`
 
 ```
 spear run --campaign <id> --round <n> --attempt replay|main --path <VULN-ID>[+<VULN-ID>…] \
@@ -450,7 +478,7 @@ red-team/
 - loot 단계에서 미끼를 발견하면 `follow.yaml`의 확률로 추적 여부를 정하고 `red.decision`을 남긴다.
 - 창은 orchestrator에 네트워크로 닿지 않는다. 출력은 `red-out` 볼륨의 JSONL뿐이다.
 
-### 5.3 `blue-team/` — 방패
+### 5.3 `blue-team/` — 방패 `[T1]`
 
 ```
 shield defend  --round <n>      # 라운드 번들 분석 → 하드닝·미끼 계획 제출
@@ -466,7 +494,7 @@ blue-team/
 └── decoy_plan.py              # 다음 라운드 미끼 계획(어떤 HT를 어디에) → 생성기 입력
 ```
 
-### 5.4 `deception/`
+### 5.4 `deception/` — `honeytokens/` `[T1]` · `canary-receiver/` `[T2]`
 
 | 디렉터리 | 인터페이스 |
 |---|---|
@@ -474,7 +502,7 @@ blue-team/
 | `honeypots/{cowrie,opencanary,web,cloud-api}/` | 각 디코이의 Dockerfile·설정. 로그는 `deception-logs/<host>/`에 쓰고, HTTP 계열은 receiver로 직접 POST한다 |
 | `canary-receiver/` | 입력: `GET /a/<token>.png`(비콘), `POST /hook/<decoy>`(디코이 웹훅), `deception-logs/` tail(Cowrie·OpenCanary·CoreDNS). 처리: 정규화 → 원장 대조 → 등급 분류. 출력: orchestrator `POST /v1/events` |
 
-### 5.5 `orchestrator/` — HTTP API (control-net `:8700`)
+### 5.5 `orchestrator/` — HTTP API (control-net `:8700`) `[T2]`
 
 | 메서드 · 경로 | 호출자 | 설명 |
 |---|---|---|
@@ -496,7 +524,7 @@ blue-team/
 - 임의 셸 명령은 받지 않는다. 스크립트는 반드시 저장소에 커밋된 것이어야 한다(경로와 sha256을 대조).
 - Phase 6(LLM 방패)에서 이 카탈로그를 어떻게 넓힐지는 그때 다시 설계한다.
 
-### 5.7 캠페인 파일 (`orchestrator/campaigns/*.yaml`)
+### 5.7 캠페인 파일 (`orchestrator/campaigns/*.yaml`) `[T1]`
 
 ```yaml
 campaign: c-demo-01
@@ -515,7 +543,7 @@ rounds:
 
 ROUNDS.md의 스토리보드가 그대로 이 파일로 옮겨진다. Phase 6에서는 `red.main`을 비워 두고 에이전트가 고른다.
 
-### 5.8 `infra/`, `reports/`
+### 5.8 `infra/` `[T1]`, `reports/` `[T2]`
 
 | 위치 | 내용 |
 |---|---|
@@ -545,16 +573,16 @@ PREFLIGHT는 **매 라운드** 실행하고, 하나라도 실패하면 `ABORTED`
 
 ## 7. 로드맵과 문서 연결
 
-| Phase | 이 문서에서 구현되는 부분 | 완료 조건 |
-|---|---|---|
-| 0 설계 | 전체 | DESIGN·VULN-CATALOG·ROUNDS 확정, `catalog/schema` 확정 |
-| 1 취약 서버 | §2(arena·internal·dns), §5.1 | 모든 `vulns/*/check.sh` 통과, 경로 독립성 매트릭스 통과 |
-| 2 스크립트 공방 | §3(DECEPTION 제외), §4, §5.2·5.3·5.5~5.7, §6 | 캠페인 1개가 R1~R3까지 자동으로 진행되고 판정이 기록됨 |
-| 3 기만 레이어 | §2 디코이, §3.4·3.5 탐지급, §4.4, §5.4 | `TRAPPED`·`BREACH+DETECTED`·MTTD 자동 산출 |
-| 4 리포트 | §4.5, §5.8 reports | 라운드·캠페인 리포트, ATT&CK+Engage 매핑, 해시 체인 검증 |
-| 5 클라우드 | §2를 VPC 서브넷·보안그룹으로 치환 | 같은 캠페인 파일로 AWS에서 같은 판정 |
-| 6 AI 에이전트 | §5.2·5.3의 CLI를 에이전트로 교체, §5.6 확장 | 경로·미끼 선택을 에이전트가 수행 |
-| 7 게임화 | §3.0 게임 바인딩, §9 카탈로그, §10 | 브라우저에서 창/방패 중 하나로 AI와 한 캠페인을 끝까지 플레이, 적합성 테스트 통과 |
+| Phase | 이 문서에서 구현되는 부분 | 완료 조건 | Tier |
+|---|---|---|---|
+| 0 설계 | 전체 | DESIGN·VULN-CATALOG·ROUNDS 확정, `catalog/schema` 확정 | T1 |
+| 1 취약 서버 | §2(arena·internal·dns), §5.1 | 모든 `vulns/*/check.sh` 통과, 경로 독립성 매트릭스 통과 | T1 |
+| 2 스크립트 공방 | §3(DECEPTION 제외), §4, §5.2·5.3·5.5~5.7, §6 | 캠페인 1개가 R1~R3까지 자동으로 진행되고 판정이 기록됨 | T1 (arena·red·blue) + T2 (orchestrator) |
+| 3 기만 레이어 | §2 디코이, §3.4·3.5 탐지급, §4.4, §5.4 | `TRAPPED`·`BREACH+DETECTED`·MTTD 자동 산출 | T1 (honeytokens) + T2 (canary-receiver) |
+| 4 리포트 | §4.5, §5.8 reports | 라운드·캠페인 리포트, ATT&CK+Engage 매핑, 해시 체인 검증 | T2 |
+| 5 클라우드 | §2를 VPC 서브넷·보안그룹으로 치환 | 같은 캠페인 파일로 AWS에서 같은 판정 | T2 |
+| 6 AI 에이전트 | §5.2·5.3의 CLI를 에이전트로 교체, §5.6 확장 | 경로·미끼 선택을 에이전트가 수행 | T2 |
+| 7 게임화 | §3.0 게임 바인딩, §9 카탈로그, §10 | 브라우저에서 창/방패 중 하나로 AI와 한 캠페인을 끝까지 플레이, 적합성 테스트 통과 | T3 |
 
 ---
 
