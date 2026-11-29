@@ -152,6 +152,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .drop .di{font-size:24px} .drop b{display:block;font-size:13.5px} .drop span span{font-size:12px;color:var(--muted)}
 .lesson{margin-top:12px;text-align:left;border-left:3px solid var(--blue);background:rgba(79,179,232,.08);border-radius:0 10px 10px 0;padding:10px 12px;font-size:13px;line-height:1.55}
 .lesson:empty{display:none} .lesson b{color:var(--blue)}
+.chain{margin-top:10px;font-size:12.5px;line-height:1.9;color:var(--muted)} .chain[hidden]{display:none} .chain b{color:var(--honey);margin-right:6px}
+.chain .tk{font-family:var(--mono);font-size:11.5px;color:var(--ink);background:rgba(242,179,61,.12);border:1px solid var(--line);border-radius:6px;padding:2px 7px} .chain i{color:var(--muted);font-style:normal}
+.acts.tech{flex-direction:column} .acts.tech button{width:100%;justify-content:flex-start;font-family:var(--mono);font-size:12px}
+.acts button.tright{border-color:var(--ok)!important;background:rgba(111,212,154,.14)!important}
+.cxpanel{max-width:480px} .cxopts{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.cxopts button{text-align:left;border:1.5px solid var(--line);background:var(--night);border-radius:12px;padding:11px 13px}
+.cxopts button:hover:not(:disabled){border-color:var(--honey)} .cxopts button:disabled{cursor:default}
+.cxopts button b{display:block;font-family:var(--mono);font-size:13px} .cxopts button small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+.cxopts button.tright{border-color:var(--ok);background:rgba(111,212,154,.12)} .cxopts button.wrong{border-color:var(--red)}
+.cxwhy{min-height:20px;font-size:12.5px;line-height:1.55;margin-bottom:6px;color:var(--ink)} .cxwhy:empty{display:none}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:9px}
 .item{border:1px solid var(--line);border-radius:11px;padding:11px;text-align:center;background:var(--night)} .item.locked{opacity:.4}
 .item .ic{font-size:26px} .item .nm{font-weight:700;font-size:12.5px} .item .ds{font-size:11px;color:var(--muted)}
