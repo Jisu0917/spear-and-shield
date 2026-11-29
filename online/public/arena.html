@@ -1,4 +1,5 @@
 <title>창과 방패 아레나</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
@@ -31,6 +32,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   display:grid;place-items:center;border:2px solid var(--blue);border-radius:50%;background:#0e131ce0;color:#fff}
 .weapon-badge.red{border-color:var(--red)}
 .weapon-badge svg{width:17px;height:17px}
+.weapon-badge[data-insignia]{border-color:var(--insignia);box-shadow:0 0 0 2px #101820,0 0 9px var(--insignia)}
+.weapon-badge[data-insignia]::after{content:"◆";position:absolute;bottom:-7px;right:-6px;font-size:10px;line-height:1;color:var(--insignia);text-shadow:0 1px 3px #080d14}
+.weapon-badge[data-insignia="sentry"]{--insignia:#ffca75}
+.weapon-badge[data-insignia="sentinel"]{--insignia:#90e8ff}
 
 .hud{position:fixed;inset:0;pointer-events:none}
 .hud > *{pointer-events:auto}
@@ -434,6 +439,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   </div>
 </div>
 
+<script src="/incident-rewards.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
@@ -1418,7 +1424,6 @@ function buildReport(v){
   return {html,sum:sumMap[v],mttd};
 }
 function showEnd(){
-  $('#incidentReview').href='/incident.html?role='+PLAYER;
   const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';const win=(PLAYER==='red')===redWin;
   $('#endWL').textContent=win?'승리':'패배';$('#endWL').style.color=win?HEX.ink:HEX.muted;
   $('#endV').textContent=v;$('#endV').style.color=VCOL[v];
@@ -1902,7 +1907,8 @@ function frame(now){
   let dt=Math.min(.05,elapsed);
   if(S&&S.slow>0){S.slow-=dt;if(!NET.on)dt*=.35;}
   if(!NET.on&&MODE==='play'&&S&&!S.over&&(!$('#term').hidden||!$('#console').hidden))dt*=.3;
-  if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
+  if(MODE==='investigation'){updateField(dt);}
+  else if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
     netGuestFrame(dt); // 게스트: 시뮬 대신 호스트 스냅샷을 렌더
   }else if(MODE==='play'&&!S.over){
     S.t+=dt;
@@ -1921,7 +1927,7 @@ function frame(now){
     if(NET.on&&NET.role==='host')netHostSend(elapsed);
   }else if(S){S.t+=dt;updateVillagers(dt);if(AU.filt)tension(dt);}
   if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);}
-  if(MODE==='play'||MODE==='end'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
+  if(MODE==='play'||MODE==='end'||MODE==='investigation'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
     const sh=shake>0?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
   else{const a=now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
   renderer.render(scene,camera);
@@ -2201,6 +2207,16 @@ function updateFSBtn(){$('#fsBtn').innerHTML=svg(fsActive()?'compress':'expand')
 $('#fsBtn').addEventListener('click',()=>{toggleFS();setTimeout(updateFSBtn,100);});
 document.addEventListener('fullscreenchange',updateFSBtn);document.addEventListener('webkitfullscreenchange',updateFSBtn);
 function goToSelect(){enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');$('#title').hidden=true;$('#select').hidden=false;buildThemes();}
+function refreshIncidentInsignia(){
+  const equipped=window.IncidentRewards?.read().equipped;
+  for(const side of ['red','blue']){
+    const badge=ENT[side]?.weaponBadge;
+    if(!badge)continue;
+    if(side===PLAYER&&equipped)badge.dataset.insignia=equipped;
+    else delete badge.dataset.insignia;
+  }
+}
+window.addEventListener('storage',refreshIncidentInsignia);
 function start(team){
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
@@ -2264,6 +2280,100 @@ window.__pickSide=pickSide;window.__camp=()=>CAMP;
 $('#again').addEventListener('click',()=>{if(NET.on){netRematchClick();return;}if(CAMP){$('#end').hidden=true;if(CAMP.round<6){CAMP.round++;showBrief();}else showCampSummary();}else start(PLAYER);});
 $('#swap').addEventListener('click',()=>{if(NET.on)return;if(CAMP){$('#end').hidden=true;start(CAMP.side);}else start(PLAYER==='red'?'blue':'red');});
 $('#home').addEventListener('click',()=>{if(NET.on){netLeave();return;}CAMP=null;MODE='select';$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
+// Investigation uses the arena scene, pathfinding and animated heroes.
+const fieldMode = window.parent !== window && new URLSearchParams(location.search).has('investigation');
+const fieldStations = [
+  { x:-9, z:-6, side:'red', icon:'key' },
+  { x:1, z:4, side:'blue', icon:'book' },
+  { x:4, z:-5, side:'blue', icon:'chest' },
+];
+let fieldStation,fieldMarker,fieldToken,fieldArrived=false,fieldIndex=0,fieldChest;
+let fieldTargets=[],fieldDestination=null;
+function tellInvestigator(type,id){
+  window.parent.postMessage({type,token:fieldToken,id},location.origin);
+}
+function fieldObject(id,x,z,icon,color){
+  const root=new THREE.Group();
+  const base=mesh(new THREE.CylinderGeometry(.7,.85,.35,8),new THREE.MeshStandardMaterial({color}),0,.2,0);
+  const marker=badge();setBadge(marker,icon,'#ffffff');marker.position.y=2;
+  root.add(base,marker);root.position.set(x,0,z);scene.add(root);
+  return {id,x,z,root,marker,taken:false};
+}
+function setFieldStation(index,token,mission){
+  const station=fieldStations[index];
+  if(!station)return;
+  if(!fieldMarker){
+    fieldMarker=new THREE.Group();
+    const ring=mesh(new THREE.TorusGeometry(.85,.11,8,32),new THREE.MeshBasicMaterial({color:0xffc875}),0,.12,0);
+    ring.rotation.x=-Math.PI/2;
+    fieldMarker.add(ring,badge());scene.add(fieldMarker);
+    fieldChest=makeChest();scene.add(fieldChest);
+    fieldTargets=[
+      fieldObject('login',-2,4,'key',0x4686af),
+      fieldObject('schedule',4,3,'book',0xe2b04d),
+      fieldObject('audit',1,-2,'eye',0xc45b42)
+    ];
+  }
+  fieldChest.userData.pv.rotation.x=0;fieldStation=station;fieldToken=token;fieldIndex=index;fieldArrived=false;fieldDestination=null;
+  PLAYER=station.side;
+  const hero=P();hero.path=[];
+  if(index===0){hero.x=-15;hero.z=mission==='sentinel'?4:-2;}
+  if(index===1){hero.x=1;hero.z=1;}
+  for(const target of fieldTargets){target.taken=false;target.root.visible=index===1;}
+  fieldMarker.position.set(station.x,0,station.z);
+  setBadge(fieldMarker.children[1],['key','book','shield'][index],'#ffce83');
+  fieldMarker.visible=index!==1;
+  fieldChest.visible=false;fieldChest.userData.pv.rotation.x=0;
+}
+function walkToStation(){
+  if(!fieldStation)return;
+  fieldDestination=fieldTargets.find(target=>target.root.visible&&!target.taken)||fieldStation;
+  go(P(),fieldDestination.x,fieldDestination.z);
+}
+window.addEventListener('message',event=>{
+  if(!fieldMode||event.origin!==location.origin||event.source!==window.parent||MODE!=='investigation')return;
+  if(event.data?.type==='mission-station')setFieldStation(event.data.index,event.data.token,event.data.mission);
+  if(event.data?.token!==fieldToken)return;
+  if(event.data.type==='mission-treasure'){
+    fieldArrived=false;fieldIndex=3;fieldDestination=null;
+    fieldStation={x:2,z:-2};fieldChest.position.set(2,0,-2);fieldChest.visible=true;
+    fieldMarker.visible=false;
+  }
+  if(event.data?.type==='mission-walk')walkToStation();
+});
+renderer.domElement.addEventListener('pointerdown',event=>{
+  if(MODE!=='investigation'||!fieldStation)return;
+  const rect=renderer.domElement.getBoundingClientRect();
+  ndc.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+  ray.setFromCamera(ndc,camera);
+  for(const target of fieldTargets){
+    if(target.root.visible&&ray.intersectObject(target.root,true).length){
+      fieldDestination=target;go(P(),target.x,target.z);return;
+    }
+  }
+  if((fieldMarker.visible&&ray.intersectObject(fieldMarker,true).length)||(fieldChest.visible&&ray.intersectObject(fieldChest,true).length)){walkToStation();return;}
+  fieldDestination=null;
+  if(ray.ray.intersectPlane(plane,hit))go(P(),hit.x,hit.z);
+});
+function updateField(dt){
+  S.t+=dt;
+  if(!fieldStation)return;
+  stepMove(P(),dt);
+  fieldMarker.children[1].position.y=2.6+.18*Math.sin(nowS*3);
+  if(fieldIndex===1&&!fieldArrived){
+    for(const target of fieldTargets){
+      if(target.taken||Math.hypot(P().x-target.x,P().z-target.z)>1.2)continue;
+      target.taken=true;target.root.visible=false;ringFx(target.x,target.z,0xffce83,2,.55);
+      tellInvestigator('mission-evidence',target.id);
+    }
+    if(fieldTargets.every(target=>target.taken)){fieldArrived=true;tellInvestigator('mission-arrived');}
+    return;
+  }
+  if(!fieldArrived&&Math.hypot(P().x-fieldStation.x,P().z-fieldStation.z)<1.3){
+    fieldArrived=true;P().path=[];ringFx(P().x,P().z,0xffc875,2,.6);if(fieldIndex===3){fieldChest.userData.pv.rotation.x=-1.4;tellInvestigator('mission-loot');}
+    else tellInvestigator('mission-arrived');
+  }
+}
 function boot(){
   loadAll().then(ok=>{
     USE_MODELS=!!ASSET.vill;buildWorld(!!ASSET.med);
@@ -2274,6 +2384,7 @@ function boot(){
     applyTheme('meadow');reset();ENT.red.x=-10;ENT.red.z=2;ENT.blue.x=-3;ENT.blue.z=-2;
     MODE='select';$('#loading').hidden=true;$('#title').hidden=false;
     if(!ASSET.rogue||!ASSET.knight||!ASSET.med){const w=document.createElement('p');w.style.cssText='margin:0;font-size:12.5px;color:var(--muted);text-align:center';w.textContent='3D 모델 일부를 불러오지 못해 기본 모델로 표시 중이에요 ('+(LOAD_ERR.trim()||'원인 미상')+')';$('#select').appendChild(w);}
+    if(fieldMode){MODE='investigation';$('#title').hidden=true;PLAYER='red';tellInvestigator('mission-ready');}
     requestAnimationFrame(t=>{last=t;frame(t);});
   });
 }
