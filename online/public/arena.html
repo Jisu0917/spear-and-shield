@@ -385,6 +385,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   <div class="tlinks"><button id="netBtn" type="button"></button><a class="btn" href="/incident.html">사건 조사실</a></div>
   <div class="modeseg" id="modeseg" role="group" aria-label="게임 모드"><button type="button" data-m="free" aria-pressed="true">자유 대전</button><button type="button" data-m="camp" aria-pressed="false">캠페인 R1~R6</button></div>
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
+  <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
   <div class="themes" id="themes" role="group" aria-label="전장 테마"></div>
   <div class="btns" style="gap:10px"><button class="howbtn" id="howBtn" type="button"></button><button class="howbtn" id="studyBtn" type="button"></button></div>
@@ -2191,7 +2192,7 @@ function renderQuiz(){
 
 function buildThemes(){const box=$('#themes');box.innerHTML='';[['auto','라운드마다','shuffle']].concat(THEME_ORDER.map(k=>[k,THEMES[k].name,THEMES[k].icon])).forEach(([k,n,i])=>{
   const b=document.createElement('button');b.type='button';b.className='th';b.setAttribute('aria-pressed',THEME_MODE===k?'true':'false');b.innerHTML=svg(i)+n;
-  b.addEventListener('click',()=>{THEME_MODE=k;buildThemes();applyTheme(k==='auto'?THEME_ORDER[ROUND%4]:k);});box.appendChild(b);});}
+  b.addEventListener('click',()=>{THEME_MODE=k;buildThemes();applyTheme(k==='auto'?THEME_ORDER[ROUND%4]:k);});box.appendChild(b);});if(typeof refreshInsight==='function')refreshInsight();}
 const fsEl=document.documentElement;
 function fsActive(){return document.fullscreenElement||document.webkitFullscreenElement;}
 function enterFS(){try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r&&!fsActive())r.call(fsEl).catch(()=>{});}catch(e){}}
@@ -2204,7 +2205,8 @@ function start(team){
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(THEME_MODE==='auto'?THEME_ORDER[(ROUND-1)%4]:THEME_MODE);}
-  reset();MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
+  reset();if(!TUTOR&&!CAMP&&!NET.on&&$('#insightUse')&&$('#insightUse').checked)spendInsight(team);
+  MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
   $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
   const bn=$('#banner');bn.classList.remove('go');void bn.offsetWidth;bn.classList.add('go');
   if(TUTOR){setTimeout(()=>{if(MODE==='play')coachShow();},1200);}
@@ -2221,7 +2223,16 @@ function start(team){
   }
 }
 function applyDiffUI(){document.querySelectorAll('#diffseg button').forEach(b=>b.setAttribute('aria-pressed',(+b.dataset.d)===FREE_DIFF?'true':'false'));$('#diffrow .difflbl').textContent=DIFF_LABEL[FREE_DIFF];}
-function syncModeUI(){$('#diffrow').hidden=(GAMEMODE==='camp');$('#modeHint').textContent=GAMEMODE==='camp'?'진영을 고르면 R1부터 6라운드 캠페인이 시작돼요 (난이도는 라운드별 자동)':'진영을 고르면 한 판이 시작돼요';applyDiffUI();}
+function syncModeUI(){$('#diffrow').hidden=(GAMEMODE==='camp');$('#modeHint').textContent=GAMEMODE==='camp'?'진영을 고르면 R1부터 6라운드 캠페인이 시작돼요 (난이도는 라운드별 자동)':'진영을 고르면 한 판이 시작돼요';applyDiffUI();refreshInsight();}
+// 사건 조사실에서 얻은 '통찰 토큰' — 자유 대전에 1회용 선제 버프로 소모
+function insightCount(){let n=0;try{n=parseInt(localStorage.getItem('ss_insight'))||0;}catch(e){}return n;}
+function refreshInsight(){const row=$('#insightRow');if(!row)return;const n=insightCount();if(n>0&&GAMEMODE!=='camp'){row.hidden=false;row.style.display='flex';$('#insightTxt').textContent='⚡ 통찰 토큰 '+n+'개 · 이번 대전에 사용';}else{row.hidden=true;row.style.display='none';if($('#insightUse'))$('#insightUse').checked=false;}}
+function spendInsight(team){const n=insightCount();if(n<=0)return;
+  try{localStorage.setItem('ss_insight',String(n-1));const raw=localStorage.getItem('ss_incident');if(raw){const s=JSON.parse(raw);if(s&&s.tokens)s.tokens=Math.max(0,s.tokens-1);localStorage.setItem('ss_incident',JSON.stringify(s));}}catch(e){}
+  if(team==='red'){ENT.red.hasKey=true;}
+  else{const g=GATES[Math.floor(Math.random()*GATES.length)];g.hard=true;g.tHard=S.t;}
+  setTimeout(()=>{if(MODE==='play'){toast('bolt',HEX.honey);say(P(),team==='red'?'r_key':'b_h_ok',{dur:3,secret:true});}},500);
+  if($('#insightUse'))$('#insightUse').checked=false;}
 document.querySelectorAll('#modeseg button').forEach(btn=>btn.addEventListener('click',()=>{GAMEMODE=btn.dataset.m;document.querySelectorAll('#modeseg button').forEach(b=>b.setAttribute('aria-pressed',b===btn?'true':'false'));syncModeUI();}));
 document.querySelectorAll('#diffseg button').forEach(btn=>btn.addEventListener('click',()=>{FREE_DIFF=+btn.dataset.d;try{localStorage.setItem('ss_diff',FREE_DIFF);}catch(e){}applyDiffUI();sfx('click');}));
 syncModeUI();
