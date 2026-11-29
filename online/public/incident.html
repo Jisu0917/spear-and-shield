@@ -66,8 +66,19 @@
 
 <!-- 관제탑 -->
 <section class="win soc" id="winSoc" hidden aria-label="보안 관제탑">
-  <header><span>🗼 보안 관제탑 · 실시간 신호</span><button class="x" data-close="winSoc" type="button" aria-label="닫기">✕</button></header>
+  <header><span>🗼 보안 관제탑 · SIEM 타임라인</span><button class="x" data-close="winSoc" type="button" aria-label="닫기">✕</button></header>
+  <div class="sfilter" id="sfilter">
+    <button class="on" data-src="all">전체</button>
+    <button data-src="auth">auth.log</button>
+    <button data-src="access">access.log</button>
+    <button data-src="syslog">syslog</button>
+    <button data-src="ids">IDS</button>
+  </div>
   <div class="slog" id="slog"></div>
+  <div class="sioc" id="sioc" hidden>
+    <div class="sioc-head">📌 위협 지표 (IOC)</div>
+    <div class="sioc-list" id="siocList"></div>
+  </div>
   <div class="sact" id="sact"></div>
 </section>
 
