@@ -2,35 +2,79 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>사건 조사실 · 창과 방패</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="description" content="창과 방패 — 3D 수사실에서 왕국 감찰관이 되어 정상 출입증을 가진 침입자를 추리하고, 아이템·훈장·통찰 토큰을 얻는 보안 수사 미션.">
 <link rel="stylesheet" href="/incident.css">
-<script src="/incident-rewards.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/incident.js" defer></script>
 </head>
 <body>
-<iframe id="field" title="3D 요새 조사 전장"></iframe>
-<main>
-  <header class="top"><a href="/">‹ 창과 방패</a><button id="open-inventory" type="button">전리품 보관함 <span id="owned-count">0/2</span></button></header>
-  <section class="hero" aria-labelledby="title">
-    <div><h1 id="title">사건 조사실</h1><p>증거를 확보하고 성문의 방어를 복구하세요.</p></div>
-    <img src="/favicon.svg" alt="" width="76" height="76">
-  </section>
-  <nav class="missions" aria-label="임무 선택" id="missions"></nav>
-  <section class="board" aria-labelledby="mission-title">
-    <header class="brief"><div><h2 id="mission-title"></h2><p id="brief"></p></div><span id="status"></span></header>
-    <ol id="steps" class="steps" aria-label="임무 진행"></ol>
-    <div id="travel"><strong id="objective"></strong> <button id="walk" type="button" disabled>목표로 이동</button></div>
-    <div id="stage-content" hidden></div>
-    <p id="feedback" role="status"></p>
-  </section>
-  <section class="board inventory" id="inventory" hidden aria-labelledby="loot-title">
-    <button id="close-inventory" type="button">전장으로</button><h2 id="loot-title">전리품 보관함</h2>
-    <p>장착한 인장은 대전에서 내 캐릭터 머리 위 무기 배지에 표시됩니다.</p>
-    <div id="items" class="cards"></div>
-    <p id="loot-feedback" role="status"></p>
-  </section>
-</main>
+<canvas id="stage"></canvas>
+
+<!-- 상단 바 -->
+<div class="top">
+  <a class="back" href="/" id="back">← 돌아가기</a>
+  <div class="brand"><span class="s">감찰</span><span class="h">수사실</span></div>
+  <div class="hud" id="hud"></div>
+</div>
+<div class="steps" id="steps"></div>
+
+<!-- 좌상단 사건 브리핑 -->
+<div class="brief" id="brief">
+  <p class="caseno" id="caseno"></p>
+  <p class="casetxt" id="case"></p>
+  <div class="cluebar"><span id="clueCount">단서 0 / 5</span><div class="track"><div class="fill" id="clueFill"></div></div></div>
+  <div class="pov" id="pov" role="group" aria-label="조사 시점">
+    <button type="button" data-role="red" aria-pressed="false"></button>
+    <button type="button" data-role="blue" aria-pressed="false"></button>
+  </div>
+  <ul id="records"></ul>
+</div>
+
+<!-- 하단 적응형 패널 -->
+<div class="panel" id="panel"></div>
+
+<!-- 힌트 토스트 -->
+<div class="toast" id="toast" hidden></div>
+
+<!-- 모의 터미널 모달 -->
+<div class="modal" id="termModal" hidden>
+  <div class="term">
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>모의 기록 터미널 · 이 사건의 기록만 조회</span><button class="x" id="termX" type="button" aria-label="닫기">✕</button></div>
+    <pre id="output">help · ls · cat events.log · grep auth · id</pre>
+    <form id="query"><span class="prompt">&gt;</span><input id="command" maxlength="120" placeholder="grep auth" autocomplete="off" spellcheck="false" aria-label="조회 명령" required><button class="btn" type="submit">조회</button></form>
+  </div>
+</div>
+
+<!-- 전리품 패널 -->
+<button class="trophyBtn" id="trophyBtn" type="button">🎖️ 전리품</button>
+<div class="modal" id="trophyModal" hidden>
+  <div class="sheet">
+    <div class="bar"><span>🎖️ 전리품 · 수사 도감</span><button class="x" id="trophyX" type="button" aria-label="닫기">✕</button></div>
+    <div class="sheetbody">
+      <p class="note" id="insightNote"></p>
+      <p class="eyebrow">획득 아이템</p>
+      <div class="shelf" id="items"></div>
+      <p class="eyebrow" style="margin-top:14px">해금한 수사 지식</p>
+      <ul class="codexlist" id="codex"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- 보상 연출 -->
+<div class="reward" id="rewardOverlay" hidden>
+  <div class="rpanel">
+    <div class="seal" id="rewardSeal">🏅</div>
+    <h3 id="rewardTitle">사건 해결!</h3>
+    <p class="rsub" id="rewardSub"></p>
+    <div class="drops" id="rewardDrops"></div>
+    <button class="btn main" id="rewardClose" type="button" style="width:100%;justify-content:center">받기</button>
+  </div>
+</div>
+<div class="confetti" id="confetti" hidden></div>
+
+<div class="loader" id="loader">수사실로 들어가는 중…</div>
+<noscript><p style="max-width:640px;margin:20px auto;color:#f1ede4;padding:20px">이 수사실은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜고 다시 열어주세요.</p></noscript>
 </body>
 </html>

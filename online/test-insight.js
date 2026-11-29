@@ -1,0 +1,40 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const { spawn } = require('child_process');
+const SP = '/tmp/claude-0/-home-user-spear-and-shield/ffcc38a1-8687-5443-8fed-1443fb778b20/scratchpad';
+const THREE = { 'three.min.js': SP + '/three/package/build/three.min.js', 'GLTFLoader.js': SP + '/three/package/examples/js/loaders/GLTFLoader.js', 'SkeletonUtils.js': SP + '/three/package/examples/js/utils/SkeletonUtils.js' };
+const HOOK = "window.__g={row:()=>{const r=document.getElementById('insightRow');return{shown:!r.hidden,txt:document.getElementById('insightTxt').textContent};},redKey:()=>ENT.red.hasKey,gatesHard:()=>GATES.filter(g=>g.hard).length,insight:()=>localStorage.getItem('ss_insight'),player:()=>PLAYER,mode:()=>MODE,toSelect:()=>{MODE='select';document.getElementById('hud').hidden=true;document.getElementById('select').hidden=false;buildThemes();}};function boot(){";
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const srv = spawn('node', ['server.js'], { cwd: __dirname, env: { ...process.env, PORT: '8093' } });
+  srv.stderr.on('data', d => process.stdout.write('[srv-err]' + d));
+  await wait(600);
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 1000, height: 720 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  for (const [n, f] of Object.entries(THREE)) await p.route('**/' + n, r => r.fulfill({ body: fs.readFileSync(f), contentType: 'application/javascript' }));
+  await p.route('https://fonts.**', r => r.abort());
+  await p.route('**/arena.html', r => r.fulfill({ body: fs.readFileSync(__dirname + '/public/arena.html', 'utf8').replace('function boot(){', HOOK), contentType: 'text/html; charset=utf-8' }));
+  await p.addInitScript(() => { try { localStorage.setItem('ss_insight', '2'); localStorage.setItem('ss_incident', JSON.stringify({ tokens: 2, items: {}, codex: {}, ach: {}, medals: 1 })); } catch (e) {} });
+  await p.goto('http://localhost:8093/arena.html'); await p.waitForSelector('#title:not([hidden])', { timeout: 90000 });
+  await p.click('#startGame'); await wait(400); await p.waitForSelector('#select:not([hidden])');
+  console.log('insight row:', JSON.stringify(await p.evaluate(() => window.__g.row())), '(expect shown:true, 2개)');
+  // opt in, start as attacker (red) -> should get hasKey + consume a token
+  await p.check('#insightUse'); await wait(100);
+  await p.click('#pickRed'); await wait(1600);
+  console.log('match: player', await p.evaluate(() => window.__g.player()), 'mode', await p.evaluate(() => window.__g.mode()));
+  console.log('red hasKey =', await p.evaluate(() => window.__g.redKey()), '(expect true)');
+  console.log('ss_insight after =', await p.evaluate(() => window.__g.insight()), '(expect 1)');
+  // back to select, defender buff: start blue -> a gate pre-hardened, token -> 0
+  await p.evaluate(() => { window.__g.toSelect(); });
+  await wait(200);
+  console.log('row after 1 spend:', JSON.stringify(await p.evaluate(() => window.__g.row())), '(expect 1개)');
+  await p.check('#insightUse'); await wait(100);
+  await p.click('#pickBlue'); await wait(1600);
+  console.log('blue match: gates hardened =', await p.evaluate(() => window.__g.gatesHard()), '(expect >=1)');
+  console.log('ss_insight after 2nd =', await p.evaluate(() => window.__g.insight()), '(expect 0)');
+  await p.evaluate(() => window.__g.toSelect()); await wait(150);
+  console.log('row at 0 tokens:', JSON.stringify(await p.evaluate(() => window.__g.row())), '(expect shown:false)');
+  console.log('errs:', errs.slice(0, 6).join(' | '));
+  await b.close(); srv.kill(); process.exit(0);
+})().catch(e => { console.error('FAIL', e); srv.kill(); process.exit(1); });
