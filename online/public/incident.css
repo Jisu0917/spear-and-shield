@@ -27,7 +27,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hud span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-weight:700;font-size:12.5px;color:var(--honey);white-space:nowrap}
 
 /* 임무 HUD */
-.mhud{position:fixed;top:60px;left:14px;z-index:9;width:min(320px,calc(100vw - 28px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px)}
+.mhud{position:fixed;top:60px;left:14px;z-index:28;width:min(320px,calc(100vw - 28px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px)}
 .mhud[hidden]{display:none}
 .mtitle{font-family:var(--display);font-size:16px;margin-bottom:8px}
 .meter{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--muted)}
@@ -36,13 +36,21 @@ button{font:inherit;color:inherit;cursor:pointer}
 .meter b{color:var(--ink);min-width:34px;text-align:right}
 .goals{margin:9px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--muted)}
 .goals li{margin:3px 0;display:flex;gap:6px} .goals li.done{color:var(--ok);text-decoration:line-through} .goals li.cur{color:var(--ink);font-weight:700}
-.hintbox{position:fixed;top:60px;right:14px;z-index:9;width:min(320px,calc(100vw - 28px));text-align:left;border:1px solid var(--line);border-left:3px solid var(--honey);background:var(--panel);backdrop-filter:blur(6px);border-radius:4px 12px 12px 4px;padding:10px 13px;font-size:13px;line-height:1.55;animation:pop .2s ease-out}
+.mguide{margin-top:8px;border-left:3px solid var(--blue);background:rgba(79,179,232,.1);border-radius:0 8px 8px 0;padding:7px 10px;font-size:12px;line-height:1.5} .mguide[hidden]{display:none} .mguide b{color:var(--blue)}
+.diffsel{margin:4px 0 2px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--night)}
+.diffsel .dlbl{font-size:12px;font-weight:700;color:var(--muted)}
+.dopts{display:flex;gap:7px;margin:7px 0 6px}
+.dopts button{flex:1;border:1.5px solid var(--line);background:var(--solid);border-radius:9px;padding:8px 6px;font-size:13px;font-weight:700;color:var(--ink)}
+.dopts button:hover{border-color:var(--honey)} .dopts button.on{border-color:var(--honey);background:rgba(242,179,61,.16);color:var(--honey)}
+.dhint{font-size:11.5px;color:var(--muted);line-height:1.5;min-height:17px}
+.hintcmd{display:inline-flex;align-items:center;gap:5px;margin-top:7px;border:1px solid var(--ok);background:rgba(111,212,154,.12);border-radius:7px;padding:4px 10px;font-family:var(--mono);font-size:12px;color:var(--ok)} .hintcmd:hover{border-color:var(--honey)}
+.hintbox{position:fixed;top:60px;right:14px;z-index:28;width:min(320px,calc(100vw - 28px));text-align:left;border:1px solid var(--line);border-left:3px solid var(--honey);background:var(--panel);backdrop-filter:blur(6px);border-radius:4px 12px 12px 4px;padding:10px 13px;font-size:13px;line-height:1.55;animation:pop .2s ease-out}
 .hintbox[hidden]{display:none} .hintbox b{display:block;color:var(--honey);font-size:11.5px;margin-bottom:2px}
 .mbtns{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
 .mbtns .pill{font-size:12.5px;padding:6px 12px}
 
 /* 도구 독 */
-.dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9;display:flex;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 10px;backdrop-filter:blur(6px)}
+.dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:28;display:flex;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 10px;backdrop-filter:blur(6px)}
 .dock[hidden]{display:none}
 .tool{display:flex;flex-direction:column;align-items:center;gap:2px;border:1.5px solid var(--line);background:var(--solid);border-radius:12px;padding:7px 15px;font-size:12px;font-weight:700;min-width:66px}
 .tool span{font-size:22px} .tool:hover,.tool.on{border-color:var(--honey)} .tool[hidden]{display:none}

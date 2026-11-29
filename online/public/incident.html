@@ -30,6 +30,7 @@
   <div class="mtitle" id="mtitle"></div>
   <div class="meter"><span id="meterLbl"></span><div class="track"><div class="fill" id="meterFill"></div></div><b id="meterNum"></b></div>
   <ul class="goals" id="goals"></ul>
+  <div class="mguide" id="mguide" hidden></div>
   <div class="mbtns">
     <button class="pill" id="hintBtn" type="button">💡 힌트</button>
     <button class="pill" id="quitBtn" type="button">임무 포기</button>
@@ -84,7 +85,7 @@
 </div>
 
 <!-- 작전 브리핑 -->
-<div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
+<div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="diffsel" id="diffSel"><span class="dlbl">난이도</span><div class="dopts" id="dOpts"></div><div class="dhint" id="dHint"></div></div><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
 
 <!-- 결과 / 보상 / 전리품 -->
 <div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button></div></div></div>
