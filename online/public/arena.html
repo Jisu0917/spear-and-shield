@@ -1,4 +1,5 @@
 <title>창과 방패 아레나</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
@@ -31,6 +32,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   display:grid;place-items:center;border:2px solid var(--blue);border-radius:50%;background:#0e131ce0;color:#fff}
 .weapon-badge.red{border-color:var(--red)}
 .weapon-badge svg{width:17px;height:17px}
+.weapon-badge[data-insignia]{border-color:var(--insignia);box-shadow:0 0 0 2px #101820,0 0 9px var(--insignia)}
+.weapon-badge[data-insignia]::after{content:"◆";position:absolute;bottom:-7px;right:-6px;font-size:10px;line-height:1;color:var(--insignia);text-shadow:0 1px 3px #080d14}
+.weapon-badge[data-insignia="sentry"]{--insignia:#ffca75}
+.weapon-badge[data-insignia="sentinel"]{--insignia:#90e8ff}
 
 .hud{position:fixed;inset:0;pointer-events:none}
 .hud > *{pointer-events:auto}
@@ -433,6 +438,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   </div>
 </div>
 
+<script src="/incident-rewards.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
@@ -1417,7 +1423,6 @@ function buildReport(v){
   return {html,sum:sumMap[v],mttd};
 }
 function showEnd(){
-  $('#incidentReview').href='/incident.html?role='+PLAYER;
   const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';const win=(PLAYER==='red')===redWin;
   $('#endWL').textContent=win?'승리':'패배';$('#endWL').style.color=win?HEX.ink:HEX.muted;
   $('#endV').textContent=v;$('#endV').style.color=VCOL[v];
@@ -2200,10 +2205,21 @@ function updateFSBtn(){$('#fsBtn').innerHTML=svg(fsActive()?'compress':'expand')
 $('#fsBtn').addEventListener('click',()=>{toggleFS();setTimeout(updateFSBtn,100);});
 document.addEventListener('fullscreenchange',updateFSBtn);document.addEventListener('webkitfullscreenchange',updateFSBtn);
 function goToSelect(){enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');$('#title').hidden=true;$('#select').hidden=false;buildThemes();}
+function refreshIncidentInsignia(){
+  const equipped=window.IncidentRewards?.read().equipped;
+  for(const side of ['red','blue']){
+    const badge=ENT[side]?.weaponBadge;
+    if(!badge)continue;
+    if(side===PLAYER&&equipped)badge.dataset.insignia=equipped;
+    else delete badge.dataset.insignia;
+  }
+}
+window.addEventListener('storage',refreshIncidentInsignia);
 function start(team){
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(THEME_MODE==='auto'?THEME_ORDER[(ROUND-1)%4]:THEME_MODE);}
+  refreshIncidentInsignia();
   reset();MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
   $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
   const bn=$('#banner');bn.classList.remove('go');void bn.offsetWidth;bn.classList.add('go');
