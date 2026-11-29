@@ -9,7 +9,7 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 
 /* ───────── 저장 / 보상 ───────── */
 const SAVE = 'ss_incident';
-const G = Object.assign({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0, cleared: {} }, (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) { return {}; } })());
+const G = Object.assign({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0, cleared: {}, diff: 'normal' }, (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) { return {}; } })());
 function persist() { try { localStorage.setItem(SAVE, JSON.stringify(G)); localStorage.setItem('ss_insight', String(G.tokens || 0)); } catch (e) {} }
 const ITEMS = {
   keyring: { ic: '🗝️', nm: '탈취한 열쇠고리', ds: '창 작전으로 flag를 열었다' },
@@ -69,11 +69,23 @@ const RED = [
       }),
       root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', ['root'], 'arena{creds_in_files_then_sudo}  🏴  — 보석을 손에 넣었다!') } },
     }),
-    hints: [
-      'ops의 홈(/home/ops)에 적힌 메모부터 읽어보세요. cat notes.txt',
-      '메모에 backup 계정의 임시 비번이 있어요. su backup 으로 바꿔 타세요.',
-      'backup이 되면 sudo -l 로 내 권한을 보고, sudo cat /root/flag.txt 를 해보세요.',
-    ],
+    hints: {
+      0: [
+        { d: '남의 홈 폴더엔 흘린 메모가 있기 마련이에요. 지금 내 위치(/home/ops)의 파일부터 열어봐요. 왼쪽 파일 창에서 폴더·파일을 눌러 둘러봐도 돼요.' },
+        { d: 'notes.txt 라는 메모 안에 backup 계정의 "임시 비번" 한 줄이 적혀 있어요. 그 줄을 찾아요.' },
+        { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: 'cat /home/ops/notes.txt' },
+      ],
+      1: [
+        { d: 'root로는 바로 못 들어가요 — root의 비밀번호를 모르니까요. 대신 방금 찾은 비번의 주인 계정으로 "갈아타기"를 해요.' },
+        { d: '그 비번의 주인은 backup 계정이에요. su backup 을 치면 비밀번호를 물어봐요 — 메모에서 본 arena-Backup-2026 을 넣어요.' },
+        { d: '이 명령으로 계정을 바꿔요. (물어보면 비번: arena-Backup-2026)', cmd: 'su backup' },
+      ],
+      2: [
+        { d: 'backup 계정이 root 권한으로 뭘 할 수 있는지부터 확인해요. 그게 마지막 열쇠예요.' },
+        { d: 'sudo -l 을 보면 cat /root/flag.txt 를 root로 실행할 수 있다고 나와요. 그 명령을 sudo로 돌려요.' },
+        { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' },
+      ],
+    },
     codex: 'cred', drop: 'keyring',
     teach: '남의 메모·히스토리·설정에 남은 비밀번호 한 줄이 가장 흔한 침투 경로예요. 평문 비밀은 파일에 두지 않기.',
   },
@@ -90,11 +102,23 @@ const RED = [
       etc: D({ arena: D({ 'db.conf': F('root', 'all', '[database]\nuser = deploy\n# 공용 계정 비번(임시): Deploy#arena91\nhost = 10.66.10.34') }) }),
       root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', ['root'], 'arena{broad_sudo_is_root}  🏴  — 보석 획득!') } },
     }),
-    hints: [
-      '/etc/arena/db.conf 를 cat 해보세요. 접속 계정과 비번이 보여요.',
-      'db.conf의 비번으로 su deploy. deploy로 갈아타세요.',
-      'deploy는 sudo -l 이 (ALL) — 즉 무엇이든 root로 돌려요. sudo cat /root/flag.txt',
-    ],
+    hints: {
+      0: [
+        { d: '이번엔 비번이 사람 메모가 아니라 "설정 파일"에 숨어 있어요. 내 홈의 readme.txt 에 어디를 보라는 힌트가 있어요.' },
+        { d: '/etc/arena/db.conf 안에 deploy 계정의 임시 비번이 주석으로 적혀 있어요.' },
+        { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: 'cat /etc/arena/db.conf' },
+      ],
+      1: [
+        { d: '찾은 비번의 주인은 deploy 계정이에요. 그 계정으로 갈아타요. (root는 비번을 모르니 직접 못 가요.)' },
+        { d: 'su deploy 를 치고 비밀번호 Deploy#arena91 을 넣어요.' },
+        { d: '이 명령으로 계정을 바꿔요. (물어보면 비번: Deploy#arena91)', cmd: 'su deploy' },
+      ],
+      2: [
+        { d: 'deploy가 sudo로 뭘 할 수 있는지 확인해요.' },
+        { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' },
+        { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' },
+      ],
+    },
     codex: 'sudo', drop: 'keyring',
     teach: 'sudo가 (ALL)처럼 넓으면 그 계정이 사실상 root예요. 꼭 필요한 명령만, 사람별로 좁게 주는 게 방어의 핵심.',
   },
@@ -117,7 +141,20 @@ const BLUE = [
         q: 'backup으로 갈아타 sudo로 flag를 읽으려 해요. 지금 막을 모션은?', correct: 'fix_sudo', acts: [{ v: 'fix_sudo', t: 'backup의 NOPASSWD sudo 규칙 제거 + 세션 종료', ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 backup 세션. 문제는 sudo 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람이에요. 지금 끊어야 해요.' }],
         pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
     ],
-    hints: ['신호의 rule 번호와 파일 이름을 보세요 — 창이 "지금" 뭘 하는지 말해줘요.', '정찰=관찰, 비번 뒤지기=비번 폐기/회전, 권한상승=sudo 설정 고치고 세션 종료.'],
+    hints: {
+      0: [
+        { d: '아직 포트 스캔·로그인 시도뿐이에요(정찰). 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' },
+        { d: '지금은 "관찰·출발지 기록"을 골라 조용히 지켜봐요.' },
+      ],
+      1: [
+        { d: 'ops가 비번이 담긴 파일(notes·history)을 연속으로 뒤지고 있어요 — 곧 그 비번으로 계정을 갈아탈 거예요.' },
+        { d: '관찰만으론 늦어요. 메모 속 backup 임시 비번을 "폐기·회전"하세요.' },
+      ],
+      2: [
+        { d: 'backup으로 갈아타 sudo로 flag를 읽기 직전이에요. 다음이 flag 열람이라 지금 끊어야 해요.' },
+        { d: 'backup의 NOPASSWD sudo 규칙을 제거하고 세션을 종료하세요.' },
+      ],
+    },
     codex: 'respond', drop: 'shield',
     teach: '같은 "성공 로그"라도 단계가 달라요. 정찰엔 관찰, 자격증명 접근엔 비번 회전, 권한상승엔 세션 차단 — 단계에 맞는 모션이 승패를 가릅니다.',
   },
@@ -136,7 +173,20 @@ const BLUE = [
         q: 'deploy의 넓은 sudo로 root가 되려 해요. 마지막 방어는?', correct: 'narrow_sudo', acts: [{ v: 'narrow_sudo', t: 'deploy sudo (ALL) 회수 + 세션 종료', ok: true }, { v: 'rotate', t: '비번 또 회전', ok: false, why: '이미 세션 내부. 문제는 (ALL) 권한이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람. 지금 끊어야 해요.' }],
         pass: '🛡️ (ALL) 권한을 회수하고 세션을 끊었어요. 보석 사수!' },
     ],
-    hints: ['정상 잡음(css, health, 승인된 배포)은 건드리지 말고, 공격 단계만 고르세요.', 'db.conf 비번 노출=회전+권한강화, (ALL) sudo=권한 회수+세션 종료.'],
+    hints: {
+      0: [
+        { d: '정상 잡음(css 요청, /health, 승인된 배포)과 진짜 공격을 구분해요. 포트 스윕만 공격이에요.' },
+        { d: '스캔 출발지를 "관찰·태깅"하고, 정상 포트를 막지 않아요.' },
+      ],
+      1: [
+        { d: '설정 파일(db.conf)에서 공용 비번이 읽혔어요 — 곧 그 비번으로 deploy로 갈아타요.' },
+        { d: 'db.conf 비번을 "회전"하고 파일 권한을 강화하세요. (승인된 배포까지 막는 계정 잠금은 과해요.)' },
+      ],
+      2: [
+        { d: 'deploy의 넓은 sudo(ALL)로 root가 되려 해요. 다음이 flag 열람이에요.' },
+        { d: 'deploy의 sudo (ALL) 권한을 회수하고 세션을 종료하세요.' },
+      ],
+    },
     codex: 'detect', drop: 'siem',
     teach: '좋은 탐지는 오탐을 줄이는 데서 시작해요. 정상 잡음을 치지 않고 진짜 공격 연쇄(정찰→자격증명→권한상승)만 끊는 연습이 관제의 핵심.',
   },
@@ -253,11 +303,23 @@ function renderLobby() {
 }
 function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(); }
 
+/* ───────── 난이도 ───────── */
+const DIFFS = {
+  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '추적도 없음 · 실패해도 감점 없음 · 화면이 다음 할 일을 계속 알려줘요', traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
+  normal: { key: 'normal', label: '😐 보통',   hint: '추적도가 천천히 차올라요 · 실패는 조금씩 흔적이 돼요',             traceK: .5,  noiseK: .6, riseK: .7 },
+  hard:   { key: 'hard',   label: '😈 어려움', hint: '추적도가 빠르게 · 실패가 크게 쌓여요 · 힌트를 쓰면 보너스 감점',   traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
+};
+function renderDiffSel() {
+  byId('dOpts').innerHTML = Object.values(DIFFS).map(d => `<button type="button" data-d="${d.key}" class="${G.diff === d.key ? 'on' : ''}">${d.label}</button>`).join('');
+  byId('dHint').textContent = DIFFS[G.diff].hint;
+  byId('dOpts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { G.diff = b.dataset.d; persist(); renderDiffSel(); SFX.blip(); }));
+}
+
 /* ───────── 미션 공통 ───────── */
 let M = null, mTimer = null, pending = null;
 const HOW = {
-  red: ['📁 파일 창에서 폴더를 눌러 둘러보세요', '💻 터미널에 명령을 입력해요 — help 로 목록, Tab 으로 자동완성, ↑ 로 지난 명령', '⏱ 추적도가 100%가 되기 전에 보석(flag)을 여세요. 거부당한 시도는 소음이 돼요', '💡 막히면 힌트 (쓰면 보너스가 줄어요)'],
-  blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요', '💡 막히면 힌트 (쓰면 보너스가 줄어요)'],
+  red: ['📁 파일 창에서 폴더를 눌러 둘러보세요', '💻 터미널에 명령을 입력해요 — help 로 목록, Tab 으로 자동완성, ↑ 로 지난 명령', '⏱ 난이도에 따라 추적도가 차올라요 — 쉬움은 추적 없이 연습, 보통·어려움은 시간과 실패가 쌓여요', '💡 막히면 힌트 — 지금 막힌 목표에 맞춰 단계별로 열려요'],
+  blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
 function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); }
@@ -267,21 +329,38 @@ function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'
   byId('bTag').textContent = (red ? '🗡️ 창 · 침투 작전' : '🛡️ 방패 · 관제 작전') + ` · LV.${m.lvl} ${m.lvlName}`; byId('bTag').className = 'btag ' + (red ? 'r' : 'b');
   byId('bTitle').textContent = m.title; byId('bText').textContent = m.brief;
   byId('bHow').innerHTML = HOW[m.side].map(h => `<li>${esc(h)}</li>`).join('');
+  renderDiffSel();
   byId('brief').hidden = false;
 }
 function beginMission() {
   const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
-  M = { def: m, hintI: 0, usedHint: false, t0: Date.now(), errs: 0 };
+  M = { def: m, hintI: 0, usedHint: false, hintGoal: -1, hintStage: 0, diff: DIFFS[G.diff] || DIFFS.normal, t0: Date.now(), errs: 0 };
   byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + ` · LV.${m.lvl}`;
   byId('mhud').hidden = false; byId('dock').hidden = false; resetWins(); SFX.go();
   if (m.side === 'red') startRed(m); else startBlue(m);
 }
 byId('bGo').addEventListener('click', beginMission);
 byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
+function curKey() { return M.def.side === 'red' ? (M.goal || 0) : (M.stageI || 0); }
+function keyLabel(key) { return M.def.side === 'red' ? `목표 ${key + 1}` : (M.def.stages[key] ? M.def.stages[key].name : '단계'); }
 byId('hintBtn').addEventListener('click', () => {
-  if (!M) return; const hints = M.def.hints, i = Math.min(M.hintI, hints.length - 1); M.usedHint = true; M.hintI++;
-  byId('hintBox').innerHTML = `<b>💡 힌트 ${i + 1}/${hints.length}</b>${esc(hints[i])}`; byId('hintBox').hidden = false; SFX.blip(); });
-byId('hintBox').addEventListener('click', () => { byId('hintBox').hidden = true; });
+  if (!M || M.won || M.lost) return;
+  const key = curKey(), arr = (M.def.hints && M.def.hints[key]) || [];
+  if (!arr.length) { toast('지금은 힌트가 없어요.'); return; }
+  if (M.hintGoal !== key) { M.hintGoal = key; M.hintStage = 0; }
+  const stage = Math.min(M.hintStage, arr.length - 1), h = arr[stage];
+  M.usedHint = true; M.hintI++; M.hintStage = Math.min(M.hintStage + 1, arr.length);
+  const cmd = h.cmd ? `<button type="button" class="hintcmd" data-c="${esc(h.cmd)}">⌨ ${esc(h.cmd)} — 입력칸에 넣기</button>` : '';
+  const more = M.hintStage < arr.length ? ' · 더 필요하면 힌트를 한 번 더' : '';
+  byId('hintBox').innerHTML = `<b>💡 힌트 · ${esc(keyLabel(key))} · ${stage + 1}/${arr.length}${more}</b>${esc(h.d)}${cmd}`;
+  byId('hintBox').hidden = false; SFX.blip();
+});
+byId('hintBox').addEventListener('click', e => { const b = e.target.closest('.hintcmd'); if (b) { typeCmd(b.dataset.c); return; } byId('hintBox').hidden = true; });
+function updateGuide() { // 쉬움 모드: 지금 할 일을 HUD에 항상 띄움
+  const el = byId('mguide'); if (!M || !M.diff || !M.diff.guide || M.won || M.lost) { el.hidden = true; return; }
+  const arr = (M.def.hints && M.def.hints[curKey()]) || []; if (!arr.length) { el.hidden = true; return; }
+  el.innerHTML = `<b>🧭 다음 할 일</b> ${esc(arr[0].d)}`; el.hidden = false;
+}
 byId('quitBtn').addEventListener('click', openLobby);
 function setMeter(v) { byId('meterFill').style.width = v + '%'; byId('meterNum').textContent = Math.round(v) + '%'; }
 function renderGoals(names, cur) { byId('goals').innerHTML = names.map((g, i) => `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✓' : i === cur ? '▶' : '□'} ${esc(g)}</li>`).join(''); }
@@ -298,9 +377,9 @@ const CHIPS = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help
 function startRed(m) {
   M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
   M.user = m.start.user; M.pwd = m.start.pwd; M.hist = []; M.hi = 0; M.ustack = []; M.won = false; M.lost = false;
-  M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = [.28, .37][m.lvl - 1] || .37; // 추적도 %/초 — 입문은 약 6분
+  M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK; // 추적도 %/초 (난이도 반영)
   byId('openFiles').hidden = false; byId('openSoc').hidden = true; byId('openTerm').hidden = false;
-  byId('meterLbl').textContent = '추적도'; setMeter(0); renderGoals(RED_GOALS, 0); setRings(3); ringTint(0xf2b33d);
+  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(0); renderGoals(RED_GOALS, 0); setRings(3); ringTint(0xf2b33d); updateGuide();
   byId('tout').innerHTML = line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
   byId('chips').innerHTML = CHIPS.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   byId('tin').type = 'text'; byId('tin').value = ''; setPrompt(); renderFiles(M.pwd);
@@ -309,10 +388,10 @@ function startRed(m) {
   toast('📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
 }
 function redTick() { if (!M || M.won || M.lost) return; M.trace = Math.min(100, M.trace + M.rate * .1); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
-function noise(n) { M.trace = Math.min(100, M.trace + n); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적
+function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
 function redGoal(i) { // 목표 하나 달성 → 보석을 감싼 잠금 고리가 하나 풀린다
   if (M.goal > i) return; M.goal = i + 1; renderGoals(RED_GOALS, M.goal); setRings(3 - M.goal); M.trace = Math.max(0, M.trace - 8); SFX.brk();
-  if (i < 2) toast('🔓 ' + RED_GOALS[i] + ' — 잠금 하나 해제!');
+  if (i < 2) toast('🔓 ' + RED_GOALS[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
 }
 function resolve(path) { // 절대경로 노드 반환
   const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
@@ -407,7 +486,9 @@ function exec(cmd) {
   else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
   else if (c === 'rm') { const a = rest.filter(x => !x.startsWith('-')).join(' '), rec = rest.some(x => /^-.*r/i.test(x)); if (!a) return out('rm: 지울 것을 적어주세요', 'e'); const p = abspath(a), [dp, nm] = parentOf(p), dn = resolve(dp), n = resolve(p); if (!n || !dn) out(`rm: ${a}: 그런 파일이 없습니다`, 'e'); else if (!n.mine) out(`rm: ${a}: 훈련 보호 — 원래 있던 파일은 지울 수 없어요`, 'w'); else if (n.t === 'd' && !rec) out(`rm: ${a}: 디렉터리입니다 (rm -r 로 지워요)`, 'e'); else { delete dn.children[nm]; if (M.pwd === p || M.pwd.startsWith(p + '/')) { M.pwd = dp; setPrompt(); } refreshFiles(); } }
   else if (c === 'exit') { if (M.ustack.length) { M.user = M.ustack.pop(); setPrompt(); refreshFiles(); out(`${M.user} 계정으로 돌아왔어요.`, 'g'); } else out('exit: 훈련 셸은 닫히지 않아요. 나가려면 왼쪽의 임무 포기.', 'w'); }
-  else if (c === 'su') { const u = arg.trim() || 'root'; const def = M.def.users[u]; if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => { if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
+  else if (c === 'su') { const u = arg.trim() || 'root'; const def = M.def.users[u];
+    if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
+    if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => { if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
   else if (c === 'sudo') {
     if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
     const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
@@ -453,8 +534,8 @@ function winRed() {
   stopTimer(); setDanger(false); redGoal(0); redGoal(1); M.goal = 3; renderGoals(RED_GOALS, 3); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
   const drops = [];
-  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
-  const tk = gainTokens('m_' + M.def.id, M.usedHint ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
+  const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
   G.cleared[M.def.id] = 1; checkCrown(drops); persist(); SFX.brk(); const me = M;
   setTimeout(() => { if (M === me) finishMission('🏴', 'flag 획득!', '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); }, 700); // 고리가 풀리는 걸 잠깐 보여준다
 }
@@ -466,7 +547,7 @@ function loseRed() {
 /* ───────── 방패(守) : 관제탑 실시간 대응 ───────── */
 const HOLD_MS = 600;
 function startBlue(m) {
-  M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0;
+  M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
   byId('meterLbl').textContent = '침투도'; setMeter(0); setRings(3); ringTint(0x4fb3e8);
   byId('slog').innerHTML = ''; openWin('winSoc'); enterStage(0);
@@ -476,7 +557,7 @@ function startBlue(m) {
 function enterStage(i) {
   const m = M.def, me = M; if (i >= m.stages.length) return; const st = m.stages[i];
   M.stageI = i; M.answered = false; M.arrived = false; M.flagged = 0; M.need = st.sig.filter(s => s.k === 'attack').length;
-  renderGoals(m.stages.map(s => s.name), i);
+  renderGoals(m.stages.map(s => s.name), i); updateGuide(); byId('hintBox').hidden = true;
   const log = byId('slog'); log.querySelectorAll('.sline').forEach(el => el.classList.add('old'));
   if (i > 0) { const d = document.createElement('div'); d.className = 'sdiv'; d.textContent = '▼ 새 신호'; log.appendChild(d); }
   byId('sact').innerHTML = '📡 신호 수신 중…';
@@ -520,7 +601,7 @@ function chooseAct(st, i) {
     const w = byId('why'); if (w) w.textContent = '❌ ' + (a.why || '잘못된 대응이에요.'); else toast('❌ ' + (a.why || '잘못된 대응이에요.'), true); }
 }
 function blueTick() {
-  if (!M || M.won || M.lost) return; if (!M.answered) M.meter = Math.min(100, M.meter + M.def.rise * .1);
+  if (!M || M.won || M.lost) return; if (!M.answered) M.meter = Math.min(100, M.meter + M.rise * .1);
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
   if (M.meter >= 100) loseBlue();
 }
@@ -528,8 +609,8 @@ function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🚨 오탐 
 function winBlue() {
   if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   const drops = [];
-  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '수호 훈장', s: M.def.title }); }
-  const tk = gainTokens('m_' + M.def.id, M.usedHint ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '수호 훈장', s: M.def.title }); }
+  const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
   G.cleared[M.def.id] = 1; checkCrown(drops); finishMission('🛡️', '침입 저지!', '단계마다 맞는 방어로 보석을 지켰어요.', drops, M.def.teach, false, blueStats());
 }
 function loseBlue() {
@@ -588,6 +669,6 @@ addEventListener('pointerdown', firstGesture); addEventListener('keydown', first
 function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
-  window.__inc = { start: id => { startMission(id); beginMission(); }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
+  window.__inc = { start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
