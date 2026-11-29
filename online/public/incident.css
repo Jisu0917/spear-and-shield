@@ -116,7 +116,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .mcard{text-align:left;border:1.5px solid var(--line);background:var(--night);border-radius:13px;padding:11px 13px}
 .mcard:hover:not(:disabled){border-color:var(--honey)} .mcard:disabled{opacity:.42;cursor:not-allowed}
 .mcard b{display:flex;justify-content:space-between;font-size:14.5px} .mcard small{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.45}
-.mcard .lv{font-size:11px;color:var(--honey);font-weight:700}
+.mcard .lv{font-size:11px;color:var(--honey);font-weight:700;white-space:nowrap}
+.mcard.rnd{border-style:dashed}
 .lobbyfoot{margin-top:14px;display:flex;justify-content:flex-end}
 .btn{border:1.5px solid var(--line);background:var(--night);border-radius:11px;padding:10px 16px;font-size:14px;font-weight:700}
 .btn:hover{border-color:var(--honey)} .btn.main{background:var(--honey);color:var(--night);border-color:transparent}
