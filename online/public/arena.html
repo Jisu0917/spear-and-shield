@@ -1243,15 +1243,44 @@ function animate(e,dt){
     playAnim(e,n,n==='Death_A');A.mixer.update(dt);e.atk=Math.max(0,e.atk-dt);
   }else{m.position.y=e.moving?Math.abs(Math.sin(e.walk))*.08:0;e.atk=Math.max(0,e.atk-dt);}
 }
+// Draw the selected role directly from its SVG paths, without image decoding.
+const rolePaths=Object.fromEntries(['spear','shield'].map(name=>[
+  name,Array.from(IC[name].matchAll(/<path d="([^"]+)"/g),m=>new Path2D(m[1]))
+]));
 function drawStatus(e,show){
-  const g=e.sc.getContext('2d');g.clearRect(0,0,128,128);if(!show){e.ss.visible=false;return;}e.ss.visible=true;
+  e.ss.visible=show;
+  if(!show)return;
+  e.ss.position.set(e.x,3.1,e.z);
   const col=e.kind==='red'?HEX.red:HEX.blue;
-  g.fillStyle='rgba(14,19,28,.85)';g.fillRect(24,6,80,12);g.fillStyle=col;g.fillRect(26,8,76*Math.max(0,e.hp)/100,8);
-  if(e.channel){const k=Math.min(1,e.channel.t/e.channel.dur);g.beginPath();g.arc(64,74,38,0,7);g.fillStyle='rgba(14,19,28,.8)';g.fill();
-    g.lineWidth=9;g.strokeStyle='rgba(255,255,255,.15)';g.beginPath();g.arc(64,74,33,0,7);g.stroke();g.strokeStyle=col;g.beginPath();g.arc(64,74,33,-Math.PI/2,-Math.PI/2+k*Math.PI*2);g.stroke();
-    const im=iconImg(e.channel.icon,'#ffffff');if(im.complete&&im.naturalWidth)g.drawImage(im,42,52,44,44);}
-  else if(S.t<e.stunUntil){const im=iconImg('bolt',HEX.honey);if(im.complete&&im.naturalWidth)g.drawImage(im,44,52,40,40);}
-  e.st.needsUpdate=true;e.ss.position.set(e.x,3.1,e.z);
+  const role=e.kind==='red'?'spear':'shield';
+  const hp=Math.round(Math.max(0,e.hp)*.76);
+  const icon=e.channel?e.channel.icon:S.t<e.stunUntil?'bolt':null;
+  const progress=e.channel&&e.channel.dur>0
+    ?Math.round(64*Math.min(1,e.channel.t/e.channel.dur)):0;
+  const im=icon?iconImg(icon,e.channel?'#ffffff':HEX.honey):null;
+  const ready=!!(im&&im.complete&&im.naturalWidth);
+  const key=[hp,icon,progress,ready].join(':');
+  if(e.statusKey===key)return;
+  e.statusKey=key;
+
+  const g=e.sc.getContext('2d');g.clearRect(0,0,128,128);
+  g.beginPath();g.arc(64,28,21,0,Math.PI*2);g.fillStyle='rgba(14,19,28,.88)';g.fill();
+  g.strokeStyle=col;g.lineWidth=3;g.stroke();
+  g.save();g.translate(49,13);g.scale(1.25,1.25);
+  g.strokeStyle='#fff';g.lineWidth=2;g.lineCap='round';g.lineJoin='round';
+  rolePaths[role].forEach(path=>g.stroke(path));g.restore();
+
+  g.fillStyle='rgba(14,19,28,.85)';g.fillRect(24,52,80,12);
+  g.fillStyle=col;g.fillRect(26,54,hp,8);
+  if(icon){
+    g.beginPath();g.arc(64,95,27,0,Math.PI*2);g.fillStyle='rgba(14,19,28,.8)';g.fill();
+    if(e.channel){
+      g.lineWidth=5;g.strokeStyle='rgba(255,255,255,.15)';g.stroke();
+      g.strokeStyle=col;g.beginPath();g.arc(64,95,27,-Math.PI/2,-Math.PI/2+progress*Math.PI/32);g.stroke();
+    }
+    if(ready)g.drawImage(im,46,77,36,36);
+  }
+  e.st.needsUpdate=true;
 }
 
 // ───────── 판정 ─────────
@@ -1746,8 +1775,18 @@ function netApplyRemote(i){ // 호스트가 게스트 입력을 게스트 엔티
 }
 function netHostInput(dt){/* 상대 진영은 게스트 입력(netApplyRemote)으로 구동 — AI 없음 */}
 let _sendAcc=0,_sysAcc=0;
-function netHostSend(dt){_sendAcc+=dt;_sysAcc+=dt;if(_sendAcc<.05)return;_sendAcc=0;netSend({t:'state',s:netSnap()});} // 20Hz
-function eSnap(e){return{x:+e.x.toFixed(2),z:+e.z.toFixed(2),f:+e.face.toFixed(2),a:e.atk>0?e.atkName:null,ch:e.channel?1:0,cap:(e.channel&&e.channel.cap)?1:0,mv:e.moving?1:0,rv:e.revealedUntil>S.t?1:0};}
+function netHostSend(dt){
+  _sendAcc+=dt;_sysAcc+=dt;
+  if(_sendAcc<.05)return;
+  _sendAcc%=.05;
+  if(NET.ws&&NET.ws.bufferedAmount===0)netSend({t:'state',s:netSnap()});
+} // Up to 20 Hz. A fresh snapshot supersedes queued periodic updates.
+function eSnap(e){
+  const c=e.channel;
+  return{x:+e.x.toFixed(2),z:+e.z.toFixed(2),f:+e.face.toFixed(2),a:e.atk>0?e.atkName:null,
+    ch:c?1:0,cap:c&&c.cap?1:0,action:c?[c.icon,+c.t.toFixed(2),c.dur,c.anim]:null,
+    stun:e.stunUntil>S.t?1:0,mv:e.moving?1:0,rv:e.revealedUntil>S.t?1:0};
+}
 const JC={ok:1,bad:2,auto:3};
 function netSnap(){const rd=NET.side==='red'; // 호스트가 창 → 게스트는 방패(수비자)라 미끼 정체를 알려줌
   const snap={t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
@@ -1758,7 +1797,14 @@ function netSnap(){const rd=NET.side==='red'; // 호스트가 창 → 게스트�
   sc:{sla:Math.round(S.sla),al:S.alarms,am:S.alarmed?1:0,cap:S.captured?1:0,ej:S.ejected?1:0,fd:S.firstDetect,td:S.tDetect,dh:S.decoyHits,ev:S.evaded,vt:S.vaultTripped?1:0,vi:S.vaultInspected?1:0},ov:S.over?1:0};
   if(rd&&_sysAcc>=.25){_sysAcc=0;snap.sys=S.sys.slice(-60).map(l=>[l.id,l.src,l.text,l.kind,JC[l.judged]||0,+l.t.toFixed(1)]);} // 관제 콘솔 로그 동기화(수비=게스트, ~4Hz)
   return snap;}
-function applyMeta(e,s){if(!s)return;e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;e.channel=s.ch?{cap:!!s.cap}:null;e.revealedUntil=s.rv?S.t+1:0;}
+function applyMeta(e,s){
+  if(!s)return;
+  e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;
+  const [icon,t,dur,anim]=s.action||[];
+  e.channel=s.ch?{cap:!!s.cap,icon,t,dur,anim}:null;
+  e.stunUntil=s.stun?S.t+1:0;
+  e.revealedUntil=s.rv?S.t+1:0;
+}
 function lerpOwn(e,s,dt){if(!s)return;const far=Math.hypot(s.x-e.x,s.z-e.z)>6,k=far?1:Math.min(1,dt*18);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.targetFace=s.f;applyMeta(e,s);} // 내 캐릭터: 최신값 빠른 추종(반응성)
 function interpEnt(e,key,rt){const buf=NET.buf;if(!buf||!buf.length)return; // 상대: 버퍼 보간(지연 보정 → 끊김 없는 이동)
   let oi=-1;for(let i=buf.length-1;i>=0;i--){if(buf[i].rt<=rt){oi=i;break;}}
@@ -1812,9 +1858,10 @@ const camT=new THREE.Vector3(-4,0,0);let last=performance.now(),nowS=0;
 function resize(){const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<h?55:40;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);resize();
 function frame(now){
-  let dt=Math.min(.05,(now-last)/1000);last=now;nowS=now/1000;
-  if(S&&S.slow>0){S.slow-=dt;dt*=.35;}
-  if(MODE==='play'&&S&&!S.over&&(!$('#term').hidden||!$('#console').hidden))dt*=.3;
+  const elapsed=(now-last)/1000;last=now;nowS=now/1000;
+  let dt=Math.min(.05,elapsed);
+  if(S&&S.slow>0){S.slow-=dt;if(!NET.on)dt*=.35;}
+  if(!NET.on&&MODE==='play'&&S&&!S.over&&(!$('#term').hidden||!$('#console').hidden))dt*=.3;
   if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
     netGuestFrame(dt); // 게스트: 시뮬 대신 호스트 스냅샷을 렌더
   }else if(MODE==='play'&&!S.over){
@@ -1831,7 +1878,7 @@ function frame(now){
     tension(dt);
     S.hud-=dt;if(S.hud<=0){S.hud=.1;updateHud();if(PLAYER==='blue'){updateConBtn();}}
     S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
-    if(NET.on&&NET.role==='host')netHostSend(dt);
+    if(NET.on&&NET.role==='host')netHostSend(elapsed);
   }else if(S){S.t+=dt;updateVillagers(dt);if(AU.filt)tension(dt);}
   if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);placeBubbles();}
   if(MODE==='play'||MODE==='end'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
