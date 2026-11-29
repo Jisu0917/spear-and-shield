@@ -36,6 +36,9 @@
   </div>
 </div>
 
+<!-- 힌트 (누르면 접힘) -->
+<button class="hintbox" id="hintBox" type="button" hidden aria-label="힌트 닫기"></button>
+
 <!-- 도구 독 -->
 <div class="dock" id="dock" hidden>
   <button class="tool" id="openFiles" type="button"><span>📁</span>파일</button>
@@ -56,6 +59,7 @@
 <section class="win term" id="winTerm" hidden aria-label="터미널">
   <header><span>💻 터미널 · ubuntu-arena</span><button class="x" data-close="winTerm" type="button" aria-label="닫기">✕</button></header>
   <pre id="tout"></pre>
+  <div class="chips" id="chips" aria-label="자주 쓰는 명령"></div>
   <form id="tform"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></form>
 </section>
 
@@ -79,8 +83,11 @@
   </div>
 </div>
 
+<!-- 작전 브리핑 -->
+<div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
+
 <!-- 결과 / 보상 / 전리품 -->
-<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button></div></div></div>
+<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button></div></div></div>
 <div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>
