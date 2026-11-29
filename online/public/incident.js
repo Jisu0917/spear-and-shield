@@ -72,6 +72,38 @@
       + '<p><a href="https://documentation.wazuh.com/current/user-manual/ruleset/testing.html">Wazuh 공식 규칙 테스트 가이드</a></p>'
       + action('export', '인증 로그 다운로드') + '</details>';
   }
+  const field=$('field');
+  let token=0,ready=false,found=new Set();
+  function sendStation(){
+    if(ready)field.contentWindow.postMessage({type:'mission-station',index:stage,token,mission:mission.id},location.origin);
+  }
+  function travel(){
+    token++;found.clear();
+    $('travel').hidden=cleared;
+    $('stage-content').hidden=!cleared;
+    $('objective').textContent=['외성문 · 금빛 열쇠 표식 조사','성 안의 세 표식을 찾아 기록을 수집하세요 · 0/3','보급 지점 · 성문 복구'][stage];
+    if(!cleared)sendStation();
+  }
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||event.source!==field.contentWindow)return;
+    if(event.data?.type==='mission-ready'){ready=true;$('walk').disabled=false;sendStation();}
+    if(event.data?.token===token&&event.data.type==='mission-evidence'){
+      found.add(event.data.id);
+      $('objective').textContent=({login:'인증 기록',schedule:'당직 작업표',audit:'세션 감사'})[event.data.id]+' 확보 · '+found.size+'/3';
+    }
+    if(event.data?.token===token&&event.data.type==='mission-loot'){
+      $('travel').hidden=true;$('stage-content').hidden=false;
+      $('claim-row').hidden=false;$('claim-row').querySelector('button').click();
+    }
+    if(event.data?.type==='mission-arrived'&&event.data.token===token){
+      $('travel').hidden=true;$('stage-content').hidden=false;
+      $('stage-content').querySelector('button')?.focus();
+    }
+  });
+  $('walk').onclick=()=>field.contentWindow.postMessage({type:'mission-walk',token},location.origin);
+  $('open-inventory').onclick=()=>{$('inventory').hidden=false;$('close-inventory').focus();};
+  $('close-inventory').onclick=()=>{$('inventory').hidden=true;$('open-inventory').focus();};
+  field.src='/?investigation=1';
   function render() {
     const saved = rewards.read();
     $('missions').innerHTML = cases.map(item => '<button type="button" data-mission="' + item.id
@@ -84,6 +116,7 @@
     $('stage-content').innerHTML = cleared ? victory() : [recon, investigate, replay][stage]();
     $('feedback').textContent = feedback;
     renderInventory();
+    travel();
   }
   function renderInventory() {
     const state = rewards.read();
@@ -136,7 +169,11 @@
     $('policy-result').textContent = '의심 접속 ' + (suspicionAllowed ? '허용' : '거부') + ' · 승인 작업 '
       + (approvedAllowed ? '허용' : '거부') + '. ' + (passed ? '재검증 성공. 전리품 상자가 열렸습니다.'
         : suspicionAllowed ? '탐지와 접근 제한은 별개입니다.' : '정상 업무가 중단됐습니다. 차단 범위를 조정하세요.');
-    $('claim-row').hidden = !passed;
+    if(passed){
+      $('stage-content').hidden=true;$('travel').hidden=false;
+      $('objective').textContent='성문 복구 성공 · 금빛 보급 상자를 열어 인장을 획득하세요';
+      field.contentWindow.postMessage({type:'mission-treasure',token},location.origin);
+    }
   }
   function equip(id) {
     const ok = rewards.equip(id);
