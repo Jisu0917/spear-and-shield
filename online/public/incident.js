@@ -329,39 +329,58 @@ const FLAWS = {
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
-// 외부 단계(정찰 → 사용자 열거 → 초기 침투) 데이터 생성
-const ACCESS_TYPES = ['webenv', 'brute', 'backup'];
+// 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 4종
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum'];
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
   const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
-  const accessType = ACCESS_TYPES[Math.floor(rng() * ACCESS_TYPES.length)];
-  const sshUser = foot.u, sshPwWords = th.words, w1 = sshPwWords[Math.floor(rng() * sshPwWords.length)], w2 = sshPwWords[Math.floor(rng() * sshPwWords.length)];
+  const attackPath = EXT_PATHS[Math.floor(rng() * EXT_PATHS.length)];
+  const sshUser = foot.u, w1 = th.words[Math.floor(rng() * th.words.length)];
   const sshPw = w1.toLowerCase() + (100 + Math.floor(rng() * 900));
   const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><footer>담당: ${foot.who}(${foot.u}), ${tgt.who}(${tgt.u})</footer>`;
   const webPages = {};
-  webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: true };
-  if (accessType === 'webenv') {
-    webPages['http://ubuntu-arena/.env'] = webPages['http://' + ip + '/.env'] = { body: '# ' + org + ' config\nDB_HOST=10.66.10.34\nSSH_USER=' + sshUser + '\nSSH_PASS=' + sshPw + '\n# TODO: vault로 옮기기', reveals: false };
-  } else if (accessType === 'backup') {
-    webPages['http://ubuntu-arena/backup/credentials.txt'] = webPages['http://' + ip + '/backup/credentials.txt'] = { body: org + ' 서버 접속 정보(임시)\n' + sshUser + ' / ' + sshPw + '\n※ 보안팀 확인 후 삭제할 것', reveals: false };
+  const mainReveals = attackPath === 'web_recon';
+  webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: mainReveals };
+  // 경로별 추가 웹 자원
+  let niktoFinds = null, gobusterFinds = null;
+  if (attackPath === 'web_vuln') {
+    const envBody = '# ' + org + ' config\nDB_HOST=10.66.10.34\nSSH_USER=' + sshUser + '\nSSH_PASS=' + sshPw + '\n# TODO: vault로 옮기기';
+    webPages['http://ubuntu-arena/.env'] = webPages['http://' + ip + '/.env'] = { body: envBody, reveals: true };
+    niktoFinds = ['+ OSVDB-3092: /.env: 환경 설정 파일이 외부에 노출되어 있습니다', '+ OSVDB-3268: /icons/: 디렉터리 인덱싱이 활성화되어 있습니다', '+ /: HTTP TRACE 메서드가 활성화되어 있습니다'];
+  } else if (attackPath === 'dir_enum') {
+    const credBody = org + ' 서버 접속 정보(임시)\n' + sshUser + ' / ' + sshPw + '\n※ 보안팀 확인 후 삭제할 것';
+    webPages['http://ubuntu-arena/backup/credentials.txt'] = webPages['http://' + ip + '/backup/credentials.txt'] = { body: credBody, reveals: true };
+    gobusterFinds = ['/index.html          (Status: 200) [Size: ' + (120 + Math.floor(rng() * 300)) + ']',
+      '/backup              (Status: 301) [Size: 178] [--> /backup/]',
+      '/icons               (Status: 403) [Size: 277]',
+      '/server-status       (Status: 403) [Size: 277]'];
   }
   const ports = [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }];
   if (rng() > .5) ports.push({ port: 3306, state: 'filtered', svc: 'mysql' });
   if (rng() > .6) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' });
-  const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: 웹 서비스(curl)에서 직원 정보를 수집하세요\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
-  return { ip, ports, webPages, sshUser, sshPw, accessType, missionNote,
-    hints: {
-      0: [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }],
-      1: [{ d: '🔎 웹 서비스에서 직원 정보가 노출되진 않나요? curl로 웹 페이지를 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/ 를 보면 직원 이름과 계정이 표시돼 있어요.' }, { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' }],
-      2: accessType === 'brute'
-        ? [{ d: '🔎 사용자 이름을 알았으니, 약한 비밀번호를 사전 공격으로 찾아보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 비밀번호를 크랙할 수 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }]
-        : accessType === 'webenv'
-        ? [{ d: '🔎 웹 서버에 설정 파일(.env)이 노출되진 않나요? curl로 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/.env 에 SSH 접속 정보가 평문으로 적혀 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }]
-        : [{ d: '🔎 웹에 백업 파일이나 임시 파일이 남아 있지 않나요? dirb로 숨겨진 경로를 탐색해 보세요.' }, { d: 'dirb http://ubuntu-arena/ → /backup/credentials.txt 에 접속 정보가 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }],
-    },
-    codexes: ['portscan', 'enumuser', 'weakpw'],
-    chain: ['recon', 'enum', accessType === 'brute' ? 'bruteforce' : accessType === 'webenv' ? 'webdisco' : 'webdisco'],
-    accessTech: accessType === 'brute' ? 'bruteforce' : 'webdisco',
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색' };
+  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요' };
+  const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
+  const goal1Label = PATH_LABELS[attackPath];
+  const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
+  const h1 = attackPath === 'web_recon'
+    ? [{ d: '🔎 웹 서비스에서 직원 정보가 노출되진 않나요? curl로 웹 페이지를 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/ 를 보면 직원 이름과 계정이 표시돼 있어요.' }, { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' }]
+    : attackPath === 'brute_force'
+    ? [{ d: '🔎 사용자 이름은 웹에서 알 수 있어요. 비밀번호는? hydra로 사전 공격을 시도해 보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 약한 비밀번호를 찾을 수 있어요.' }, { d: '이 명령으로 비밀번호를 크랙해요.', cmd: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena' }]
+    : attackPath === 'web_vuln'
+    ? [{ d: '🔎 웹 서버에 취약점이 없나요? nikto -h ubuntu-arena 로 스캔해 보세요.' }, { d: 'nikto 결과에 /.env 파일이 노출되었다고 나와요. curl http://ubuntu-arena/.env 로 확인해 보세요.' }, { d: '이 명령으로 노출된 설정 파일을 확인해요.', cmd: 'curl http://ubuntu-arena/.env' }]
+    : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
+  const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'] };
+  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup' };
+  return { ip, ports, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
+    hints: { 0: h0, 1: h1, 2: h2 },
+    codexes: pathCodex[attackPath],
+    chain: pathChain[attackPath],
+    accessTech: pathTech[attackPath],
+    routeLabel: pathRoute[attackPath],
   };
 }
 
@@ -436,7 +455,7 @@ function genCase(seed, opt) {
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
     extPhase: ext, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
-    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.sshUser+'@ssh' : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser },
+    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser+'@ssh' : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser },
   };
 }
 
@@ -743,14 +762,14 @@ function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 �
 function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
 /* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
-const RED_GOALS_EXT = ['정찰', '사용자 열거', '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성'];
 const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취'];
-function redGoals() { return M.def.extPhase ? RED_GOALS_EXT : RED_GOALS_INT; }
+function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
+function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'curl', 'dirb', 'ssh', 'hydra', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear'];
+const CMDS_EXT = ['help', 'nmap', 'curl', 'dirb', 'nikto', 'gobuster', 'ssh', 'hydra', 'whois', 'dig', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'dirb http://ubuntu-arena/', 'ssh ', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'hydra ', 'ssh ', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
 function enterInternal(m) {
   M.phase = 'int'; M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
@@ -776,10 +795,11 @@ function startRed(m) {
     M.phase = 'ext'; M.user = 'kali'; M.pwd = '/home/kali'; M.ustack = [];
     M.fs = { t: 'd', own: 'root', children: { home: D({ kali: { t: 'd', own: 'kali', children: { 'mission.txt': F('kali', 'all', m.extPhase.missionNote) } } }) } };
     M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports; M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
+    M.attackPath = m.extPhase.attackPath || 'web_recon'; M.niktoFinds = m.extPhase.niktoFinds; M.gobusterFinds = m.extPhase.gobusterFinds; M.niktoDone = false; M.gobusterDone = false;
     CMDS = CMDS_EXT;
     byId('openFiles').hidden = true;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
-    byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, dirb, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
+    byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
     setPrompt();
   } else {
     enterInternal(m);
@@ -873,7 +893,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap <대상>\n수집    : curl <url> · dirb <url>\n침투    : ssh <user>@<host> · hydra -l <user> -P wordlist ssh://<host>\n기본    : ls · cat <file> · pwd · whoami · id · history · clear\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap <대상> · whois <대상> · dig <대상>\n수집    : curl <url> · dirb <url>\n스캔    : nikto -h <대상> · gobuster dir -u <url> -w <wordlist>\n침투    : ssh <user>@<host> · hydra -l <user> -P wordlist ssh://<host>\n기본    : ls · cat <file> · pwd · whoami · id · history · clear\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -903,6 +923,35 @@ function execExt(cmd) {
     const unique = [...new Set(found)].sort();
     out(`----- DIRB v2.22 -----\nURL_BASE: ${base}\nWORDLIST: /usr/share/dirb/common.txt\n\n---- Scanning URL: ${base} ----\n` + unique.map(p => `+ ${base.replace(/\/$/, '')}${p} (CODE:200|SIZE:${100 + Math.floor(Math.random() * 500)})`).join('\n') + `\n\n---- END ----`, 'g');
   }
+  else if (c === 'nikto') {
+    const hm = arg.match(/-h\s+(\S+)/), t = hm ? hm[1] : arg.trim();
+    if (!t) return out('nikto: 사용법 — nikto -h <대상> (예: nikto -h ubuntu-arena)', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP && t !== 'http://ubuntu-arena' && t !== 'http://ubuntu-arena/' && t !== 'http://' + M.targetIP && t !== 'http://' + M.targetIP + '/') return out(`nikto: ${t} — 대상에 연결할 수 없습니다`, 'e');
+    let lines = `- Nikto v2.5.0\n---------------------------------------------------------------------------\n+ Target IP:   ${M.targetIP}\n+ Target Port: 80\n+ Start Time:  ${new Date().toISOString().replace('T', ' ').slice(0, 19)}\n---------------------------------------------------------------------------\n+ Server: Apache/2.4.52 (Ubuntu)`;
+    if (M.niktoFinds) M.niktoFinds.forEach(f => lines += '\n' + f);
+    else lines += '\n+ No critical vulnerabilities found';
+    lines += '\n---------------------------------------------------------------------------\n+ 1 host(s) tested';
+    out(lines, 'g'); M.niktoDone = true;
+  }
+  else if (c === 'gobuster') {
+    const um = arg.match(/-u\s+(\S+)/), t = um ? um[1] : arg.replace(/^dir\s+/, '').trim();
+    if (!t) return out('gobuster: 사용법 — gobuster dir -u <url> -w <wordlist>', 'e');
+    let lines = `===============================================================\nGobuster v3.6\n===============================================================\n[+] Url:            ${t}\n[+] Wordlist:       /usr/share/wordlists/common.txt\n===============================================================`;
+    if (M.gobusterFinds) M.gobusterFinds.forEach(f => lines += '\n' + f);
+    else { const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : null; }).filter(Boolean); [...new Set(found)].sort().forEach(p => lines += '\n' + p.padEnd(20) + ' (Status: 200) [Size: ' + (100 + Math.floor(Math.random() * 300)) + ']'); }
+    lines += '\n===============================================================';
+    out(lines, 'g'); M.gobusterDone = true;
+  }
+  else if (c === 'whois') {
+    const t = arg.trim();
+    if (!t) return out('whois: 사용법 — whois <대상>', 'e');
+    out(`% WHOIS ${t}\nDomain Name: ${t}\nRegistrar: KRNIC\nOrganization: ubuntu-arena training lab\nAdmin Contact: admin@${t}\nName Server: ns1.${t}\nName Server: ns2.${t}\nCreation Date: 2024-03-15\nExpiry Date: 2027-03-15\n\n% NOTE: 훈련 환경용 가상 정보입니다`, 'g');
+  }
+  else if (c === 'dig') {
+    const t = arg.trim();
+    if (!t) return out('dig: 사용법 — dig <대상>', 'e');
+    out(`;; ANSWER SECTION:\n${t}.          300  IN  A  ${M.targetIP}\n\n;; AUTHORITY SECTION:\n${t}.          3600 IN  NS  ns1.${t}.\n${t}.          3600 IN  NS  ns2.${t}.\n\n;; Query time: 12 msec\n;; SERVER: 10.66.0.1#53`, 'g');
+  }
   else if (c === 'hydra') {
     const lm = arg.match(/-l\s+(\S+)/), pm = arg.match(/-P\s+(\S+)/), hm = arg.match(/ssh:\/\/(\S+)/);
     if (!lm || !hm) return out('hydra: 사용법 — hydra -l <user> -P <wordlist> ssh://<host>', 'e');
@@ -910,6 +959,7 @@ function execExt(cmd) {
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`hydra: 대상 ${host}에 접근할 수 없습니다`, 'e');
     if (user !== M.sshUser) { out(`[DATA] attacking ssh://${host}:22/ with login "${user}"\n[STATUS] 42 tries, 0 found\n0 of 1 target completed, 0 valid password found`, 'w'); return; }
     out(`Hydra v9.4 starting...\n[DATA] attacking ssh://${host}:22/ with login "${user}"\n[22][ssh] host: ${host}  login: ${user}  password: ${M.sshPw}\n1 of 1 target successfully completed, 1 valid password found`, 'g');
+    if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'ssh') {
     const m = arg.match(/^(\S+)@(\S+)/);
