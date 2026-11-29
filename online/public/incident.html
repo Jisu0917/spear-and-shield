@@ -10,8 +10,9 @@
 <script src="/incident.js" defer></script>
 </head>
 <body>
+<iframe id="field" title="3D 요새 조사 전장"></iframe>
 <main>
-  <header class="top"><a href="/">‹ 창과 방패</a><a href="#inventory">전리품 보관함 <span id="owned-count">0/2</span></a></header>
+  <header class="top"><a href="/">‹ 창과 방패</a><button id="open-inventory" type="button">전리품 보관함 <span id="owned-count">0/2</span></button></header>
   <section class="hero" aria-labelledby="title">
     <div><h1 id="title">사건 조사실</h1><p>증거를 확보하고 성문의 방어를 복구하세요.</p></div>
     <img src="/favicon.svg" alt="" width="76" height="76">
@@ -20,11 +21,12 @@
   <section class="board" aria-labelledby="mission-title">
     <header class="brief"><div><h2 id="mission-title"></h2><p id="brief"></p></div><span id="status"></span></header>
     <ol id="steps" class="steps" aria-label="임무 진행"></ol>
-    <div id="stage-content"></div>
+    <div id="travel"><strong id="objective"></strong> <button id="walk" type="button" disabled>목표로 이동</button></div>
+    <div id="stage-content" hidden></div>
     <p id="feedback" role="status"></p>
   </section>
-  <section class="board inventory" id="inventory" aria-labelledby="loot-title">
-    <h2 id="loot-title">전리품 보관함</h2>
+  <section class="board inventory" id="inventory" hidden aria-labelledby="loot-title">
+    <button id="close-inventory" type="button">전장으로</button><h2 id="loot-title">전리품 보관함</h2>
     <p>장착한 인장은 대전에서 내 캐릭터 머리 위 무기 배지에 표시됩니다.</p>
     <div id="items" class="cards"></div>
     <p id="loot-feedback" role="status"></p>
