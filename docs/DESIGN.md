@@ -38,7 +38,7 @@
 |---|---|---|---|
 | **T1** | 직접 작성 | 처음부터 끝까지 직접 쓰고 커밋한다 | `arena/`, `red-team/`, `blue-team/`, `deception/honeytokens/`, `catalog/paths/`, `catalog/decoys/`, `infra/Dockerfile·docker-compose.yml`, 하드닝·플레이북 스크립트 |
 | **T2** | 읽고 설명 | Claude가 초안을 쓰고 설명하면, 읽고 버그를 예측하고 답할 수 있어야 한다 | `orchestrator/`, `canary-receiver/`(`cdn-assets/`), ML·AI 파이프라인 |
-| **T3** | 구조만 이해 | Claude가 구현한다. 어떤 모듈로 이루어졌고 왜 필요한지만 말할 수 있으면 된다 | `game/`(TypeScript·PixiJS), Tauri 패키징, 빌드 툴링 |
+| **T3** | 구조만 이해 | Claude가 구현한다. 어떤 모듈로 이루어졌고 왜 필요한지만 말할 수 있으면 된다 | `game/`(TypeScript·Three.js), Tauri 패키징, 빌드 툴링 |
 
 ### Tier별 학습 장치
 
@@ -102,7 +102,7 @@
 - **고정 IP**: 모든 컨테이너에 고정 IP를 준다. 재현성(P1)을 위해서이고, `arena-dns`가 정적 존 파일로 이름을 응답하기 위해서이기도 하다.
 - **backend-net은 ubuntu-arena를 거쳐야만 닿는다.** 창은 arena-net에만 있으므로 `arena-internal`에 가려면 먼저 ubuntu-arena를 장악하고 그곳을 피벗으로 써야 한다(측면이동).
 - **db-backup은 backend-net에도 붙는다.** 피벗한 창의 눈에는 backend-net에 "진짜(arena-internal)와 가짜(db-backup)"가 나란히 보인다. 어느 쪽이 진짜인지 고르는 것 자체가 기만 게임이 된다.
-- **이름 해석은 `arena-dns`가 맡는다.** 모든 컨테이너의 `dns:`를 arena-dns로 지정하고, Docker 내장 DNS 대신 CoreDNS가 `*.arena.lab` 정적 존과 미끼 전용 이름(`vault.internal` 등)을 응답한다. 쿼리 로그는 receiver로 간다(HT-07 DNS 카나리).
+- **이름 해석은 `arena-dns`가 맡는다.** 모든 컨테이너의 `dns:`를 arena-dns로 지정하고, Docker 내장 DNS 대신 CoreDNS가 `*.arena.lab` 정적 존과 미끼 전용 이름(`canary.arena.internal` 등)을 응답한다. 쿼리 로그는 receiver로 간다(HT-07 DNS 카나리).
 
 ### 2.2 컨테이너 목록
 
@@ -112,9 +112,9 @@
 | `ubuntu-arena` | 진짜 타겟. 취약 경로 A~ 설치 | arena-net, backend-net | ubuntu:24.04 | **라운드마다 재빌드**(§3.2). snoopy + rsyslog 로그를 `arena-logs`에 쓴다 |
 | `arena-internal` | 측면이동 목표가 되는 진짜 내부 호스트 | backend-net | ubuntu:24.04 | 측면이동 경로(L-xx) 설치. 마찬가지로 라운드마다 재빌드 |
 | `files` | 디코이 SSH (HT-03) | arena-net | Cowrie | 배너·호스트키·가짜 FS 커스터마이즈 |
-| `jenkins-old` | 디코이 관리자 웹 (HT-06 일부) | arena-net | FastAPI + 정적 페이지 | 로그인 시도·UA·헤더 기록 |
+| `jenkins-old` | 디코이 관리자 웹 (HT-06) | arena-net | FastAPI + 정적 페이지 | 로그인 시도·UA·헤더 기록 |
 | `cloud-api` | 가짜 AWS API (HT-01) | arena-net | FastAPI | 원장에 있는 키만 "인증 성공"처럼 응답 |
-| `db-backup` | 디코이 MySQL (HT-02·HT-04) | arena-net, backend-net | OpenCanary | |
+| `db-backup` | 디코이 MySQL (HT-02) | arena-net, backend-net | OpenCanary | |
 | `arena-dns` | 내부 DNS + 쿼리 로그 (HT-07) | arena-net, backend-net | CoreDNS | 아웃바운드 forward 없음 |
 | `cdn-assets` | canary-receiver | arena-net, control-net | FastAPI + SQLite | 양쪽 망에 붙는 유일한 수신기. control-net 쪽으로는 이벤트 전송만 한다 |
 | `blue-team` | 방패. 분석·하드닝 요청기(`shield` CLI) | control-net | python-slim | arena에 직접 닿지 않는다. 하드닝은 orchestrator API로만 요청한다(§5.6) |
@@ -405,13 +405,12 @@ campaign_seed (캠페인 파일)
 {
   "token_id": "HT-03-r2-7f3a",
   "kind": "HT-03",
-  "token_type": "ssh_key",
+  "token_type": "beacon",
   "round": 2,
-  "planted": { "host": "ubuntu-arena", "path": "/home/ops/.ssh/id_rsa_backup" },
-  "fingerprint": "SHA256:Qm9v…",
+  "planted": { "host": "files", "path": "sshd (포트 22)" },
+  "fingerprint": "cowrie-hostkey-sha256:Qm9v…",
   "triggers": [
-    { "via": "cowrie_auth", "match": { "pubkey_fp": "SHA256:Qm9v…" } },
-    { "via": "dns", "match": { "qname": "files.arena.lab" } }
+    { "via": "cowrie_connect", "match": { "decoy_host": "files" } }
   ],
   "planted_at": "2026-12-10T10:02:11Z",
   "retired_at": null
@@ -711,7 +710,7 @@ tells: [ "히스토리에 그 명령만 있고 앞뒤 흔적이 없음" ]   # �
 |---|---|
 | 모드 | **시뮬레이션 전용.** 실제 Docker 아레나와 연결하는 라이브 모드는 만들지 않는다 |
 | 내용물 | 실제 공격 코드·도구가 전혀 없다. 서버·취약점·미끼를 **카탈로그 규칙**으로 표현한다 |
-| 플랫폼 | 브라우저 플레이가 기본이다(TypeScript + PixiJS 또는 Phaser, GitHub Pages). 설치판은 **Tauri**로 Windows/Mac/Linux용을 배포한다 |
+| 플랫폼 | 브라우저 플레이가 기본이다(TypeScript + Three.js 3D, GitHub Pages — [GAME-DESIGN.md](GAME-DESIGN.md) G-04). 설치판은 **Tauri**로 Windows/Mac/Linux용을 배포한다 |
 | 조작 | 명령어 입력 없이 **클릭·드래그**로만 조작한다 |
 | 목표 | 재미와 학습을 함께 잡는다. ① 보안 용어·개념 ② 왜 뚫리는가(근본 원인) ③ 어떻게 막고 대처하는가(하드닝·탐지·대응) |
 | 대상 | 보안에 관심 있는 사람 (사전 지식 불필요) |

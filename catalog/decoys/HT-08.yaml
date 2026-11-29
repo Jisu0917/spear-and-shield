@@ -1,0 +1,48 @@
+id: HT-08
+name: 비콘 문서 (급여·기밀 HTML 허니토큰)
+kind: beacon   # 하위 유형: beacon_document — HTML 외부 리소스 참조로 콜백
+planted_on:
+  host: ubuntu-arena
+  location: /opt/backup/급여_2026.html   # 창이 뒤질 만한 경로 — 'backup' + 매력적인 이름
+
+# 창이 내부 파일을 탐색하다 '급여' 같은 이름의 HTML 파일을 발견하고 열람 →
+# 파일 안의 외부 이미지 URL이 canary-receiver에 HTTP GET을 보냄 → 카나리 발화.
+# 창 쪽에서 어떤 코드도 실행되지 않는다 — HTML 렌더링의 외부 리소스 참조만 이용한다.
+trigger:
+  kind: http_fetch
+  target: canary-receiver   # 이미지 URL = http://cdn-assets/pixel/{token_id}.gif 형태
+
+signal_grade: detection   # 운영과 무관한 급여 문서 열람 = "내부 파일을 의도적으로 탐색·열람했다"는 증거
+
+returns:
+  - "canary.triggered: 소스 IP, 시각, 렌더러 User-Agent, token_id 기록"
+  - "HTTP GET 헤더 전체 보존 (렌더링 환경·도구 식별에 활용)"
+
+attack: [T1005, T1083]   # T1005 로컬 시스템 데이터 수집 / T1083 파일·디렉터리 탐색
+engage: ["Lure", "Expose"]   # Lure = 가치 있어 보이는 문서명으로 유인; Expose = 렌더링 환경·도구 노출
+
+red_follow_p: 0.55   # 'backup' 디렉터리에서 급여·기밀 이름 HTML 발견 후 열람 확률 55%
+
+difficulty: 1   # 열람 행동 자체가 트리거 — 의심 없이 열어 보는 경우가 대부분; 외부 이미지 URL 확인하면 간파 가능
+
+learn:
+  plain: >-
+    '급여' 같은 매력적인 이름의 HTML 파일을 타겟 서버에 심어 둔다.
+    그 파일 안에는 canary-receiver를 가리키는 외부 이미지 URL이 있다.
+    공격자가 이 파일을 렌더링(브라우저나 파서로 열람)하면 이미지를 불러오려다
+    카나리 수신기에 콜백이 발생 — 공격자의 IP와 도구가 기록된다.
+    미끼 데이터는 100% 가짜이며, 열람자 쪽에서 어떤 코드도 실행되지 않는다.
+  analogy: >-
+    누군가 집에 들어왔을 때 "유언장" 봉투를 발견하면 열어보지 않을 수 없다.
+    그 봉투 안에는 위치 추적기가 있어, 누군가 열었다는 사실이 즉시 보고된다.
+    추적기는 내 집 안에 있다 — 도둑 집에 들어간 게 아니다.
+  why_it_works: >-
+    공격자는 내부 파일에서 가치 있는 정보를 얻으려 급여 목록, 기밀 문서, 백업 파일을
+    적극적으로 탐색·열람한다. HTML 파일은 텍스트처럼 보이지만 렌더링하면 외부 리소스를
+    요청한다 — 이 패턴을 콜백 메커니즘으로 활용한다.
+    실제 세계에서도 직원 PC를 탈취한 공격자가 급여·기밀 문서에 접근하는 사례가 많다.
+
+tells:
+  - "파일명에 '급여', '기밀', '비밀', 'secret', 'salary' 같은 과도하게 매력적인 단어가 있음"
+  - "HTML 소스의 이미지 src가 내부 도메인(cdn-assets)이지만 실제 이미지와 무관한 경로 패턴"
+  - "파일 내용이 너무 짧거나 구조가 단순함 — 실제 급여 문서처럼 복잡하지 않음"

@@ -30,7 +30,7 @@ cases:
     events:
       - { t: 100, type: red.foothold,            data: { host: ubuntu-arena, user: www-data, uid: 33, path: C } }
       - { t: 100, type: telemetry.exec,          data: { host: ubuntu-arena, uid: 33, parent: php-fpm, cmd: bash } }
-      - { t: 200, type: canary.triggered,        data: { token_id: HT-03-r3-7f3a, token_type: ssh_key, triggered_at: "+200", source: { host: ubuntu-arena }, decoy_host: files } }
+      - { t: 200, type: canary.triggered,        data: { token_id: HT-03-r3-7f3a, token_type: beacon, triggered_at: "+200", source: { host: ubuntu-arena }, decoy_host: files } }
       - { t: 260, type: blue.containment.applied, data: { action: kill_session, trigger_event_id: "<t=200>" } }
       - { t: 900, type: red.done,                data: { summary: privesc 단계 세션 끊김 } }
     expect: { verdict: TRAPPED, tags: [], mttd_s: 100, foothold_source: self }

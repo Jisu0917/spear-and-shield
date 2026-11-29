@@ -42,6 +42,7 @@
 ```
 
 - `type`은 커밋 type과 같은 단어를 쓴다: `feat`, `fix`, `harden`, `docs`, `refactor`, `test`, `build`, `ci`, `infra`, `chore`
+- 여기에 설계 문서 묶음 작업용 `design`을 더한다 (예: `design/phase0-rounds`).
 - 설명은 **영어 소문자 kebab-case**.
 
 | 예 | 용도 |
@@ -53,7 +54,7 @@
 | `infra/decoy-subnet-egress-deny` | Terraform 변경 |
 | `docs/rounds-r3` | 문서 |
 
-> 브랜치 운영 전략(릴리스·태그·Phase 단위 마일스톤)은 별도 문서로 정리할 예정이다.
+> 브랜치 수명·최신화·태그(Phase 릴리스·캠페인 스냅샷)·`main` 보호 설정은 [docs/BRANCH-STRATEGY.md](docs/BRANCH-STRATEGY.md) 참고.
 
 ---
 

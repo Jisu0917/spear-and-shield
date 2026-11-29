@@ -1,0 +1,28 @@
+id: HT-09
+name: 가짜 Samba 공유 자격증명
+kind: credential
+planted_on:
+  host: ubuntu-arena
+  location: "/etc/samba/smb.conf 주석, ~/.bash_history"
+# 경로 D(파일 공유)를 노리는 공격자가 공유 접속용 계정을 찾을 때 걸린다.
+trigger:
+  kind: connect
+  target: files        # 가짜 계정으로 files 호스트 445 접속 시도 → 카나리 발화
+signal_grade: detection
+returns:
+  - "canary.triggered: 소스 IP, 시각, 시도한 공유·계정명"
+attack: [T1021.002, T1552.001]
+engage: ["Lure", "Affect"]
+red_follow_p: 0.6
+difficulty: 2
+leads_to: [files]      # 따라가면 Cowrie/디코이 파일 서버로 유도(HT-03 연계)
+learn:
+  plain: >-
+    설정 파일·명령 기록에 "파일 공유 백업 계정"처럼 보이는 가짜 자격증명을 심어 둔다.
+    이 계정으로 공유 접속을 시도하는 순간 경보가 울린다.
+  analogy: 창고 열쇠처럼 보이는 가짜 열쇠를 흘려 두고, 그 열쇠를 쓰면 경보가 울리게 하는 것.
+  why_it_works: >-
+    공격자는 공유 익스플로잇(경로 D) 전에 접속용 계정을 먼저 찾는다.
+    설정 파일의 계정을 반사적으로 써 보는 습관을 역이용한다.
+    (강의 노트 11-24: SMB/파일 공유 공격의 사전 단계)
+tells: ["smb.conf 주석에만 있고 실제 공유 설정과 연결되지 않음", "계정이 다른 로그에 전혀 등장하지 않음"]

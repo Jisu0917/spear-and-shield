@@ -67,8 +67,8 @@
                      ┌──────────────── arena-net (internal: true) ────────────────┐
                      │                                                            │
   🗡️ red-team ───────┼──▶ 🎯 ubuntu-arena (진짜)                                   │
-                     │       └ 🍯 허니토큰: ~/.aws/credentials, .env,              │
-                     │               .bash_history, id_rsa, 급여_2026.html ...   │
+                     │       └ 🍯 허니토큰: deploy.sh (AWS 키), .env,             │
+                     │               .bash_history, id_rsa_backup, 급여_2026.html │
                      │                                                            │
                      │    🪤 db-backup      (가짜 MySQL · OpenCanary)              │
                      │    🪤 jenkins-old    (가짜 관리자 웹 · 지문 수집)            │
@@ -130,15 +130,16 @@
 
 모든 미끼는 **고유 token_id**를 품는다. 신호가 오면 원장을 보고 "어느 라운드에, 어디에 심은, 어떤 미끼인지"를 즉시 안다.
 
-| ID | 미끼 | 심는 곳 (ubuntu-arena) | 트리거 | 돌아오는 정보 |
+| ID | 미끼 | 심는 곳 | 트리거 | 돌아오는 정보 |
 |---|---|---|---|---|
-| HT-01 | 가짜 AWS 키 | `~/.aws/credentials` | 키로 `cloud-api` 호출 | 출발지 IP, 시각, 호출한 API, 사용 도구(UA: aws-cli/boto3/curl) |
-| HT-02 | 가짜 DB 접속정보 | 웹앱 `.env` | `db-backup:3306` 접속 시도 | 출발지, 시각, 사용한 계정명, 클라이언트 종류 |
-| HT-03 | SSH 키 + 호스트 | `~/.ssh/id_rsa_backup`, `~/.ssh/config` | `files` 호스트로 SSH 로그인 | **세션 전체**: 명령어, 다운로드 시도, 업로드 파일, 체류 시간 |
-| HT-04 | 히스토리 브레드크럼 | `~/.bash_history` (`mysql -h db-backup -u backup_admin -p...`) | 해당 호스트명 조회·접속 | DNS 조회 시각, 이후 접속 행동 |
-| HT-05 | 비콘 문서 | `/opt/backup/급여_2026.html` (외부 이미지 참조 포함) | 창이 문서를 렌더링(열람)할 때 | 출발지, 시각, 렌더러 UA |
-| HT-06 | 가짜 관리자 계정 | `/etc/passwd`에 그럴듯한 `svc_deploy` + 약한 비밀번호 힌트 | 해당 계정 로그인 시도 | 시도 시각, 출발지, 시도 비밀번호 |
-| HT-07 | DNS 카나리 | 설정 파일 주석의 `vault.internal` | 이름 조회 자체 | 조회 시각·출발지 (가장 조용하고 빠른 경보) |
+| HT-01 | 가짜 AWS 액세스 키 (배포 스크립트) | `ubuntu-arena:/var/www/html/deploy.sh` | `cloud-api` AWS API 호출 | 출발지 IP, 시각, 액세스 키 ID, 호출 API 경로 |
+| HT-02 | 가짜 DB 접속정보 (`.env` 허니토큰) | `ubuntu-arena:/var/www/html/.env` | `db-backup` 접속 시도 | 출발지 IP, 시각, 사용된 계정명 |
+| HT-03 | 가짜 SSH 서버 (Cowrie 허니팟) | `files` 호스트 (포트 22) | `files`로 SSH 접속 | **세션 전체**: tty 로그, 명령어, 업로드 파일, 체류 시간 |
+| HT-04 | 히스토리·SSH 브레드크럼 | `ubuntu-arena:/var/www/.bash_history`, `~/.ssh/config`, `~/.ssh/id_rsa_backup` | `files.arena.internal` DNS 조회 | DNS 조회 소스 IP, 시각, 조회된 도메인 |
+| HT-05 | 가짜 관리자 계정 (`sysadmin`) | `ubuntu-arena:/etc/passwd` | `sysadmin` 계정 su·ssh 로그인 시도 | 출발지 IP, 시각, 계정명, 인증 방식(su/ssh) |
+| HT-06 | 가짜 Jenkins 관리자 웹 | `jenkins-old` 호스트 (포트 80) | `jenkins-old`로 HTTP 접근 | 출발지 IP, 시각, User-Agent, 요청 경로, 로그인 시도 계정명 |
+| HT-07 | DNS 카나리 존 | `arena-dns` (`canary.arena.internal`) | `canary.arena.internal` DNS 조회 | 조회 소스 IP, 시각, 조회된 전체 도메인명 |
+| HT-08 | 비콘 문서 (`급여_2026.html`) | `ubuntu-arena:/opt/backup/급여_2026.html` | 문서 렌더링 → `cdn-assets` HTTP 콜백 | 출발지 IP, 시각, 렌더러 User-Agent |
 
 > **교차 검증**: 같은 출발지가 HT-04 → HT-07 → HT-03 순으로 찍히면, 그건 한 공격자가 브레드크럼을 차례로 따라온 것이다. 이 연결이 **공격자 프로파일**의 뼈대다.
 
@@ -170,7 +171,7 @@
   "event": "canary.triggered",
   "round": 3,
   "token_id": "HT-03-r2-7f3a",
-  "token_type": "ssh_key",
+  "token_type": "beacon",
   "planted_at": "2026-12-10T10:02:11Z",
   "triggered_at": "2026-12-10T10:14:47Z",
   "source": { "container": "red-team", "ip": "172.20.0.5" },
@@ -180,8 +181,8 @@
     "commands": ["uname -a", "cat /etc/shadow", "wget http://..."],
     "session_seconds": 212
   },
-  "attack_mapping": ["T1552.004", "T1021.004"],
-  "engage_mapping": ["Decoy Credentials", "Decoy System"]
+  "attack_mapping": ["T1021.004", "T1083"],
+  "engage_mapping": ["Decoy System", "Network Monitoring"]
 }
 ```
 
@@ -217,15 +218,16 @@
 
 **R1 — 첫 장악 (기만 없음)**
 창이 경로 A(예: 약한 SSH 비밀번호)로 침투해 root까지 간다. → `BREACH`.
-방패는 로그로 원인을 찾아 비밀번호 정책·fail2ban을 적용하고, **처음으로 미끼 세트(HT-01~07)를 배치**한다.
+방패는 로그로 원인을 찾아 비밀번호 정책·fail2ban을 적용하고, **처음으로 미끼 세트(HT-01~08)를 배치**한다.
 
 **R2 — 재공격과 첫 함정**
 창이 경로 A 재시도 → `BLOCKED`. 경로 B(예: 웹앱 RCE)로 전환해 www-data 쉘 확보.
-창은 습관대로 loot을 뒤지다 `.bash_history`에서 `db-backup`을 발견하고 접속 → **DNS 카나리(HT-07)와 가짜 DB(HT-02) 경보.**
+창은 습관대로 loot을 뒤지다 `/var/www/.bash_history`(HT-04)에서 `files.arena.internal` 명령어를 발견하고 DNS 조회 → **관찰 신호(HT-04)** 발화.
+`.env`의 가짜 DB 자격증명으로 `db-backup` 접속 시도 → **탐지 신호(HT-02)** 발화.
 → `BREACH+DETECTED` (MTTD 4분). 방패는 경보로 창이 **웹 경로로 들어왔다는 사실**을 로그보다 먼저 알고, 경로 B를 패치한다.
 
 **R3 — 깊은 함정**
-창이 경로 C로 들어와 이번엔 `~/.ssh/config`의 `files` 호스트로 SSH → **Cowrie 세션 녹화(HT-03).**
+창이 경로 C로 들어와 이번엔 `~/.ssh/config`(HT-04 브레드크럼 체인)의 `files` 호스트로 SSH → **Cowrie 세션 녹화(HT-03).**
 방패는 녹화된 명령어에서 창의 권한상승 도구(예: linpeas)와 다음 목표를 미리 본다. → `TRAPPED`. 목표 달성 전에 경로 C의 권한상승 지점을 막는다.
 
 **R4 — 창의 반격**
@@ -256,13 +258,14 @@
 
 | 미끼 | ATT&CK 기법 (창의 행동) |
 |---|---|
-| HT-01 가짜 AWS 키 | T1552.001 Unsecured Credentials: Credentials In Files · T1078.004 Valid Accounts: Cloud Accounts |
-| HT-02 가짜 DB 접속정보 | T1552.001 · T1078 Valid Accounts |
-| HT-03 SSH 키 | T1552.004 Unsecured Credentials: Private Keys · T1021.004 Remote Services: SSH |
-| HT-04 히스토리 | T1552.003 Unsecured Credentials: Bash History · T1083 File and Directory Discovery |
-| HT-05 비콘 문서 | T1005 Data from Local System · T1083 |
-| HT-06 가짜 계정 | T1087.001 Account Discovery: Local Account · T1110 Brute Force |
-| HT-07 DNS 카나리 | T1018 Remote System Discovery · T1046 Network Service Discovery |
+| HT-01 가짜 AWS 액세스 키 | T1552.001 Unsecured Credentials: Credentials In Files · T1078.004 Valid Accounts: Cloud Accounts |
+| HT-02 가짜 DB 접속정보 | T1552.001 Unsecured Credentials: Credentials In Files · T1078 Valid Accounts |
+| HT-03 가짜 SSH 서버 (Cowrie) | T1021.004 Remote Services: SSH · T1083 File and Directory Discovery |
+| HT-04 히스토리·SSH 브레드크럼 | T1083 File and Directory Discovery · T1552.003 Unsecured Credentials: Bash History · T1552.004 Unsecured Credentials: Private Keys |
+| HT-05 가짜 관리자 계정 (sysadmin) | T1087.001 Account Discovery: Local Account · T1078.003 Valid Accounts: Local Accounts |
+| HT-06 가짜 Jenkins 관리자 웹 | T1083 File and Directory Discovery · T1190 Exploit Public-Facing Application |
+| HT-07 DNS 카나리 존 | T1016 System Network Configuration Discovery · T1046 Network Service Scanning |
+| HT-08 비콘 문서 | T1005 Data from Local System · T1083 File and Directory Discovery |
 | 디코이 식별 (7장) | T1497 Virtualization/Sandbox Evasion |
 
 ### 8.2 방패의 기만 활동 — MITRE Engage
@@ -309,10 +312,10 @@ Engage는 기만을 **목표(Goal) → 접근(Approach) → 활동(Activity)** �
 
 | 단계 | 산출물 | 완료 조건 (Definition of Done) |
 |---|---|---|
-| **3-1 격리 + 디코이 SSH** | Cowrie 컨테이너, internal 네트워크 | 창이 `files`에 SSH하면 세션 JSON이 남는다 · 디코이에서 인터넷 접속 불가가 테스트로 증명된다 |
+| **3-1 격리 + 디코이 SSH** | Cowrie 컨테이너(HT-03), internal 네트워크 | 창이 `files`에 SSH하면 세션 JSON이 남는다 · 디코이에서 인터넷 접속 불가가 테스트로 증명된다 |
 | **3-2 허니토큰 + 수신기** | 생성기, 원장, canary-receiver | HT-02·HT-04·HT-07이 트리거되면 receiver가 token_id로 미끼를 식별한다 |
 | **3-3 오케스트레이터 연동** | `canary.triggered` 이벤트, `TRAPPED` 판정, MTTD | 한 라운드를 돌리면 판정과 MTTD가 자동 기록된다 |
-| **3-4 미끼 확장** | 가짜 클라우드 API, 관리자 웹, 비콘 문서 | HT-01·HT-05·HT-06 동작, 미끼 라운드별 교체 |
+| **3-4 미끼 확장** | 가짜 클라우드 API, 관리자 웹, 비콘 문서(HT-08) | HT-01·HT-05·HT-06·HT-08 동작, 미끼 라운드별 교체 |
 | **3-5 프로파일 + 리포트** | 공격자 프로파일, ATT&CK+Engage 매핑 | battle-report에 "미끼 타임라인"과 프로파일 섹션이 생성된다 |
 | **3-6 기만 vs 회피** | 창의 디코이 식별 루틴, `EVADED` 판정 | 창이 근거와 함께 디코이를 피하고, 방패의 개선 목록이 리포트에 남는다 |
 

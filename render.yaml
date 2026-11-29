@@ -1,0 +1,16 @@
+# Render Blueprint — 창과 방패 온라인 대전 서버
+# Render 대시보드에서 New → Blueprint → 이 리포 선택 → Apply 하면 자동 배포됩니다.
+# (WebSocket 지원, 무료 플랜. 무료 플랜은 15분 무활동 시 슬립 → 다음 접속 때 ~30초 콜드스타트)
+services:
+  - type: web
+    name: spear-and-shield-online
+    runtime: node
+    rootDir: online
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    autoDeploy: true
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
