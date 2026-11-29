@@ -120,7 +120,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .startbig:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 14px 44px rgba(242,179,61,.5)}
 .startbig svg{width:26px;height:26px}
 .thint{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}.thint svg{width:15px;height:15px}
-.tlinks{display:flex;gap:10px}
+.tlinks{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}
+.tsec{gap:8px}
+.tsec .howbtn{font-size:13px;padding:7px 14px;border-width:1px}
+a.howbtn,a.btn{color:var(--ink);text-decoration:none}
+.tsec .howbtn svg{color:var(--honey)}
+#select{gap:13px}
+#select .tsub,#select .difflbl,#modeHint{text-shadow:0 1px 7px rgba(8,12,18,.9)}
+#modeHint{color:var(--ink);opacity:.82}
 .modeseg{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px}
 .modeseg button{border:0;background:none;color:var(--muted);border-radius:999px;padding:7px 18px;font-size:14px;font-weight:700}
 .modeseg button[aria-pressed="true"]{background:var(--ink);color:var(--night)}
@@ -381,14 +388,13 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
 </div>
 <div class="screen" id="select" hidden>
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
-  <div class="tlinks"><button id="tutBtn" type="button"></button><button id="tutBtnB" type="button"></button><button id="codexBtn" type="button"></button></div>
-  <div class="tlinks"><button id="netBtn" type="button"></button><a class="btn" href="/incident.html">사건 조사실</a></div>
+  <div class="tlinks"><button id="tutBtn" type="button"></button><button id="tutBtnB" type="button"></button><button id="netBtn" type="button"></button></div>
+  <div class="tlinks tsec"><button class="howbtn" id="codexBtn" type="button"></button><a class="howbtn" id="incBtn" href="/incident.html"></a><button class="howbtn" id="howBtn" type="button"></button><button class="howbtn" id="studyBtn" type="button"></button></div>
   <div class="modeseg" id="modeseg" role="group" aria-label="게임 모드"><button type="button" data-m="free" aria-pressed="true">자유 대전</button><button type="button" data-m="camp" aria-pressed="false">캠페인 R1~R6</button></div>
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
   <div class="themes" id="themes" role="group" aria-label="전장 테마"></div>
-  <div class="btns" style="gap:10px"><button class="howbtn" id="howBtn" type="button"></button><button class="howbtn" id="studyBtn" type="button"></button></div>
   <div class="teams">
     <button class="team r" id="pickRed" type="button" aria-label="레드 팀 창으로 플레이">
       <span class="crest" data-i="spear"></span>
@@ -1972,7 +1978,8 @@ function openHow(t){howTab=t||'basic';renderHow();$('#how').hidden=false;$('#how
 $('#howBtn').innerHTML=$('#howBtn2').innerHTML=svg('book')+'게임 설명';$('#howX').innerHTML=svg('x');$('#studyBtn').innerHTML=$('#studyBtn2').innerHTML=svg('book')+'보안 공부';$('#quizBtn').innerHTML=svg('book')+'복습 퀴즈';$('#quizX').innerHTML=svg('x');$('#tutBtn').innerHTML=svg('play')+'창 튜토리얼';$('#tutBtn').addEventListener('click',()=>startTutorial('red'));$('#tutBtnB').innerHTML=svg('play')+'방패 튜토리얼';$('#tutBtnB').addEventListener('click',()=>startTutorial('blue'));
 $('#codexBtn').innerHTML=$('#codexBtn2').innerHTML=svg('book')+'도감';$('#codexX').innerHTML=svg('x');
 $('#codexBtn').addEventListener('click',openCodex);$('#codexBtn2').addEventListener('click',openCodex);$('#codexX').addEventListener('click',()=>{$('#codex').hidden=true;});
-$('#netBtn').innerHTML=svg('globe')+'온라인 대전 (창 vs 방패)';
+$('#netBtn').innerHTML=svg('globe')+'온라인 대전';
+$('#incBtn').innerHTML=svg('search')+'사건 조사실';
 $('#netBtn').addEventListener('click',()=>{enterFS();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();openNet();});
 $('#netX').addEventListener('click',()=>{hideNet();if(NET.ws&&!NET.on){try{NET.ws.close();}catch(e){}NET.ws=null;}});
 $('#netHostR').addEventListener('click',()=>netCreate('red'));
