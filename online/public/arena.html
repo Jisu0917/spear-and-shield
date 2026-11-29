@@ -608,7 +608,10 @@ function badgeTexture(name,fg,bg){const k=name+fg+bg;if(badgeCache[k])return bad
   const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
   const draw=()=>{g.clearRect(0,0,128,128);g.beginPath();g.arc(64,64,54,0,7);g.fillStyle=bg;g.fill();g.lineWidth=6;g.strokeStyle=fg;g.stroke();
     const im=iconImg(name,fg);if(im.complete&&im.naturalWidth)g.drawImage(im,30,30,68,68);t.needsUpdate=true;};
-  const im=iconImg(name,fg);if(!im.complete)im.addEventListener('load',draw);draw();badgeCache[k]=t;return t;}
+  const im=iconImg(name,fg);im.addEventListener('load',draw);draw();
+  // data-URI 이미지는 complete=true인데 아직 디코딩 전(naturalWidth=0)인 순간이 있어 배지가 비는 경우가 있다 → 디코딩될 때까지 잠깐 재시도
+  if(!(im.complete&&im.naturalWidth)){let n=0;const iv=setInterval(()=>{if((im.complete&&im.naturalWidth)||n++>40){clearInterval(iv);draw();}},50);}
+  badgeCache[k]=t;return t;}
 function badge(){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:badgeTexture('x','#fff','rgba(0,0,0,0)'),depthTest:false,transparent:true}));s.scale.set(1.5,1.5,1);s.renderOrder=20;return s;}
 function setBadge(s,name,fg,bg){if(!name){s.visible=false;return;}s.visible=true;const t=badgeTexture(name,fg,bg||'rgba(14,19,28,.88)');if(s.material.map!==t){s.material.map=t;s.material.needsUpdate=true;}}
 
