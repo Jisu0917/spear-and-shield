@@ -2200,7 +2200,7 @@ function renderQuiz(){
 function buildThemes(){if(typeof refreshInsight==='function')refreshInsight();}
 const fsEl=document.documentElement;
 function fsActive(){return document.fullscreenElement||document.webkitFullscreenElement;}
-function enterFS(){try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r&&!fsActive())r.call(fsEl).catch(()=>{});}catch(e){}}
+function enterFS(){try{localStorage.setItem('ss_fs','1');}catch(e){}try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r&&!fsActive())r.call(fsEl).catch(()=>{});}catch(e){}}
 function toggleFS(){if(fsActive()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else enterFS();}
 function updateFSBtn(){$('#fsBtn').innerHTML=svg(fsActive()?'compress':'expand');}
 $('#fsBtn').addEventListener('click',()=>{toggleFS();setTimeout(updateFSBtn,100);});

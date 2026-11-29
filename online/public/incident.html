@@ -4,77 +4,87 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>사건 조사실 · 창과 방패</title>
-<meta name="description" content="창과 방패 — 3D 수사실에서 왕국 감찰관이 되어 정상 출입증을 가진 침입자를 추리하고, 아이템·훈장·통찰 토큰을 얻는 보안 수사 미션.">
+<meta name="description" content="창과 방패 — 가상 ubuntu-arena에서 창은 보석까지의 길을 찾고, 방패는 관제탑에서 실시간으로 막는 3D 작전실.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/incident.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/incident.js" defer></script>
 </head>
 <body>
 <canvas id="stage"></canvas>
+<div class="vignette" id="vignette"></div>
 
 <!-- 상단 바 -->
 <div class="top">
-  <a class="back" href="/" id="back">← 돌아가기</a>
-  <div class="brand"><span class="s">감찰</span><span class="h">수사실</span></div>
+  <button class="pill" id="back" type="button">← 나가기</button>
+  <div class="brand"><span class="s">사건</span><span class="h">조사실</span></div>
   <div class="hud" id="hud"></div>
-</div>
-<div class="steps" id="steps"></div>
-
-<!-- 좌상단 사건 브리핑 -->
-<div class="brief" id="brief">
-  <p class="caseno" id="caseno"></p>
-  <p class="casetxt" id="case"></p>
-  <div class="cluebar"><span id="clueCount">단서 0 / 5</span><div class="track"><div class="fill" id="clueFill"></div></div></div>
-  <div class="pov" id="pov" role="group" aria-label="조사 시점">
-    <button type="button" data-role="red" aria-pressed="false"></button>
-    <button type="button" data-role="blue" aria-pressed="false"></button>
-  </div>
-  <ul id="records"></ul>
+  <button class="pill ico" id="sound" type="button" aria-label="소리">🔊</button>
+  <button class="pill ico" id="fs" type="button" aria-label="전체화면">⛶</button>
 </div>
 
-<!-- 하단 적응형 패널 -->
-<div class="panel" id="panel"></div>
-
-<!-- 힌트 토스트 -->
-<div class="toast" id="toast" hidden></div>
-
-<!-- 모의 터미널 모달 -->
-<div class="modal" id="termModal" hidden>
-  <div class="term">
-    <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>모의 기록 터미널 · 이 사건의 기록만 조회</span><button class="x" id="termX" type="button" aria-label="닫기">✕</button></div>
-    <pre id="output">help · ls · cat events.log · grep auth · id</pre>
-    <form id="query"><span class="prompt">&gt;</span><input id="command" maxlength="120" placeholder="grep auth" autocomplete="off" spellcheck="false" aria-label="조회 명령" required><button class="btn" type="submit">조회</button></form>
+<!-- 임무 HUD (진행 중에만) -->
+<div class="mhud" id="mhud" hidden>
+  <div class="mtitle" id="mtitle"></div>
+  <div class="meter"><span id="meterLbl"></span><div class="track"><div class="fill" id="meterFill"></div></div><b id="meterNum"></b></div>
+  <ul class="goals" id="goals"></ul>
+  <div class="mbtns">
+    <button class="pill" id="hintBtn" type="button">💡 힌트</button>
+    <button class="pill" id="quitBtn" type="button">임무 포기</button>
   </div>
 </div>
 
-<!-- 전리품 패널 -->
-<button class="trophyBtn" id="trophyBtn" type="button">🎖️ 전리품</button>
-<div class="modal" id="trophyModal" hidden>
-  <div class="sheet">
-    <div class="bar"><span>🎖️ 전리품 · 수사 도감</span><button class="x" id="trophyX" type="button" aria-label="닫기">✕</button></div>
-    <div class="sheetbody">
-      <p class="note" id="insightNote"></p>
-      <p class="eyebrow">획득 아이템</p>
-      <div class="shelf" id="items"></div>
-      <p class="eyebrow" style="margin-top:14px">해금한 수사 지식</p>
-      <ul class="codexlist" id="codex"></ul>
+<!-- 도구 독 -->
+<div class="dock" id="dock" hidden>
+  <button class="tool" id="openFiles" type="button"><span>📁</span>파일</button>
+  <button class="tool" id="openTerm" type="button"><span>💻</span>터미널</button>
+  <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
+</div>
+
+<!-- 파일 탐색기 -->
+<section class="win" id="winFiles" hidden aria-label="파일 탐색기">
+  <header><span>📁 파일 · ubuntu-arena</span><button class="x" data-close="winFiles" type="button" aria-label="닫기">✕</button></header>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="fgrid" id="fgrid"></div>
+  <div class="fview" id="fview" hidden></div>
+  <div class="cmdtip" id="cmdtip"></div>
+</section>
+
+<!-- 터미널 -->
+<section class="win term" id="winTerm" hidden aria-label="터미널">
+  <header><span>💻 터미널 · ubuntu-arena</span><button class="x" data-close="winTerm" type="button" aria-label="닫기">✕</button></header>
+  <pre id="tout"></pre>
+  <form id="tform"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></form>
+</section>
+
+<!-- 관제탑 -->
+<section class="win soc" id="winSoc" hidden aria-label="보안 관제탑">
+  <header><span>🗼 보안 관제탑 · 실시간 신호</span><button class="x" data-close="winSoc" type="button" aria-label="닫기">✕</button></header>
+  <div class="slog" id="slog"></div>
+  <div class="sact" id="sact"></div>
+</section>
+
+<!-- 임무 선택 -->
+<div class="modal" id="lobby">
+  <div class="sheet lobby">
+    <h2>작전을 고르세요</h2>
+    <p class="sub">창은 보석까지의 길을 찾고, 방패는 그 길을 막아요. 쉬운 단계부터 차례로 열려요.</p>
+    <div class="cols">
+      <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
+      <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
+    <div class="lobbyfoot"><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
   </div>
 </div>
 
-<!-- 보상 연출 -->
-<div class="reward" id="rewardOverlay" hidden>
-  <div class="rpanel">
-    <div class="seal" id="rewardSeal">🏅</div>
-    <h3 id="rewardTitle">사건 해결!</h3>
-    <p class="rsub" id="rewardSub"></p>
-    <div class="drops" id="rewardDrops"></div>
-    <button class="btn main" id="rewardClose" type="button" style="width:100%;justify-content:center">받기</button>
-  </div>
-</div>
+<!-- 결과 / 보상 / 전리품 -->
+<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button></div></div></div>
+<div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
+<div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>
-
-<div class="loader" id="loader">수사실로 들어가는 중…</div>
-<noscript><p style="max-width:640px;margin:20px auto;color:#f1ede4;padding:20px">이 수사실은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜고 다시 열어주세요.</p></noscript>
+<div class="loader" id="loader">작전실로 들어가는 중…</div>
+<noscript><p style="padding:20px;color:#f1ede4">이 페이지는 자바스크립트가 필요해요.</p></noscript>
 </body>
 </html>
