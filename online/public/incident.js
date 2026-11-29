@@ -1,418 +1,593 @@
 'use strict';
-/* 창과 방패 — 3D 사건 조사실 (Three.js). 왕국 감찰관이 되어 정상 출입증을 가진 침입자를 추리.
-   교육: 정상 계정 측면 이동 · 작업표/출처 대조 탐지 · 신뢰 호스트 제한. 보상: 아이템·훈장·도감·통찰 토큰. */
-const HEX = { red: 0xe8553f, blue: 0x4fb3e8, honey: 0xf2b33d, ok: 0x6fd49a, ink: 0xf1ede4, stone: 0x6f6a62, floor: 0x4a4650, wood: 0x6b4b32, dark: 0x0e131c };
-const CSS = { red: '#e8553f', blue: '#4fb3e8', honey: '#f2b33d', ok: '#6fd49a' };
+/* 창과 방패 — 사건 조사실(작전실). 전부 스크립트된 교육용 시뮬레이션이다.
+   창: 가상 ubuntu-arena에서 파일/터미널로 root까지의 경로를 찾아 flag(보석)를 연다.
+   방패: 관제탑에서 wazuh/suricata 신호를 읽고 단계마다 올바른 방어 모션을 취해 실시간으로 막는다.
+   실제 익스플로잇/도구는 없다 — 자료 열람·설정 오류 같은 개념을 '이렇게 생겼다' 수준으로 체험시킨다. */
+const CSS = { red: '#e8553f', blue: '#4fb3e8', honey: '#f2b33d', ok: '#6fd49a', ink: '#f1ede4', muted: '#9aa3b2' };
 const byId = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 /* ───────── 저장 / 보상 ───────── */
-const SAVE_KEY = 'ss_incident';
-function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } }
-const G = Object.assign({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0 }, loadSave());
-function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); localStorage.setItem('ss_insight', String(G.tokens || 0)); } catch (e) {} }
+const SAVE = 'ss_incident';
+const G = Object.assign({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0, cleared: {} }, (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) { return {}; } })());
+function persist() { try { localStorage.setItem(SAVE, JSON.stringify(G)); localStorage.setItem('ss_insight', String(G.tokens || 0)); } catch (e) {} }
 const ITEMS = {
-  lens: { ic: '🔍', nm: '탐문의 렌즈', ds: '모든 단서를 밝혀냈다' },
-  pass1: { ic: '🗝️', nm: '위조 출입증', ds: '사건 1 해결 증거물' },
-  pass2: { ic: '📜', nm: '변조된 작업표', ds: '사건 2 해결 증거물' },
-  seal: { ic: '🛡️', nm: '신뢰 호스트 인장', ds: '올바른 접근 정책을 세웠다' },
-  radar: { ic: '📡', nm: '탐지 규칙 도면', ds: '쓸모 있는 경보 기준을 골랐다' },
+  keyring: { ic: '🗝️', nm: '탈취한 열쇠고리', ds: '창 작전으로 flag를 열었다' },
+  lens: { ic: '🔍', nm: '탐문의 렌즈', ds: '힌트 없이 해결했다' },
+  shield: { ic: '🛡️', nm: '수호자의 인장', ds: '방패 작전으로 침입을 막았다' },
+  siem: { ic: '📡', nm: 'SIEM 도면', ds: '관제 신호를 정확히 읽었다' },
+  crown: { ic: '👑', nm: '감찰 왕관', ds: '모든 작전을 해결했다' },
 };
 const CODEX = {
-  lateral: { nm: '정상 계정 측면 이동', c: '유효한 자격증명으로 들어오면 인증은 통과한다 — 인증 성공이 곧 정상은 아니다.' },
-  source: { nm: '출처 기반 접근 제한', c: '등록된 관리 호스트에서만 허용하면 계정이 새도 피해를 좁힌다.' },
-  rule: { nm: '탐지는 작업표·출처와 함께', c: '성공 로그만으론 못 가린다. 승인 작업·출처와 대조해야 한다.' },
+  cred: { nm: '자료에 남은 자격증명', c: '설정·메모·히스토리에 남은 비밀번호가 가장 흔한 침투 경로다. 평문 비밀은 파일에 두지 않는다.' },
+  sudo: { nm: 'sudo 설정 오류', c: 'NOPASSWD나 넓은 규칙은 일반 계정을 root로 만든다. 꼭 필요한 명령만, 사람별로 좁게.' },
+  detect: { nm: '맥락이 있는 탐지', c: 'wazuh·suricata 신호는 단독으로는 애매하다. 작업표·출처·연쇄를 묶어야 공격이 보인다.' },
+  respond: { nm: '단계별 대응', c: '정찰엔 관찰, 자격증명 접근엔 계정 잠금, 권한상승엔 세션 차단 — 단계에 맞는 모션이 있다.' },
 };
-function gainToken(k, n) { if (G.ach[k]) return false; G.ach[k] = 1; G.tokens += n; return true; }
-function unlockItem(id) { if (G.items[id]) return false; G.items[id] = 1; return true; }
-function unlockCodex(id) { if (G.codex[id]) return false; G.codex[id] = 1; return true; }
+function unlock(map, id) { if (map[id]) return false; map[id] = 1; return true; }
+function gainTokens(key, n) { if (G.ach[key]) return 0; G.ach[key] = 1; G.tokens += n; return n; }
 
-/* ───────── 시나리오(교육 내용 유지) ───────── */
-const scenarios = [
-  { account: 'ops-backup', item: 'pass1', approvedTime: '09:02', unusualTime: '21:04', trustedHost: '192.0.2.12', otherHost: '198.51.100.24', task: '백업 상태 점검', change: '승인 범위에 없는 서비스 설정 열람' },
-  { account: 'ops-release', item: 'pass2', approvedTime: '14:10', unusualTime: '07:43', trustedHost: '192.0.2.33', otherHost: '203.0.113.51', task: '배포 결과 점검', change: '승인 범위에 없는 배포 설정 열람' },
+/* ───────── 가상 파일시스템 (창 작전) ───────── */
+// node: {t:'d'|'f', own, read:[users]|'all', content, children}
+function F(own, read, content) { return { t: 'f', own, read, content }; }
+function D(children) { return { t: 'd', own: 'root', children }; }
+function baseFS(extra) {
+  const fs = {
+    bin: D({ bash: F('root', 'all', '#! ELF binary'), ls: F('root', 'all', '#! ELF'), cat: F('root', 'all', '#! ELF'), sudo: F('root', 'all', '#! ELF setuid') }),
+    etc: D({
+      passwd: F('root', 'all', 'root:x:0:0:root:/root:/bin/bash\nops:x:1000:1000:Ops:/home/ops:/bin/bash\nbackup:x:1001:1001:Backup:/home/backup:/bin/bash\ndeploy:x:1002:1002:Deploy:/home/deploy:/bin/bash'),
+      shadow: F('root', ['root'], 'root:$6$…(해시):::\nops:$6$…:::\nbackup:$6$…:::  (root만 읽을 수 있음)'),
+      hostname: F('root', 'all', 'ubuntu-arena'),
+      'os-release': F('root', 'all', 'PRETTY_NAME="Ubuntu 22.04.4 LTS (arena training)"'),
+      sudoers: F('root', ['root'], '# /etc/sudoers (root 전용). sudo -l 로 내 권한만 확인하세요.'),
+    }),
+    var: D({ log: D({ 'auth.log': F('root', ['root'], '(접근 기록 — root 전용)'), syslog: F('root', 'all', 'arena-web[912]: serving on :8080\nCRON[1013]: (root) CMD (/opt/arena/backup.sh)') }) }),
+    opt: D({ arena: D({ 'backup.sh': F('root', 'all', '#!/bin/sh\n# 매시 백업. DB 접속은 /etc/arena/db.conf 참고\nrsync -a /srv/ /backup/') }) }),
+    srv: D({ web: D({ 'index.html': F('deploy', 'all', '<h1>arena</h1>') }) }),
+    tmp: D({}),
+  };
+  return Object.assign(fs, extra || {});
+}
+
+/* ───────── 작전(미션) 데이터 ───────── */
+// 창 작전: fs + 사용자 비번 + sudo 규칙 + 승리조건(root로 flag 읽기) + 힌트
+const RED = [
+  {
+    id: 'r1', side: 'red', lvl: 1, lvlName: '입문', title: '열린 메모',
+    brief: 'ops 계정으로 들어왔어요. 어딘가에 적힌 비밀번호를 찾아 권한을 올리고, /root/flag.txt(보석)를 여세요.',
+    start: { user: 'ops', pwd: '/home/ops' },
+    users: { ops: { sudo: [] }, backup: { pw: 'arena-Backup-2026', sudo: ['cat /root/flag.txt', '/bin/cat'] } },
+    fsExtra: () => ({
+      home: D({
+        ops: { t: 'd', own: 'ops', children: {
+          'notes.txt': F('ops', 'all', '할 일 메모\n- 백업 점검하기 (backup 계정)\n- 임시 비번: arena-Backup-2026  (나중에 꼭 바꿀 것!)\n- flag는 /root 에 있다던데…'),
+          '.bash_history': F('ops', ['ops'], 'ls\ncd /home/ops\ncat notes.txt\nssh deploy@10.66.10.20'),
+          'todo.md': F('ops', 'all', '# TODO\n월말 배포 점검'),
+        } },
+        backup: { t: 'd', own: 'backup', children: { 'README': F('backup', 'all', '백업 계정. sudo 로 백업 스크립트를 돌린다.') } },
+        deploy: { t: 'd', own: 'deploy', children: { '.ssh': { t: 'd', own: 'deploy', children: { id_rsa: F('deploy', ['deploy'], '(deploy의 개인키 — 접근 불가)') } } } },
+      }),
+      root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', ['root'], 'arena{creds_in_files_then_sudo}  🏴  — 보석을 손에 넣었다!') } },
+    }),
+    hints: [
+      'ops의 홈(/home/ops)에 적힌 메모부터 읽어보세요. cat notes.txt',
+      '메모에 backup 계정의 임시 비번이 있어요. su backup 으로 바꿔 타세요.',
+      'backup이 되면 sudo -l 로 내 권한을 보고, sudo cat /root/flag.txt 를 해보세요.',
+    ],
+    codex: 'cred', drop: 'keyring',
+    teach: '남의 메모·히스토리·설정에 남은 비밀번호 한 줄이 가장 흔한 침투 경로예요. 평문 비밀은 파일에 두지 않기.',
+  },
+  {
+    id: 'r2', side: 'red', lvl: 2, lvlName: '중급', title: '넓게 열린 sudo',
+    brief: '이번엔 비번이 설정 파일에 숨어 있어요. db 설정에서 자격증명을 찾아 계정을 갈아타고, sudo 설정의 틈으로 root가 되세요.',
+    start: { user: 'ops', pwd: '/home/ops' },
+    users: { ops: { sudo: [] }, deploy: { pw: 'Deploy#arena91', sudo: ['ALL'] } },
+    fsExtra: () => ({
+      home: D({
+        ops: { t: 'd', own: 'ops', children: { 'readme.txt': F('ops', 'all', 'db 접속은 /etc/arena/db.conf 참고. 배포는 deploy 계정이 함.') } },
+        deploy: { t: 'd', own: 'deploy', children: { 'deploy.sh': F('deploy', 'all', '#!/bin/sh\n# 배포 스크립트\nmysql -u app -p"$DB_PASS" < schema.sql') } },
+      }),
+      etc: D({ arena: D({ 'db.conf': F('root', 'all', '[database]\nuser = deploy\n# 공용 계정 비번(임시): Deploy#arena91\nhost = 10.66.10.34') }) }),
+      root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', ['root'], 'arena{broad_sudo_is_root}  🏴  — 보석 획득!') } },
+    }),
+    hints: [
+      '/etc/arena/db.conf 를 cat 해보세요. 접속 계정과 비번이 보여요.',
+      'db.conf의 비번으로 su deploy. deploy로 갈아타세요.',
+      'deploy는 sudo -l 이 (ALL) — 즉 무엇이든 root로 돌려요. sudo cat /root/flag.txt',
+    ],
+    codex: 'sudo', drop: 'keyring',
+    teach: 'sudo가 (ALL)처럼 넓으면 그 계정이 사실상 root예요. 꼭 필요한 명령만, 사람별로 좁게 주는 게 방어의 핵심.',
+  },
 ];
-const TYPE_KO = { auth: '인증', change: '작업표', audit: '감사' };
-const TYPE_EMOJI = { auth: '🔑', change: '📋', audit: '🔎' };
-const TYPE_COLOR = { auth: HEX.blue, change: HEX.honey, audit: HEX.red };
-function authLine(t, a, h) { return `Nov 29 ${t}:00 training-ssh sshd[1842]: Accepted publickey for ${a} from ${h} port 50812 ssh2`; }
-function makeRecords(c) {
-  return [
-    { id: 'approved', type: 'auth', text: authLine(c.approvedTime, c.account, c.trustedHost) },
-    { id: 'approval', type: 'change', text: `작업표 · ${c.approvedTime} ${c.task} 승인 · 관리 호스트 ${c.trustedHost}` },
-    { id: 'login', type: 'auth', text: authLine(c.unusualTime, c.account, c.otherHost) },
-    { id: 'mismatch', type: 'change', text: `작업표 · ${c.unusualTime} 승인 작업 없음 · ${c.otherHost}는 등록된 관리 호스트가 아님` },
-    { id: 'activity', type: 'audit', text: `감사 기록 · ${c.unusualTime} 접속 세션에서 ${c.change}` },
-  ];
+
+// 방패 작전: 창이 밟는 단계(timeline)를 관제탑에서 읽고, 각 단계의 올바른 방어 모션을 고른다.
+const BLUE = [
+  {
+    id: 'b1', side: 'blue', lvl: 1, lvlName: '입문', title: '관제탑 첫 근무',
+    brief: '창이 ops 계정으로 들어와 root를 노려요. 신호를 읽고 단계마다 올바른 방어를 고르세요. 침투 게이지가 가득 차기 전에 막아야 해요.',
+    rise: 1.5, // 초당 게이지 상승(%)
+    stages: [
+      { name: '정찰', sig: [{ src: 'suricata', k: 'attack', t: 'ET SCAN SSH 로그인 시도 다수 10.66.0.9 → ops' }, { src: 'wazuh', k: 'normal', t: 'rule 5501 · ops 세션 열림(정상 시간대)' }],
+        q: '지금은 무슨 단계인가요?', correct: 'watch', acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: 'ops 계정 즉시 잠금', ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응. 서비스가 멈춰요.' }],
+        pass: '출발지를 확보했어요. 다음 신호를 주시.' },
+      { name: '자격증명 접근', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 100210 · ops가 /home/ops/notes.txt·.bash_history 연속 열람' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
+        q: 'ops가 비밀번호가 담긴 파일을 뒤지고 있어요. 무엇을?', correct: 'rotate', acts: [{ v: 'rotate', t: 'notes 속 backup 임시 비번 폐기·회전', ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요. 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 세션 안. IP 차단으론 내부 이동을 못 막아요.' }],
+        pass: '임시 비번을 폐기했어요. 창의 다음 수를 끊었어요.' },
+      { name: '권한 상승', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5402 · su backup 시도 후 sudo -l 실행' }, { src: 'wazuh', k: 'attack', t: 'rule 5403 · sudo 규칙에 NOPASSWD cat 발견' }],
+        q: 'backup으로 갈아타 sudo로 flag를 읽으려 해요. 지금 막을 모션은?', correct: 'fix_sudo', acts: [{ v: 'fix_sudo', t: 'backup의 NOPASSWD sudo 규칙 제거 + 세션 종료', ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 backup 세션. 문제는 sudo 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람이에요. 지금 끊어야 해요.' }],
+        pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
+    ],
+    hints: ['신호의 rule 번호와 파일 이름을 보세요 — 창이 "지금" 뭘 하는지 말해줘요.', '정찰=관찰, 비번 뒤지기=비번 폐기/회전, 권한상승=sudo 설정 고치고 세션 종료.'],
+    codex: 'respond', drop: 'shield',
+    teach: '같은 "성공 로그"라도 단계가 달라요. 정찰엔 관찰, 자격증명 접근엔 비번 회전, 권한상승엔 세션 차단 — 단계에 맞는 모션이 승패를 가릅니다.',
+  },
+  {
+    id: 'b2', side: 'blue', lvl: 2, lvlName: '중급', title: '잡음 속의 신호',
+    brief: '정상 트래픽(잡음)에 공격 신호가 섞여 들어와요. 오탐을 피하면서 진짜 공격 단계만 골라 막으세요.',
+    rise: 2,
+    stages: [
+      { name: '정찰', sig: [{ src: 'suricata', k: 'normal', t: 'HTTP 200 /static/app.css (정상 사용자)' }, { src: 'suricata', k: 'attack', t: 'ET SCAN 포트 스윕 22,80,389,445,3306 ← 10.66.0.9' }, { src: 'wazuh', k: 'normal', t: 'rule 5715 · cron 정상 실행' }],
+        q: '진짜 공격 신호에 맞는 대응은?', correct: 'watch', acts: [{ v: 'watch', t: '스캔 출발지 관찰·태깅', ok: true }, { v: 'block_all', t: '389/445 포트 전부 차단', ok: false, why: '정상 서비스도 끊겨요. 아직 관찰 단계.' }, { v: 'ignore', t: '전부 무시', ok: false, why: '포트 스윕은 분명한 정찰 신호예요.' }],
+        pass: '정상 잡음과 스캔을 구분했어요.' },
+      { name: '자격증명 접근', sig: [{ src: 'wazuh', k: 'normal', t: 'rule 5501 · deploy 야간 배포(승인됨)' }, { src: 'wazuh', k: 'attack', t: 'rule 100211 · /etc/arena/db.conf 열람 → 평문 비번 노출' }],
+        q: '설정 파일에서 공용 비번이 읽혔어요. 지금은?', correct: 'rotate', acts: [{ v: 'rotate', t: 'db.conf 비번 회전 + 파일 권한 강화', ok: true }, { v: 'watch', t: '관찰', ok: false, why: '곧 그 비번으로 deploy로 갈아타요.' }, { v: 'lock_deploy', t: 'deploy 계정 잠금', ok: false, why: '승인된 야간 배포까지 멈춰요. 먼저 비번·권한을 조치.' }],
+        pass: '노출된 비번을 회전하고 설정 파일을 잠갔어요.' },
+      { name: '권한 상승', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5404 · deploy sudo (ALL) 로 root 명령 실행' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
+        q: 'deploy의 넓은 sudo로 root가 되려 해요. 마지막 방어는?', correct: 'narrow_sudo', acts: [{ v: 'narrow_sudo', t: 'deploy sudo (ALL) 회수 + 세션 종료', ok: true }, { v: 'rotate', t: '비번 또 회전', ok: false, why: '이미 세션 내부. 문제는 (ALL) 권한이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람. 지금 끊어야 해요.' }],
+        pass: '🛡️ (ALL) 권한을 회수하고 세션을 끊었어요. 보석 사수!' },
+    ],
+    hints: ['정상 잡음(css, health, 승인된 배포)은 건드리지 말고, 공격 단계만 고르세요.', 'db.conf 비번 노출=회전+권한강화, (ALL) sudo=권한 회수+세션 종료.'],
+    codex: 'detect', drop: 'siem',
+    teach: '좋은 탐지는 오탐을 줄이는 데서 시작해요. 정상 잡음을 치지 않고 진짜 공격 연쇄(정찰→자격증명→권한상승)만 끊는 연습이 관제의 핵심.',
+  },
+];
+const ALL_MISSIONS = {}; [...RED, ...BLUE].forEach(m => ALL_MISSIONS[m.id] = m);
+function unlocked(m) { // 난이도 ramp: lvl1은 항상, lvl2는 같은 진영 lvl1 클리어 시
+  if (m.lvl <= 1) return true;
+  const prev = (m.side === 'red' ? RED : BLUE).find(x => x.lvl === m.lvl - 1);
+  return !prev || G.cleared[prev.id];
 }
 
-let sIndex = 0, scenario, records, role = 'blue', stage = 'collect', selClue = null;
-const revealed = new Set(), tagged = new Set();
-let cause = '', decision = '', policy = '', rule = '';
-
-/* ───────── Three.js 장면 ───────── */
-let renderer, scene, camera, raycaster, pointer = new THREE.Vector2();
-const clock = new THREE.Clock();
-const pickables = [], torches = [], crystals = [], pedestals = {};
-let detective, chest, hovered = null;
-
-function M(c, o) { return new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .88, metalness: .05 }, o || {})); }
-function addBox(w, h, d, c, x, y, z, o) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c, o)); m.position.set(x, y, z); scene.add(m); return m; }
-function emojiSprite(ch, px) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.font = '96px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 72);
-  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.setScalar(px || 1.3); return s;
-}
-
+/* ───────── Three.js 작전실 배경 ───────── */
+let renderer, scene, camera; const clock = new THREE.Clock(); let flagMesh, monitors = [], rings = [], camDrift = 0, shake = 0, alarm = 0, dangerOn = false;
+const RED_C = new THREE.Color(0xe8553f);
+function Mt(c, o) { return new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .9, metalness: .1 }, o || {})); }
 function initScene() {
   renderer = new THREE.WebGLRenderer({ canvas: byId('stage'), antialias: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x090d15); scene.fog = new THREE.Fog(0x090d15, 20, 44);
-  camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, .1, 140);
-  camera.position.set(0.2, 12.5, 13.5); camera.lookAt(0, 1.2, -1.6);
-  scene.add(new THREE.HemisphereLight(0x8296bf, 0x241a12, .55));
-  const key = new THREE.DirectionalLight(0xffe6bd, .6); key.position.set(7, 15, 9); scene.add(key);
-  raycaster = new THREE.Raycaster();
-  buildRoom(); buildTerminal(); buildScale(); buildChest(); buildDetective(); // 증거(evidence)는 loadScenario에서 시나리오별로 생성
-  resize(); addEventListener('resize', resize);
-  const cv = renderer.domElement;
-  cv.addEventListener('pointerdown', onDown);
-  cv.addEventListener('pointermove', onMove);
-}
-function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
-
-function torch(x, z) {
-  const g = new THREE.Group();
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(.08, .12, 2.4, 8), M(0x2b2420)); post.position.y = 1.2; g.add(post);
-  const flame = new THREE.Mesh(new THREE.SphereGeometry(.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffb64a })); flame.position.y = 2.5; g.add(flame);
-  const l = new THREE.PointLight(0xffa64a, 1.1, 13, 2); l.position.set(0, 2.6, 0); g.add(l);
-  g.position.set(x, 0, z); scene.add(g); torches.push({ l, flame, b: .9 + Math.random() }); return g;
-}
-function buildRoom() {
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(26, .5, 24), M(HEX.floor, { roughness: 1 })); floor.position.set(0, -.25, -2); scene.add(floor);
-  // 격자 타일 느낌
-  const grid = new THREE.GridHelper(26, 20, 0x2a2730, 0x201d26); grid.position.set(0, .02, -2); scene.add(grid);
-  // 카펫
-  const rug = new THREE.Mesh(new THREE.BoxGeometry(7, .06, 9), M(0x7a2a24, { roughness: 1 })); rug.position.set(0, .04, -1); scene.add(rug);
-  const rug2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, .08, 7.6), M(0x8a342c, { roughness: 1 })); rug2.position.set(0, .06, -1); scene.add(rug2);
-  // 벽
-  const wallC = 0x2c2a33;
-  addBox(26, 7, .6, wallC, 0, 3.2, -9.3, { roughness: 1 });
-  addBox(.6, 7, 20, wallC, -10.5, 3.2, -2, { roughness: 1 });
-  addBox(.6, 7, 20, wallC, 10.5, 3.2, -2, { roughness: 1 });
-  // 기둥
-  [-7, 7].forEach(x => [-8.4, 3].forEach(z => { const p = addBox(.9, 7, .9, HEX.stone, x, 3.2, z, { roughness: 1 }); addBox(1.2, .4, 1.2, 0x55504a, x, 6.6, z); }));
-  // 테이블(원형)
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, .25, 28), M(HEX.wood, { roughness: .7 })); top.position.set(0, 1.05, -1); scene.add(top);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.35, .5, 1, 12), M(0x4a3524)); pole.position.set(0, .5, -1); scene.add(pole);
-  // 배너
-  [[-7, HEX.red], [7, HEX.blue]].forEach(([x, c]) => { const ban = addBox(1.6, 3, .1, c, x, 4, -8.9, { roughness: 1 }); });
-  torch(-7, 2.4); torch(7, 2.4); torch(-7, -7.8); torch(7, -7.8);
-}
-
-function buildEvidence() {
-  records.forEach((r, i) => {
-    const x = -4.6 + i * 2.3, z = -5.2;
-    const g = new THREE.Group(); g.position.set(x, 0, z);
-    // 받침
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(.62, .78, 1.3, 14), M(HEX.stone)); base.position.y = .65; g.add(base);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(.74, .66, .2, 14), M(0x55504a)); cap.position.y = 1.35; g.add(cap);
-    // 덮개(미조사)
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), M(0x3a3640, { roughness: 1 })); cover.position.y = 1.95; g.add(cover);
-    const lock = emojiSprite('🔒', .8); lock.position.y = 1.95; g.add(lock);
-    // 수정(공개 시)
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(.46), new THREE.MeshStandardMaterial({ color: TYPE_COLOR[r.type], emissive: TYPE_COLOR[r.type], emissiveIntensity: .7, roughness: .3, metalness: .2 }));
-    crystal.position.y = 2.05; crystal.visible = false; g.add(crystal);
-    const glow = new THREE.PointLight(TYPE_COLOR[r.type], 0, 4, 2); glow.position.y = 2.1; g.add(glow);
-    const emo = emojiSprite(TYPE_EMOJI[r.type], .95); emo.position.y = 3; emo.visible = false; g.add(emo);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(.75, .06, 8, 28), new THREE.MeshBasicMaterial({ color: HEX.honey })); ring.rotation.x = Math.PI / 2; ring.position.y = 1.45; ring.visible = false; g.add(ring);
-    // 히트박스
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 1.5), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.9; g.add(hit);
-    hit.userData.pick = { kind: 'clue', id: r.id };
-    scene.add(g); pickables.push(hit);
-    pedestals[r.id] = { g, cover, lock, crystal, glow, emo, ring, base, cap, baseY: 2.05 };
-    crystals.push(crystal);
-  });
-}
-function buildTerminal() {
-  const g = new THREE.Group(); g.position.set(-6.2, 0, 1.2); g.rotation.y = .5;
-  addGroupBox(g, 2.4, 1.0, 1.1, 0x2a2f38, 0, .5, 0);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.8, .9), new THREE.MeshBasicMaterial({ color: 0x0c2a1c })); screen.position.set(0, 1.4, 0); g.add(screen);
-  const scr2 = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .8), new THREE.MeshBasicMaterial({ color: 0x0f3a24 })); scr2.position.set(0, 1.4, .01); g.add(scr2);
-  addGroupBox(g, 2, .12, .12, 0x1b1f26, 0, .95, .5);
-  const emo = emojiSprite('💻', 1); emo.position.set(0, 2.5, 0); g.add(emo);
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 1.4), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, 1.2, 0); g.add(hit);
-  hit.userData.pick = { kind: 'terminal' }; pickables.push(hit);
-  scene.add(g);
-  const l = new THREE.PointLight(0x39d98a, .7, 6, 2); l.position.set(-6.2, 2.2, 1.2); scene.add(l);
-}
-function addGroupBox(g, w, h, d, c, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c)); m.position.set(x, y, z); g.add(m); return m; }
-function buildScale() {
-  const g = new THREE.Group(); g.position.set(0, 1.2, -1);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 1.3, 8), M(0xd8c061, { metalness: .5, roughness: .4 })); stem.position.y = .65; g.add(stem);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(1.8, .07, .07), M(0xd8c061, { metalness: .5, roughness: .4 })); beam.position.y = 1.3; g.add(beam);
-  [-.8, .8].forEach(x => { const pan = new THREE.Mesh(new THREE.CylinderGeometry(.34, .3, .1, 14), M(0xe6cf78, { metalness: .5, roughness: .4 })); pan.position.set(x, 1.0, 0); g.add(pan);
-    const w = new THREE.Mesh(new THREE.BoxGeometry(.01, .3, .01), M(0x888)); w.position.set(x, 1.15, 0); g.add(w); });
-  scene.add(g); window.__scale = g;
-}
-function buildChest() {
-  const g = new THREE.Group(); g.position.set(5, 0, 3.2); g.rotation.y = -.5;
-  addGroupBox(g, 1.8, 1.0, 1.2, 0x7a5327, 0, .5, 0);
-  const lid = new THREE.Group(); lid.position.set(0, 1.0, -.6);
-  const lm = new THREE.Mesh(new THREE.BoxGeometry(1.8, .5, 1.2), M(0x8a5f2d)); lm.position.set(0, .15, .6); lid.add(lm);
-  g.add(lid);
-  addGroupBox(g, .3, 1.5, .1, HEX.honey, 0, .75, .62);
-  const emo = emojiSprite('🎁', 1.1); emo.position.set(0, 2.1, 0); g.add(emo);
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, 1, 0); g.add(hit);
-  hit.userData.pick = { kind: 'chest' }; pickables.push(hit);
-  scene.add(g); chest = { g, lid, open: 0 };
-}
-function buildDetective() {
-  const g = new THREE.Group(); g.position.set(0, 0, -6.6);
-  const cloak = new THREE.Mesh(new THREE.ConeGeometry(.9, 2.2, 14), M(0x344258)); cloak.position.y = 1.1; g.add(cloak);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.34, 14, 14), M(0xe3c7a0)); head.position.y = 2.35; g.add(head);
-  const hat = new THREE.Mesh(new THREE.CylinderGeometry(.34, .42, .45, 14), M(0x24303f)); hat.position.y = 2.72; g.add(hat);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .06, 16), M(0x24303f)); brim.position.y = 2.52; g.add(brim);
-  scene.add(g); detective = g;
-}
-
-/* 호버/클릭 */
-function raypick(ev) {
-  const r = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((ev.clientX - r.left) / r.width) * 2 - 1; pointer.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(pickables, false);
-  return hits.length ? hits[0].object.userData.pick : null;
-}
-function onDown(ev) { const p = raypick(ev); if (p) onPick(p); }
-function onMove(ev) { const p = raypick(ev); renderer.domElement.style.cursor = p ? 'pointer' : 'default'; hovered = p; }
-function onPick(p) {
-  if (p.kind === 'terminal') { openTerm(); return; }
-  if (p.kind === 'chest') { toast(stage === 'done' ? '이 사건의 보상은 이미 받았어요.' : '사건을 해결하면 보상이 열려요.'); return; }
-  if (p.kind === 'clue') onClue(p.id);
-}
-
-/* ───────── 애니메이션 ───────── */
-function animate() {
-  requestAnimationFrame(animate);
-  const t = clock.getElapsedTime(), dt = clock.getDelta();
-  torches.forEach(o => { const f = o.b * (.85 + Math.sin(t * 12 + o.b * 7) * .12 + Math.random() * .06); o.l.intensity = 1.1 * f; o.flame.scale.setScalar(f); });
-  records.forEach(r => { const pd = pedestals[r.id]; if (!pd || !pd.crystal.visible) return; pd.crystal.position.y = pd.baseY + Math.sin(t * 2 + r.id.length) * .12; pd.crystal.rotation.y += dt * 1.2; if (pd.ring.visible) pd.ring.rotation.z += dt * 1.5; });
-  if (detective) detective.position.y = Math.sin(t * 1.3) * .04;
-  if (chest && chest.lid) { const tgt = chest.open ? -2.0 : 0; chest.lid.rotation.x += (tgt - chest.lid.rotation.x) * Math.min(1, dt * 4); }
-  if (window.__scale) window.__scale.rotation.y = Math.sin(t * .6) * .08;
-  // 호버 강조
-  pickables.forEach(h => { const pd = h.userData.pick; if (pd && pd.kind === 'clue') { const c = pedestals[pd.id]; if (c && c.cover.visible) c.cover.position.y = 1.95 + (hovered && hovered.id === pd.id ? Math.sin(t * 8) * .06 : 0); } });
-  renderer.render(scene, camera);
-}
-
-/* ───────── 단서 공개/지목 (3D 반영) ───────── */
-function revealClue(id) {
-  if (revealed.has(id)) return false;
-  revealed.add(id); const pd = pedestals[id]; const r = records.find(x => x.id === id);
-  if (pd) { pd.cover.visible = false; pd.lock.visible = false; pd.crystal.visible = true; pd.emo.visible = true; pd.glow.intensity = 1.2; }
-  updateClueBar(); toast('단서 공개: [' + TYPE_KO[r.type] + ']'); renderPanel();
-  return true;
-}
-function toggleTag(id) {
-  if (!revealed.has(id)) { revealClue(id); return; }
-  if (tagged.has(id)) tagged.delete(id); else { if (tagged.size >= 2) { toast('핵심 단서는 2개까지예요'); return; } tagged.add(id); }
-  const pd = pedestals[id]; if (pd) { const on = tagged.has(id); pd.ring.visible = on; pd.crystal.material.emissive.setHex(on ? HEX.honey : TYPE_COLOR[records.find(r => r.id === id).type]); }
-  renderPanel();
-}
-function onClue(id) {
-  selClue = id;
-  if (stage === 'accuse') toggleTag(id);
-  else if (!revealed.has(id)) revealClue(id);
-  else renderPanel();
-}
-function updateClueBar() { byId('clueCount').textContent = `단서 ${revealed.size} / ${records.length}`; byId('clueFill').style.width = (revealed.size / records.length * 100) + '%'; }
-
-/* ───────── 터미널 ───────── */
-function queryDataset(cmd) {
-  const lines = records.map(r => `[${TYPE_KO[r.type]}] ${r.text}`);
-  if (cmd === 'help') return '명령: ls · cat events.log · grep <검색어> · id\n팁: grep으로 찾은 기록은 조사실의 단서로 공개돼요.';
-  if (cmd === 'ls') return 'events.log  worktable.csv  audit.log';
-  if (cmd === 'id') return `account=${scenario.account} role=operator elevation=none (모의) — 관리자 권한 없음`;
-  if (cmd === 'cat events.log') { records.forEach(r => revealClue(r.id)); return lines.join('\n'); }
-  const m = /^grep\s+(.+)$/i.exec(cmd);
-  if (m) { const q = m[1].toLowerCase(); const hit = records.filter(r => r.text.toLowerCase().includes(q) || TYPE_KO[r.type].includes(m[1])); hit.forEach(r => revealClue(r.id)); return hit.length ? hit.map(r => `[${TYPE_KO[r.type]}] ${r.text}`).join('\n') : '일치하는 기록이 없습니다.'; }
-  return '지원하지 않는 명령이에요. help로 확인하세요.';
-}
-function openTerm() { byId('termModal').hidden = false; byId('command').focus(); }
-byId('termX').addEventListener('click', () => byId('termModal').hidden = true);
-byId('query').addEventListener('submit', e => { e.preventDefault(); byId('output').textContent = queryDataset(byId('command').value.trim()); byId('command').value = ''; });
-
-/* ───────── 토스트 ───────── */
-let toastT;
-function toast(msg) { const el = byId('toast'); el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2200); }
-
-/* ───────── HUD / 스텝 / 브리핑 ───────── */
-function renderHud() {
-  byId('hud').innerHTML = `<span class="stat token">⚡ 통찰 ${G.tokens}</span><span class="stat medal">🎖️ 훈장 ${G.medals}</span><span class="stat book2">📖 지식 ${Object.keys(G.codex).length}/${Object.keys(CODEX).length}</span>`;
-}
-const STEPS = [['단서 수집', 'collect'], ['지목', 'accuse'], ['방어 강화', 'policy'], ['탐지 통찰', 'rule']];
-function setStep() {
-  const order = ['collect', 'accuse', 'policy', 'rule', 'done'];
-  const cur = order.indexOf(stage);
-  byId('steps').innerHTML = STEPS.map(([nm, k], i) => { const ci = order.indexOf(k); return `<div class="st${ci === cur ? ' on' : ci < cur ? ' done' : ''}"><span class="n">${ci < cur ? '✓' : i + 1}</span>${nm}</div>`; }).join('');
-}
-function showPerspective(next) {
-  role = next;
-  const red = role === 'red';
-  const lines = red
-    ? [`모의 SSH 서비스에 접근 가능`, `${scenario.account}의 유효한 자격증명이 수락됨`, '인증만 확인하고 접속 출처는 제한하지 않는 정책', '계정에 지정된 일반 운영 권한 — 관리자 권한 부여 기록 없음']
-    : ['승인된 작업표와 접속 출처를 대조해 ‘승인 밖 접속’을 찾는다', '성공 로그 2건 중 어느 쪽이 승인된 접속인지 구분이 필요', '감사 기록으로 세션이 한 일(승인 범위)을 확인'];
-  byId('records').innerHTML = lines.map(l => `<li>${l}</li>`).join('');
-  document.querySelectorAll('#pov button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === role)));
-}
-byId('pov').querySelector('[data-role="red"]').textContent = '창 · 접근';
-byId('pov').querySelector('[data-role="blue"]').textContent = '방패 · 관제';
-document.querySelectorAll('#pov button').forEach(b => b.addEventListener('click', () => showPerspective(b.dataset.role)));
-
-/* ───────── 하단 패널(단계별) ───────── */
-function picks(title, idx, opts, getV, setV) {
-  return `<div class="pick"><div class="q"><span class="idx">${idx}</span>${title}</div><div class="opts">` +
-    opts.map(o => `<button type="button" class="opt" data-grp="${idx}" data-v="${o.v}" aria-pressed="${getV() === o.v}">${o.t}</button>`).join('') + '</div></div>';
-}
-function wirePicks(setV) {
-  byId('panel').querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
-    setV(b.dataset.grp, b.dataset.v);
-    byId('panel').querySelectorAll(`.opt[data-grp="${b.dataset.grp}"]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  }));
-}
-function renderPanel() {
-  const P = byId('panel'); P.hidden = false;
-  if (stage === 'collect') {
-    const sel = selClue && revealed.has(selClue) ? records.find(r => r.id === selClue) : null;
-    P.innerHTML = `<h3>🔎 단서 수집</h3><p class="p">받침대의 <b>잠긴 유물</b>을 눌러 조사하거나, <b>터미널(💻)</b>을 눌러 기록을 뒤지세요. 단서를 많이 모을수록 유리해요.</p>` +
-      (sel ? `<div class="clueview" data-type="${sel.type}"><span class="tag">${TYPE_KO[sel.type]}</span><span class="tx">${sel.text}</span></div>` : `<p class="p big">유물을 누르면 여기에서 내용을 확인할 수 있어요.</p>`) +
-      `<div class="btnrow"><button class="btn go" id="toAccuse" type="button">지목 단계로 ▶</button></div>`;
-    byId('toAccuse').addEventListener('click', () => { stage = 'accuse'; setStep(); renderPanel(); toast('보드의 수정을 눌러 핵심 단서 2개를 지목하세요'); });
-  } else if (stage === 'accuse') {
-    P.innerHTML = `<h3>⚖️ 사건 지목</h3><p class="p">수법·판정을 고르고, <b>조사실의 수정 2개</b>를 눌러 핵심 단서로 지목하세요.</p>` +
-      picks('① 어떻게 들어왔나?', '①', [{ v: 'account', t: '유효한 계정 + 접속 출처 제한 없음' }, { v: 'port', t: 'SSH 포트가 열려 인증 없이 통과' }, { v: 'root', t: '로그인 성공으로 관리자 권한 자동 부여' }], () => cause) +
-      picks('② 지금 내릴 판정은?', '②', [{ v: 'normal', t: '정상 작업으로 종결' }, { v: 'suspect', t: '계정 악용 의심 · 추가 조사' }, { v: 'confirmed', t: '로그인 성공 = 침해 확정' }], () => decision) +
-      `<p class="tagnote">핵심 단서 <b>${tagged.size} / 2</b> 지목됨</p><div class="btnrow"><button class="btn main" id="submitCase" type="button">⚖️ 사건 종결</button></div><div id="fb"></div>`;
-    wirePicks((grp, v) => { if (grp === '①') cause = v; else decision = v; });
-    byId('submitCase').addEventListener('click', submitCase);
-  } else if (stage === 'policy') {
-    P.innerHTML = `<h3>🛡️ 방어 강화 · 재검증</h3><p class="p">같은 의심 접속과 승인 작업에 대해, 고른 정책으로 다시 판정합니다.</p>` +
-      picks('막을 접근 정책', '🛡️', [{ v: 'monitor', t: '경보만 기록' }, { v: 'deny', t: '이 계정의 모든 접속 차단' }, { v: 'trusted', t: '등록된 관리 호스트에서만 이 계정 허용' }], () => policy) +
-      `<div class="btnrow"><button class="btn main" id="submitPolicy" type="button">두 접속 재검증</button></div><div id="fb"></div>`;
-    wirePicks((g, v) => policy = v);
-    byId('submitPolicy').addEventListener('click', submitPolicy);
-  } else if (stage === 'rule') {
-    P.innerHTML = `<h3>📡 탐지 규칙 통찰</h3><p class="p">두 접속 모두 ‘성공 로그’예요. 더 쓸모 있는 탐지 기준은?</p>` +
-      picks('탐지 기준', '📡', [{ v: 'all', t: 'SSH 성공 이벤트를 모두 경보' }, { v: 'unexpected', t: '등록 호스트 외 출처에서 성공하면 경보' }], () => rule) +
-      `<div id="fb"></div><div class="btnrow"><button class="btn ghost" id="export" type="button">모의 인증 로그 내려받기</button><button class="btn go" id="next" type="button">다음 사건 ▶</button></div>`;
-    wirePicks((g, v) => { rule = v; onRule(); });
-    byId('export').addEventListener('click', exportLog);
-    byId('next').addEventListener('click', () => { sIndex = (sIndex + 1) % scenarios.length; loadScenario(); });
-  } else if (stage === 'done') {
-    P.innerHTML = `<h3>✅ 사건 종결</h3><p class="p big">이 사건을 마쳤어요. 전리품을 확인하거나 다음 사건으로 넘어가세요.</p><div class="btnrow"><button class="btn go" id="next" type="button">다음 사건 ▶</button></div>`;
-    byId('next').addEventListener('click', () => { sIndex = (sIndex + 1) % scenarios.length; loadScenario(); });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.outputEncoding = THREE.sRGBEncoding;
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x070a0f); scene.fog = new THREE.Fog(0x070a0f, 14, 34);
+  camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, .1, 120); camera.position.set(0, 7.5, 12); camera.lookAt(0, 2.2, -2);
+  scene.add(new THREE.HemisphereLight(0x2a3550, 0x05070b, .5));
+  const key = new THREE.DirectionalLight(0x6f86b8, .5); key.position.set(5, 12, 7); scene.add(key);
+  // 바닥
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(40, .5, 34), Mt(0x11151d, { roughness: 1 })); floor.position.y = -.25; scene.add(floor);
+  const grid = new THREE.GridHelper(40, 32, 0x1b2230, 0x12161f); grid.position.y = .02; scene.add(grid);
+  // 책상 + 모니터 벽(관제탑 느낌)
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(10, .4, 2.4), Mt(0x1a2130)); desk.position.set(0, 1.6, 1.5); scene.add(desk);
+  const cols = [0x4fb3e8, 0x6fd49a, 0xf2b33d, 0xe8553f];
+  for (let i = 0; i < 5; i++) {
+    const x = -4.6 + i * 2.3, c = cols[i % 4];
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.15), new THREE.MeshBasicMaterial({ color: c })); scr.material.transparent = true; scr.material.opacity = .32;
+    scr.position.set(x, 3.4, -3.4); scene.add(scr);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.3, .12), Mt(0x0c1018)); frame.position.set(x, 3.4, -3.5); scene.add(frame);
+    const gl = new THREE.PointLight(c, .5, 7, 2); gl.position.set(x, 3.4, -2.8); scene.add(gl); monitors.push({ scr, gl, b: Math.random() * 6, c });
   }
+  // 보석(flag) 받침 — 목표
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(.7, .9, 1.4, 16), Mt(0x222a38)); ped.position.set(0, .7, -1); scene.add(ped);
+  flagMesh = new THREE.Mesh(new THREE.OctahedronGeometry(.6), new THREE.MeshStandardMaterial({ color: 0xffd36a, emissive: 0xf2b33d, emissiveIntensity: .8, metalness: .4, roughness: .2 }));
+  flagMesh.position.set(0, 2.1, -1); scene.add(flagMesh);
+  const flagLight = new THREE.PointLight(0xffd36a, 1, 8, 2); flagLight.position.set(0, 2.3, -1); scene.add(flagLight);
+  // 보석을 감싼 고리 3개 — 창에겐 잠금, 방패에겐 방어선. 목표/게이지에 따라 풀리고 달아오른다
+  for (let i = 0; i < 3; i++) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(1.0 + i * .27, .03, 8, 56), new THREE.MeshBasicMaterial({ color: 0x4fb3e8, transparent: true, opacity: .8 }));
+    r.position.set(0, 2.1, -1); r.rotation.x = Math.PI / 2 + (i - 1) * .55; r.userData = { live: 1, sp: (.5 + i * .25) * (i % 2 ? -1 : 1) }; scene.add(r); rings.push(r);
+  }
+  resize(); addEventListener('resize', resize);
+}
+function setRings(n) { rings.forEach((r, i) => { r.userData.live = i < n ? 1 : 0; }); } // 바깥 고리부터 풀린다
+function ringTint(hex) { rings.forEach(r => r.material.color.setHex(hex)); }
+function ringHeat(v) { rings.forEach(r => r.material.color.setHex(0x4fb3e8).lerp(RED_C, Math.min(1, v))); }
+function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+function animate() {
+  requestAnimationFrame(animate); const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime, k = Math.min(1, dt * 5);
+  if (flagMesh) { flagMesh.rotation.y += dt * .8; flagMesh.position.y = 2.1 + Math.sin(t * 1.4) * .12; }
+  alarm = Math.max(0, alarm - dt * 1.6); const a = Math.max(alarm, dangerOn ? .5 + Math.sin(t * 6) * .2 : 0);
+  monitors.forEach(m => { const f = .25 + (Math.sin(t * 2 + m.b) * .5 + .5) * .35; m.scr.material.opacity = f + a * .3; m.scr.material.color.setHex(m.c).lerp(RED_C, a); m.gl.color.copy(m.scr.material.color); m.gl.intensity = .3 + f + a * .6; });
+  rings.forEach(r => { const u = r.userData; r.rotation.z += dt * u.sp; r.rotation.y += dt * u.sp * .6; r.position.y = flagMesh.position.y;
+    r.scale.setScalar(r.scale.x + ((u.live ? 1 : 2.4) - r.scale.x) * k); r.material.opacity += ((u.live ? .8 : 0) - r.material.opacity) * k; r.visible = r.material.opacity > .02; });
+  camDrift += dt; camera.position.x = Math.sin(camDrift * .12) * 1.4; camera.position.y = 7.5;
+  if (shake > 0) { shake = Math.max(0, shake - dt * 2.5); camera.position.x += (Math.random() - .5) * shake * .5; camera.position.y += (Math.random() - .5) * shake * .35; }
+  camera.lookAt(0, 2.2, -2); renderer.render(scene, camera);
+}
+function setDanger(on) { dangerOn = on; byId('vignette').classList.toggle('danger', on); if (flagMesh) flagMesh.material.emissive.setHex(on ? 0xe8553f : 0xf2b33d); }
+
+/* ───────── 배경음악(무겁고 어두운 조사실) ───────── */
+const AU = { ctx: null, on: true, master: null, timer: null, step: 0 };
+function audioInit() { if (AU.ctx) return; try { const C = window.AudioContext || window.webkitAudioContext; AU.ctx = new C(); AU.master = AU.ctx.createGain(); AU.master.gain.value = .5; AU.master.connect(AU.ctx.destination);
+  // 저음 드론
+  const filt = AU.ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 220; const dg = AU.ctx.createGain(); dg.gain.value = AU.on ? .12 : 0; filt.connect(dg); dg.connect(AU.master); AU.drone = dg;
+  [36.7, 37.1, 55].forEach(f => { const o = AU.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(filt); o.start(); }); } catch (e) { AU.ctx = null; } }
+function tone(f, dur, type, vol, slide, delay) { if (!AU.ctx || !AU.on) return; const t = AU.ctx.currentTime + (delay || 0), o = AU.ctx.createOscillator(), g = AU.ctx.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || .15, t + .02); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(AU.master); o.start(t); o.stop(t + dur + .05); }
+// 느리고 어두운 단조 진행(조사실): 낮은 현+가끔 울리는 종소리 같은 고음
+const DARK = [[55, 65.4, 82.4], [49, 61.7, 73.4], [43.6, 55, 65.4], [49, 58.3, 73.4]];
+function bgmTick() { if (!AU.ctx) return; const ch = DARK[Math.floor(AU.step / 2) % DARK.length], beat = AU.step % 2;
+  if (beat === 0) { tone(ch[0], 4, 'sine', .14); tone(ch[1], 3.6, 'triangle', .05); }
+  tone(ch[1 + beat] * 2, 1.6, 'sine', .035, null, .3);
+  if (AU.step % 8 === 5) tone(ch[2] * 4, 2.2, 'sine', .03); // 멀리서 울리는 소리
+  AU.step++; }
+function startBGM() { if (!AU.ctx || AU.timer) return; bgmTick(); AU.timer = setInterval(bgmTick, 1700); }
+function toggleSound() { AU.on = !AU.on; if (AU.drone) AU.drone.gain.value = AU.on ? .12 : 0; if (AU.master) AU.master.gain.value = AU.on ? .5 : 0; byId('sound').textContent = AU.on ? '🔊' : '🔇'; }
+
+// 효과음 — 전부 짧은 합성음
+const SFX = {
+  key: () => tone(1250, .025, 'square', .012),
+  enter: () => tone(520, .05, 'triangle', .05),
+  blip: () => tone(880, .05, 'sine', .045),
+  go: () => { tone(196, .5, 'sawtooth', .06, 98); tone(392, .3, 'triangle', .06, null, .12); },
+  err: () => tone(170, .18, 'sawtooth', .07, 110),
+  bad: () => tone(140, .34, 'sawtooth', .1, 70),
+  ok: () => { tone(523, .12, 'triangle', .09); tone(784, .22, 'triangle', .09, null, .09); },
+  alarm: () => { tone(740, .11, 'square', .045); tone(555, .15, 'square', .045, null, .12); },
+  brk: () => { tone(1400, .28, 'triangle', .07, 320); tone(90, .3, 'sine', .13, 50); },
+  beat: () => { tone(62, .12, 'sine', .22, 42); tone(62, .12, 'sine', .15, 42, .17); },
+  win: () => [392, 523, 659, 784].forEach((f, i) => tone(f, .36, 'triangle', .09, null, i * .11)),
+  lose: () => [220, 185, 147, 110].forEach((f, i) => tone(f, .5, 'sawtooth', .07, null, i * .16)),
+};
+
+/* ───────── 전체화면 유지 ───────── */
+function wantFS() { try { if (localStorage.getItem('ss_fs') === '1' && !document.fullscreenElement) { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el).catch(() => {}); } } catch (e) {} }
+function toggleFS() { try { if (document.fullscreenElement) { document.exitFullscreen(); localStorage.setItem('ss_fs', '0'); } else { document.documentElement.requestFullscreen().catch(() => {}); localStorage.setItem('ss_fs', '1'); } } catch (e) {} }
+
+/* ───────── 공통 UI ───────── */
+let toastT; function toast(msg, bad) { const e = byId('toast'); e.textContent = msg; e.className = 'toast' + (bad ? ' bad' : ''); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, Math.min(6000, 2200 + msg.length * 45)); }
+function renderHud() { byId('hud').innerHTML = `<span>⚡ 통찰 ${G.tokens}</span><span>🎖️ 훈장 ${G.medals}</span><span>📖 ${Object.keys(G.codex).length}/${Object.keys(CODEX).length}</span>`; }
+function confetti() { const b = byId('confetti'); b.hidden = false; b.innerHTML = ''; const c = ['#f2b33d', '#6fd49a', '#4fb3e8', '#e8553f', '#f1ede4']; for (let i = 0; i < 44; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = c[i % 5]; p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; p.style.animationDelay = (Math.random() * .5) + 's'; b.appendChild(p); } setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 3600); }
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { byId(b.dataset.close).hidden = true; syncDock(); }));
+
+/* ───────── 로비 ───────── */
+function renderLobby() {
+  const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
+  byId('redCards').innerHTML = RED.map(card).join(''); byId('blueCards').innerHTML = BLUE.map(card).join('');
+  document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
+  renderHud();
+}
+function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(); }
+
+/* ───────── 미션 공통 ───────── */
+let M = null, mTimer = null, pending = null;
+const HOW = {
+  red: ['📁 파일 창에서 폴더를 눌러 둘러보세요', '💻 터미널에 명령을 입력해요 — help 로 목록, Tab 으로 자동완성, ↑ 로 지난 명령', '⏱ 추적도가 100%가 되기 전에 보석(flag)을 여세요. 거부당한 시도는 소음이 돼요', '💡 막히면 힌트 (쓰면 보너스가 줄어요)'],
+  blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요', '💡 막히면 힌트 (쓰면 보너스가 줄어요)'],
+};
+function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
+function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); }
+function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
+  const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
+  const red = m.side === 'red';
+  byId('bTag').textContent = (red ? '🗡️ 창 · 침투 작전' : '🛡️ 방패 · 관제 작전') + ` · LV.${m.lvl} ${m.lvlName}`; byId('bTag').className = 'btag ' + (red ? 'r' : 'b');
+  byId('bTitle').textContent = m.title; byId('bText').textContent = m.brief;
+  byId('bHow').innerHTML = HOW[m.side].map(h => `<li>${esc(h)}</li>`).join('');
+  byId('brief').hidden = false;
+}
+function beginMission() {
+  const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
+  M = { def: m, hintI: 0, usedHint: false, t0: Date.now(), errs: 0 };
+  byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + ` · LV.${m.lvl}`;
+  byId('mhud').hidden = false; byId('dock').hidden = false; resetWins(); SFX.go();
+  if (m.side === 'red') startRed(m); else startBlue(m);
+}
+byId('bGo').addEventListener('click', beginMission);
+byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
+byId('hintBtn').addEventListener('click', () => {
+  if (!M) return; const hints = M.def.hints, i = Math.min(M.hintI, hints.length - 1); M.usedHint = true; M.hintI++;
+  byId('hintBox').innerHTML = `<b>💡 힌트 ${i + 1}/${hints.length}</b>${esc(hints[i])}`; byId('hintBox').hidden = false; SFX.blip(); });
+byId('hintBox').addEventListener('click', () => { byId('hintBox').hidden = true; });
+byId('quitBtn').addEventListener('click', openLobby);
+function setMeter(v) { byId('meterFill').style.width = v + '%'; byId('meterNum').textContent = Math.round(v) + '%'; }
+function renderGoals(names, cur) { byId('goals').innerHTML = names.map((g, i) => `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✓' : i === cur ? '▶' : '□'} ${esc(g)}</li>`).join(''); }
+function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 박동
+  setDanger(v > 60); if (v <= 60) return;
+  M.beatT = (M.beatT || 0) + .1; if (M.beatT >= (v > 82 ? .55 : .95)) { M.beatT = 0; SFX.beat(); }
+}
+function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+/* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
+const RED_GOALS = ['자격증명 찾기', '권한 올리기(su/sudo)', '/root/flag.txt 열기'];
+const CMDS = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
+const CHIPS = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
+function startRed(m) {
+  M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.user = m.start.user; M.pwd = m.start.pwd; M.hist = []; M.hi = 0; M.ustack = []; M.won = false; M.lost = false;
+  M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = [.28, .37][m.lvl - 1] || .37; // 추적도 %/초 — 입문은 약 6분
+  byId('openFiles').hidden = false; byId('openSoc').hidden = true; byId('openTerm').hidden = false;
+  byId('meterLbl').textContent = '추적도'; setMeter(0); renderGoals(RED_GOALS, 0); setRings(3); ringTint(0xf2b33d);
+  byId('tout').innerHTML = line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
+  byId('chips').innerHTML = CHIPS.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  byId('tin').type = 'text'; byId('tin').value = ''; setPrompt(); renderFiles(M.pwd);
+  if (innerWidth > 760) openWin('winFiles'); openWin('winTerm');
+  mTimer = setInterval(redTick, 100);
+  toast('📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
+}
+function redTick() { if (!M || M.won || M.lost) return; M.trace = Math.min(100, M.trace + M.rate * .1); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
+function noise(n) { M.trace = Math.min(100, M.trace + n); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적
+function redGoal(i) { // 목표 하나 달성 → 보석을 감싼 잠금 고리가 하나 풀린다
+  if (M.goal > i) return; M.goal = i + 1; renderGoals(RED_GOALS, M.goal); setRings(3 - M.goal); M.trace = Math.max(0, M.trace - 8); SFX.brk();
+  if (i < 2) toast('🔓 ' + RED_GOALS[i] + ' — 잠금 하나 해제!');
+}
+function resolve(path) { // 절대경로 노드 반환
+  const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
+  for (const p of parts) { if (!p || p === '.') continue; if (!n.children || !n.children[p]) return null; n = n.children[p]; } return n;
+}
+function homeOf(u) { return u === 'root' ? '/root' : '/home/' + u; }
+function abspath(arg) { // ~ . .. 를 풀어 절대경로로
+  if (!arg) return M.pwd; let p = (arg === '~' || arg.startsWith('~/')) ? homeOf(M.user) + arg.slice(1) : arg;
+  if (!p.startsWith('/')) p = M.pwd + '/' + p; const o = [];
+  p.split('/').forEach(s => { if (!s || s === '.') return; if (s === '..') o.pop(); else o.push(s); }); return '/' + o.join('/');
+}
+function parentOf(p) { const i = p.lastIndexOf('/'); return [p.slice(0, i) || '/', p.slice(i + 1)]; }
+function canRead(node) { if (M.user === 'root') return true; if (node.read === 'all' || !node.read) return true; return node.read.includes(M.user); }
+function canWrite(dp, dn) { return M.user === 'root' || dn.own === M.user || dp === '/tmp'; }
+function onRead(path, node) { // 파일을 실제로 읽었을 때: 목표 진행 판정
+  if (!M || M.won || M.lost || !canRead(node)) return;
+  if (path === '/root/flag.txt') { M.won = true; winRed(); return; }
+  if (M.goal === 0 && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(0);
+}
+// 파일 탐색기
+function renderFiles(path) {
+  let node = resolve(path); if (!node || node.t !== 'd') { path = '/'; node = M.fs; } M.view = path;
+  const parts = path.split('/').filter(Boolean); let acc = '';
+  byId('crumbs').innerHTML = `<button data-p="/">/</button>` + parts.map(p => { acc += '/' + p; return `<button data-p="${esc(acc)}">${esc(p)}</button>`; }).join('<span style="color:#555">/</span>');
+  byId('crumbs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { SFX.blip(); byId('fview').hidden = true; renderFiles(b.dataset.p); }));
+  const kids = Object.entries(node.children || {});
+  byId('fgrid').innerHTML = kids.map(([nm, c]) => {
+    const dir = c.t === 'd', readable = dir ? true : canRead(c), hid = nm.startsWith('.');
+    const ic = dir ? '📁' : readable ? '📄' : '🔒';
+    return `<button class="fitem${readable ? '' : ' lock'}${hid ? ' hid' : ''}" data-n="${esc(nm)}" data-d="${dir}"><span class="i">${ic}</span>${esc(nm)}</button>`;
+  }).join('') || '<div style="color:#667;font-size:12px;padding:8px">빈 디렉터리</div>';
+  byId('fgrid').querySelectorAll('.fitem').forEach(b => b.addEventListener('click', () => {
+    const nm = b.dataset.n, full = (path === '/' ? '' : path) + '/' + nm;
+    if (b.dataset.d === 'true') { SFX.blip(); byId('fview').hidden = true; renderFiles(full); return; }
+    const c = resolve(full); byId('fview').hidden = false; tip(path, 'cat ' + full);
+    if (!canRead(c)) { SFX.err(); byId('fview').innerHTML = `<b>🔒 ${esc(nm)}</b> — 권한이 없어 열 수 없어요. (지금 사용자: ${esc(M.user)})\n터미널에서 권한을 올리면 열 수 있어요.`; }
+    else { SFX.blip(); byId('fview').innerHTML = `<b>${esc(full)}</b>\n\n${esc(c.content)}`; onRead(full, c); }
+  }));
+  tip(path, 'cd ' + path);
+}
+function tip(path, cmd) { // 탐색기에서 한 일을 터미널 명령으로 이어준다(누르면 입력칸에 적힘)
+  byId('cmdtip').innerHTML = `위치 <code>${esc(path)}</code> · 사용자 <code>${esc(M.user)}</code> · 같은 일을 터미널로 → <button type="button" class="cmdlink" data-c="${esc(cmd)}">${esc(cmd)}</button>`;
+}
+byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmdlink'); if (b) typeCmd(b.dataset.c); });
+function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
+// 터미널
+function line(s, cls) { return `<span class="${cls || ''}">${s}</span>\n`; }
+function setPrompt() { const tag = M.user === 'root' ? '#' : '$'; byId('tprompt').textContent = `${M.user}@ubuntu-arena:${M.pwd}${tag}`; }
+function tprint(s, cls) { const o = byId('tout'); o.innerHTML += (cls ? line(esc(s), cls) : esc(s) + '\n'); o.scrollTop = o.scrollHeight; }
+function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
+function runCmd(raw) {
+  const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
+  byId('tout').innerHTML += `<span class="p">${esc(byId('tprompt').textContent)}</span> ${esc(cmd)}\n`;
+  exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
+}
+function makeNode(c, arg, dir) { // touch / mkdir
+  if (!arg) return tprint(`${c}: 이름을 적어주세요 (예: ${c} ${dir ? 'work' : 'memo.txt'})`, 'e');
+  const p = abspath(arg), [dp, nm] = parentOf(p), dn = resolve(dp), cur = resolve(p);
+  if (!nm || !dn || dn.t !== 'd') return tprint(`${c}: ${arg}: 그런 디렉터리가 없습니다`, 'e');
+  if (cur) return dir ? tprint(`mkdir: ${arg}: 이미 있습니다`, 'e') : undefined; // touch는 있으면 조용히 통과
+  if (!canWrite(dp, dn)) { tprint(`${c}: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); return noise(4); }
+  dn.children[nm] = dir ? { t: 'd', own: M.user, mine: 1, children: {} } : { t: 'f', own: M.user, read: 'all', mine: 1, content: '' };
+  refreshFiles();
+}
+function writeFile(arg, txt, append) { // echo 글 > 파일
+  if (!arg) return tprint('echo: 저장할 파일 이름을 적어주세요', 'e');
+  const p = abspath(arg), [dp, nm] = parentOf(p), dn = resolve(dp), cur = resolve(p);
+  if (!nm || !dn || dn.t !== 'd') return tprint(`echo: ${arg}: 그런 디렉터리가 없습니다`, 'e');
+  if (cur && cur.t === 'd') return tprint(`echo: ${arg}: 디렉터리입니다`, 'e');
+  if (cur && !cur.mine) return tprint(`echo: ${arg}: 훈련 보호 — 원래 있던 파일은 바꿀 수 없어요`, 'w');
+  if (!cur && !canWrite(dp, dn)) { tprint(`echo: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); return noise(4); }
+  if (cur) cur.content = append && cur.content ? cur.content + '\n' + txt : txt;
+  else dn.children[nm] = { t: 'f', own: M.user, read: 'all', mine: 1, content: txt };
+  refreshFiles();
+}
+function exec(cmd) {
+  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/)?bin\//, '');
+  const out = (s, cls) => tprint(s, cls);
+  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> -name <x>\n내 정보 : whoami · id · history · clear\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: root가 되어 /root/flag.txt 를 읽기(=보석을 열기).', 'g');
+  else if (c === 'clear') byId('tout').innerHTML = '';
+  else if (c === 'pwd') out(M.pwd);
+  else if (c === 'whoami') out(M.user);
+  else if (c === 'id') out(`uid=${M.user === 'root' ? 0 : 1000}(${M.user}) gid=${M.user === 'root' ? 0 : 1000}(${M.user})`);
+  else if (c === 'history') out(M.hist.map((h, i) => `  ${i + 1}  ${h}`).join('\n'));
+  else if (c === 'ls') { const p = abspath(rest.find(x => !x.startsWith('-')) || '.'); const n = resolve(p); if (!n) out(`ls: ${p}: 그런 파일이나 디렉터리가 없습니다`, 'e'); else if (n.t === 'f') out(p.split('/').pop()); else { const fl = rest.filter(x => x.startsWith('-')).join(''); const la = fl.includes('a'); const names = Object.keys(n.children || {}).filter(nm => la || !nm.startsWith('.')); out(fl.includes('l') ? names.map(nm => { const ch = n.children[nm]; return `${ch.t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--'} ${ch.own || 'root'}\t${nm}`; }).join('\n') : (names.join('  ') || '')); } }
+  else if (c === 'cd') { const p = abspath(arg || '~'); const n = resolve(p); if (!n) out(`cd: ${arg}: 그런 디렉터리가 없습니다`, 'e'); else if (n.t !== 'd') out(`cd: ${arg}: 디렉터리가 아닙니다`, 'e'); else { M.pwd = p; setPrompt(); if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.pwd); } } }
+  else if (c === 'cat') { if (!arg) return out('cat: 읽을 파일을 적어주세요 (예: cat notes.txt)', 'e'); const p = abspath(arg); const n = resolve(p); if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e'); else if (n.t !== 'f') out(`cat: ${arg}: 디렉터리입니다 — ls 로 안을 보세요`, 'e'); else if (!canRead(n)) { out(`cat: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); noise(4); } else { out(n.content); onRead(p, n); } }
+  else if (c === 'grep') { const pat = rest[0], fa = rest.slice(1).join(' '); if (!pat || !fa) return out('grep: 사용법 — grep <찾을 글자> <file>', 'e'); const fp = abspath(fa); const n = resolve(fp); if (!n || n.t !== 'f') out(`grep: ${fa}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('grep: 허가 거부', 'e'); noise(4); } else { const hit = n.content.split('\n').filter(l => l.includes(pat)); out(hit.join('\n') || ''); onRead(fp, n); } }
+  else if (c === 'find') { const base = abspath(rest[0] && !rest[0].startsWith('-') ? rest[0] : '.'); const nameI = rest.indexOf('-name'); const pat = nameI >= 0 ? (rest[nameI + 1] || '').replace(/[*"']/g, '') : null; const res = []; (function walk(n, p) { if (!n) return; if (n.t === 'f') { if (!pat || p.split('/').pop().includes(pat)) res.push(p); } else for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(resolve(base), base); out(res.join('\n') || ''); }
+  else if (c === 'touch') makeNode('touch', arg, false);
+  else if (c === 'mkdir') makeNode('mkdir', rest.filter(x => !x.startsWith('-')).join(' '), true);
+  else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
+  else if (c === 'rm') { const a = rest.filter(x => !x.startsWith('-')).join(' '), rec = rest.some(x => /^-.*r/i.test(x)); if (!a) return out('rm: 지울 것을 적어주세요', 'e'); const p = abspath(a), [dp, nm] = parentOf(p), dn = resolve(dp), n = resolve(p); if (!n || !dn) out(`rm: ${a}: 그런 파일이 없습니다`, 'e'); else if (!n.mine) out(`rm: ${a}: 훈련 보호 — 원래 있던 파일은 지울 수 없어요`, 'w'); else if (n.t === 'd' && !rec) out(`rm: ${a}: 디렉터리입니다 (rm -r 로 지워요)`, 'e'); else { delete dn.children[nm]; if (M.pwd === p || M.pwd.startsWith(p + '/')) { M.pwd = dp; setPrompt(); } refreshFiles(); } }
+  else if (c === 'exit') { if (M.ustack.length) { M.user = M.ustack.pop(); setPrompt(); refreshFiles(); out(`${M.user} 계정으로 돌아왔어요.`, 'g'); } else out('exit: 훈련 셸은 닫히지 않아요. 나가려면 왼쪽의 임무 포기.', 'w'); }
+  else if (c === 'su') { const u = arg.trim() || 'root'; const def = M.def.users[u]; if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => { if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
+  else if (c === 'sudo') {
+    if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
+    const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
+    if (!sub) return out('sudo: 사용법 — sudo -l 또는 sudo <명령>', 'e');
+    const allowed = rules.includes('ALL') || rules.some(r => sub === r || sub.startsWith(r + ' ') || (r.startsWith('/') && sub.includes(r.split('/').pop())) || sub === r.replace('/bin/', ''));
+    if (!rules.length) { out(`${M.user} 는 sudoers 파일에 없습니다. 이 사건이 보고됩니다.`, 'e'); noise(6); return; }
+    if (!allowed) { out(`허용되지 않은 명령입니다: ${sub}`, 'e'); noise(5); return; }
+    const prevUser = M.user; M.user = 'root'; exec(sub); // 허용된 명령을 root 권한으로 그대로 실행
+    if (M && M.user === 'root') { M.user = prevUser; setPrompt(); }
+  }
+  else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
+}
+function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경로
+  const inp = byId('tin'), parts = inp.value.split(/\s+/), last = parts[parts.length - 1]; let opts;
+  if (parts.length === 1) opts = CMDS.filter(c => c.startsWith(last));
+  else { const i = last.lastIndexOf('/'), dpart = i >= 0 ? last.slice(0, i + 1) : '', pre = last.slice(i + 1); const dn = resolve(abspath(dpart || '.')); if (!dn || dn.t !== 'd') return;
+    opts = Object.keys(dn.children).filter(n => n.startsWith(pre) && (pre.startsWith('.') || !n.startsWith('.'))).map(n => dpart + n + (dn.children[n].t === 'd' ? '/' : '')); }
+  if (!opts.length) return SFX.err();
+  let fill = opts[0];
+  if (opts.length > 1) { let k = 0; while (opts[0][k] && opts.every(o => o[k] === opts[0][k])) k++; fill = opts[0].slice(0, k); tprint(opts.map(o => o.replace(/\/$/, '').split('/').pop() + (o.endsWith('/') ? '/' : '')).join('  '), 'g'); }
+  else if (parts.length === 1) fill += ' ';
+  parts[parts.length - 1] = fill; inp.value = parts.join(' '); SFX.blip();
+}
+let pwCb = null;
+function askPw(label, cb) { M.pwMode = true; pwCb = cb; byId('tprompt').textContent = label; byId('tin').type = 'password'; byId('tin').value = ''; byId('tin').focus(); }
+byId('tform').addEventListener('submit', e => {
+  e.preventDefault(); const v = byId('tin').value; byId('tin').value = '';
+  if (M && M.pwMode) { M.pwMode = false; byId('tin').type = 'text'; byId('tout').innerHTML += line('••••••', ''); const cb = pwCb; pwCb = null; setPrompt(); if (cb) cb(v); return; }
+  if (M && M.def.side === 'red' && !M.won && !M.lost) { SFX.enter(); runCmd(v); }
+});
+byId('tin').addEventListener('keydown', e => {
+  if (!M || M.def.side !== 'red' || M.pwMode) return; const t = byId('tin');
+  if (e.key === 'Tab') { e.preventDefault(); complete(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); if (M.hi > 0) t.value = M.hist[--M.hi]; }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); M.hi = Math.min(M.hist.length, M.hi + 1); t.value = M.hist[M.hi] || ''; }
+  else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); byId('tout').innerHTML = ''; }
+});
+byId('tin').addEventListener('input', () => SFX.key());
+byId('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode) return; const c = b.dataset.c; if (c.endsWith(' ')) typeCmd(c); else if (!M.won && !M.lost) { SFX.enter(); runCmd(c); byId('tin').focus(); } });
+byId('tout').addEventListener('click', () => { if (!String(getSelection())) byId('tin').focus(); });
+function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
+function winRed() {
+  stopTimer(); setDanger(false); redGoal(0); redGoal(1); M.goal = 3; renderGoals(RED_GOALS, 3); setRings(0);
+  tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
+  const drops = [];
+  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
+  const tk = gainTokens('m_' + M.def.id, M.usedHint ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+  G.cleared[M.def.id] = 1; checkCrown(drops); persist(); SFX.brk(); const me = M;
+  setTimeout(() => { if (M === me) finishMission('🏴', 'flag 획득!', '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); }, 700); // 고리가 풀리는 걸 잠깐 보여준다
+}
+function loseRed() {
+  M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
+  finishMission('🚨', '발각!', '추적도가 가득 찼어요. 더 조용하고 빠르게 다시 도전!', [], M.def.hints[0], true, redStats(), '다음엔');
 }
 
-/* ───────── 판정 + 보상 ───────── */
-function submitCase() {
-  const fb = byId('fb');
-  if (!cause || !decision) { fb.innerHTML = `<div class="feedback bad">수법과 판정을 모두 고르세요.</div>`; return; }
-  if (tagged.size !== 2) { fb.innerHTML = `<div class="feedback bad">조사실의 수정 <b>2개</b>를 지목하세요.</div>`; return; }
-  const okCause = cause === 'account', okDecision = decision === 'suspect', okEvi = tagged.has('mismatch') && (tagged.has('login') || tagged.has('activity'));
-  const score = okCause + okDecision + okEvi;
-  const notes = [
-    okCause ? '수법 정확: 유효 계정 + 출처 미제한.' : '수법 재검토: 접근·인증·권한은 별개예요. 관리자 권한은 없었어요.',
-    okDecision ? '판정 적절: 성공 로그만으론 확정 못 해 추가 조사.' : '판정 재검토: 인증 성공과 침해 확정 사이 근거가 필요해요.',
-    okEvi ? '근거 연결: 작업표 불일치 + 의심 접속/감사 기록.' : '근거 재검토: 승인·출처 불일치와 의심 세션 기록을 연결하세요.',
-  ];
-  if (score < 3) { byId('fb').innerHTML = `<div class="feedback bad"><div class="scorepill">⚡ ${score} / 3</div>${notes.map(n => `<p>${n}</p>`).join('')}</div>`; return; }
-  byId('fb').innerHTML = `<div class="feedback good"><div class="scorepill" style="color:${CSS.ok}">🛡️ 3 / 3 · 사건 해결</div>${notes.map(n => `<p>${n}</p>`).join('')}</div>`;
-  const drops = [], gold = revealed.size === records.length;
-  if (unlockItem(scenario.item)) drops.push({ di: ITEMS[scenario.item].ic, b: ITEMS[scenario.item].nm + ' 획득', s: '증거물 아이템' });
-  if (gold && unlockItem('lens')) drops.push({ di: ITEMS.lens.ic, b: ITEMS.lens.nm + ' 획득', s: '모든 단서를 밝혀냈다' });
-  if (unlockCodex('lateral')) drops.push({ di: '📖', b: '수사 지식 해금: ' + CODEX.lateral.nm, s: CODEX.lateral.c });
-  const tk = (gainToken('case' + sIndex, 1) ? 1 : 0) + (gold && gainToken('gold' + sIndex, 1) ? 1 : 0);
-  if (tk) drops.push({ di: '⚡', b: `통찰 토큰 +${tk}`, s: '본 게임에서 1회용 버프로 사용' });
-  G.medals += 1;
-  drops.push({ di: gold ? '🥇' : '🥈', b: (gold ? '금' : '은') + ' 수사 훈장', s: gold ? '완벽한 수사' : '사건 해결' });
-  if (chest) chest.open = 1;
-  showReward({ seal: gold ? '🥇' : '🎖️', title: '사건 해결!', sub: gold ? '모든 단서를 밝힌 완벽한 수사예요.' : '의심 접속을 정확히 짚었어요.', drops });
-  stage = 'policy'; setStep(); renderPanel();
+/* ───────── 방패(守) : 관제탑 실시간 대응 ───────── */
+const HOLD_MS = 600;
+function startBlue(m) {
+  M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0;
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
+  byId('meterLbl').textContent = '침투도'; setMeter(0); setRings(3); ringTint(0x4fb3e8);
+  byId('slog').innerHTML = ''; openWin('winSoc'); enterStage(0);
+  mTimer = setInterval(blueTick, 100);
+  toast('🗼 수상한 신호를 눌러 표시하고, 맞는 대응을 꾹 눌러 실행하세요');
 }
-function permits(pol, src) { if (pol === 'deny') return false; if (pol === 'trusted') return src === scenario.trustedHost; return true; }
-function submitPolicy() {
-  const fb = byId('fb'); if (!policy) { fb.innerHTML = `<div class="feedback bad">정책을 고르세요.</div>`; return; }
-  const sus = permits(policy, scenario.otherHost), nrm = permits(policy, scenario.trustedHost), passed = !sus && nrm;
-  const result = passed ? '재검증 통과! 의심 접속은 막고 승인 작업은 유지했어요.' : sus ? '경보는 도움되지만 접근을 막지는 못해요.' : '의심 접속과 함께 정상 업무도 막았어요. 범위를 좁히세요.';
-  fb.innerHTML = `<div class="feedback ${passed ? 'good' : 'bad'}"><p>변경 후 · 의심 접속 <b>${sus ? '허용' : '거부'}</b> / 승인 작업 <b>${nrm ? '허용' : '거부'}</b></p><p>${result}</p></div>`;
-  if (!passed) return;
+function enterStage(i) {
+  const m = M.def, me = M; if (i >= m.stages.length) return; const st = m.stages[i];
+  M.stageI = i; M.answered = false; M.arrived = false; M.flagged = 0; M.need = st.sig.filter(s => s.k === 'attack').length;
+  renderGoals(m.stages.map(s => s.name), i);
+  const log = byId('slog'); log.querySelectorAll('.sline').forEach(el => el.classList.add('old'));
+  if (i > 0) { const d = document.createElement('div'); d.className = 'sdiv'; d.textContent = '▼ 새 신호'; log.appendChild(d); }
+  byId('sact').innerHTML = '📡 신호 수신 중…';
+  const live = () => M === me && M.stageI === i && !M.won && !M.lost;
+  st.sig.forEach((s, k) => setTimeout(() => { if (live()) pushSignal(s); }, 400 + k * 900));
+  setTimeout(() => { if (live()) { M.arrived = true; showActions(st); } }, 400 + st.sig.length * 900);
+}
+function pushSignal(s) {
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline';
+  el.innerHTML = `<span class="tag"></span><span class="src ${s.src}">[${s.src}]</span>${esc(s.t)}`;
+  el.addEventListener('click', () => tagSignal(s, el));
+  byId('slog').appendChild(el); byId('slog').scrollTop = byId('slog').scrollHeight; SFX.blip(); alarm = Math.max(alarm, .35);
+}
+function tagSignal(s, el) { // 신호 분류: 공격이면 표시, 정상이면 오탐
+  if (!M || M.answered || M.won || M.lost || el.dataset.t || el.classList.contains('old')) return;
+  if (s.k === 'attack') { el.dataset.t = 'a'; el.classList.add('mark'); el.querySelector('.tag').textContent = '🚨 수상'; M.flagged++; alarm = 1; SFX.alarm(); byId('openSoc').classList.add('alert'); setTimeout(() => byId('openSoc').classList.remove('alert'), 900); syncActs(); }
+  else { el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.fp++; M.meter = Math.min(100, M.meter + 5); shake = .4; SFX.err(); toast('⚠️ 오탐! 그건 정상 신호예요 (침투도 +5)', true); }
+}
+function showActions(st) {
+  byId('sact').innerHTML = `<div class="q"><b>${esc(st.q)}</b><span class="lockmsg" id="lockMsg"></span></div><div class="acts">` + st.acts.map((a, i) => `<button type="button" data-i="${i}" disabled><i class="hold"></i><span>${esc(a.t)}</span></button>`).join('') + '</div><div class="why" id="why"></div>';
+  byId('sact').querySelectorAll('.acts button').forEach(b => bindHold(b, st)); syncActs();
+}
+function syncActs() { // 수상한 신호를 다 표시해야 대응 버튼이 열린다
+  const lm = byId('lockMsg'); if (!lm || !M) return; const ready = M.arrived && M.flagged >= M.need;
+  lm.textContent = ready ? '🛡️ 대응을 꾹 눌러 실행' : `🚨 수상한 신호 ${M.need - M.flagged}개를 먼저 눌러 표시`; lm.classList.toggle('ready', ready);
+  byId('sact').querySelectorAll('.acts button:not(.wrong)').forEach(b => b.disabled = !ready);
+}
+function bindHold(b, st) { // 꾹 누르면 게이지가 차고 실행 — 마구 누르기 방지 + 손맛
+  let t = null; const cancel = () => { if (t) { clearTimeout(t); t = null; } b.classList.remove('holding'); };
+  b.addEventListener('pointerdown', () => { if (b.disabled) return; b.classList.add('holding'); SFX.blip(); t = setTimeout(() => { t = null; b.classList.remove('holding'); chooseAct(st, +b.dataset.i); }, HOLD_MS); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, cancel));
+  b.addEventListener('click', e => { if (e.detail === 0 && !b.disabled) chooseAct(st, +b.dataset.i); }); // 키보드(Enter/Space)는 바로 실행
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+function chooseAct(st, i) {
+  if (!M || M.answered || M.won || M.lost) return; const a = st.acts[i], me = M;
+  if (a.ok) { M.answered = true; M.meter = Math.max(0, M.meter - 18); SFX.ok(); toast('✅ ' + st.pass); byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`;
+    setTimeout(() => { if (M !== me || M.lost) return; if (M.stageI + 1 >= M.def.stages.length) winBlue(); else enterStage(M.stageI + 1); }, 1100); }
+  else { M.wrong++; M.meter = Math.min(100, M.meter + 16); shake = .8; alarm = 1; SFX.bad();
+    const b = byId('sact').querySelector(`.acts button[data-i="${i}"]`); if (b) { b.classList.add('wrong'); b.disabled = true; }
+    const w = byId('why'); if (w) w.textContent = '❌ ' + (a.why || '잘못된 대응이에요.'); else toast('❌ ' + (a.why || '잘못된 대응이에요.'), true); }
+}
+function blueTick() {
+  if (!M || M.won || M.lost) return; if (!M.answered) M.meter = Math.min(100, M.meter + M.def.rise * .1);
+  setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
+  if (M.meter >= 100) loseBlue();
+}
+function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
+function winBlue() {
+  if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   const drops = [];
-  if (unlockItem('seal')) drops.push({ di: ITEMS.seal.ic, b: ITEMS.seal.nm + ' 획득', s: '방어 강화 성공' });
-  if (unlockCodex('source')) drops.push({ di: '📖', b: '수사 지식 해금: ' + CODEX.source.nm, s: CODEX.source.c });
-  if (gainToken('policy' + sIndex, 1)) drops.push({ di: '⚡', b: '통찰 토큰 +1', s: '본 게임 버프' });
-  if (drops.length) showReward({ seal: '🛡️', title: '방어 강화 완료!', sub: '신뢰 호스트 제한으로 피해를 좁혔어요.', drops });
-  stage = 'rule'; setStep(); renderPanel();
+  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '수호 훈장', s: M.def.title }); }
+  const tk = gainTokens('m_' + M.def.id, M.usedHint ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+  G.cleared[M.def.id] = 1; checkCrown(drops); finishMission('🛡️', '침입 저지!', '단계마다 맞는 방어로 보석을 지켰어요.', drops, M.def.teach, false, blueStats());
 }
-function onRule() {
-  const fb = byId('fb');
-  if (rule === 'all') { fb.innerHTML = `<div class="feedback bad">경보 2건 · 의심 접속 1건 + 승인 작업으로 인한 <b>오탐 1건</b>. 소음이 많아요.</div>`; return; }
-  fb.innerHTML = `<div class="feedback good">경보 1건 · 조사가 필요한 접속만 떠요. 다만 등록 호스트에서도 악용될 수 있어 <b>작업표·감사 기록</b>을 함께 봐야 해요.</div>`;
-  const drops = [];
-  if (unlockItem('radar')) drops.push({ di: ITEMS.radar.ic, b: ITEMS.radar.nm + ' 획득', s: '정밀 탐지 기준 선택' });
-  if (unlockCodex('rule')) drops.push({ di: '📖', b: '수사 지식 해금: ' + CODEX.rule.nm, s: CODEX.rule.c });
-  if (gainToken('rule' + sIndex, 1)) drops.push({ di: '⚡', b: '통찰 토큰 +1', s: '본 게임 버프' });
-  if (drops.length) showReward({ seal: '📡', title: '탐지 통찰 획득!', sub: '성공 로그만으론 못 가린다 — 맥락으로 본다.', drops, party: false });
-  stage = 'done'; setStep();
-}
-function exportLog() {
-  const text = records.filter(r => r.type === 'auth').map(r => r.text).join('\n') + '\n';
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = `incident-${sIndex + 1}-auth.log`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+function loseBlue() {
+  M.lost = true; stopTimer(); setDanger(false); setRings(0);
+  finishMission('🏴', '침투 성공…', '창이 보석을 열었어요. 어느 단계에서 늦었는지 복기하고 다시 도전!', [], M.def.teach, true, blueStats());
 }
 
-/* ───────── 보상 연출 / 전리품 ───────── */
-function confetti() {
-  const box = byId('confetti'); box.hidden = false; box.innerHTML = '';
-  const cols = ['#f2b33d', '#6fd49a', '#4fb3e8', '#e8553f', '#f1ede4'];
-  for (let i = 0; i < 46; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = cols[i % cols.length]; p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; p.style.animationDelay = (Math.random() * .5) + 's'; box.appendChild(p); }
-  setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 3600);
+/* ───────── 보상 공통 ───────── */
+function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
+function codexDrop(id) { return { di: '📖', b: '배운 것: ' + CODEX[id].nm, s: CODEX[id].c }; }
+function checkCrown(drops) { if (Object.keys(G.cleared).length >= (RED.length + BLUE.length) && unlock(G.items, 'crown')) drops.push(dropOf('crown')); }
+function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel) {
+  stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
+  byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
+  byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
+  byId('rNext').textContent = lost ? '다시 도전' : '다음 작전 ▶'; const def = M.def;
+  byId('rNext').onclick = () => { byId('result').hidden = true; if (lost) { stopMission(); pending = def; beginMission(); } else openLobby(); };
+  byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
+  byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
+  ['winFiles', 'winTerm', 'winSoc', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
 }
-function showReward(o) {
-  byId('rewardSeal').textContent = o.seal || '🏅'; byId('rewardTitle').textContent = o.title; byId('rewardSub').textContent = o.sub || '';
-  byId('rewardDrops').innerHTML = o.drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span class="dt"><b>${d.b}</b><span>${d.s}</span></span></div>`).join('');
-  byId('rewardOverlay').hidden = false; if (o.party !== false) confetti();
-  renderHud(); renderTrophy(); persist();
-}
-byId('rewardClose').addEventListener('click', () => byId('rewardOverlay').hidden = true);
+
+/* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
+let zTop = 12;
+function openWin(id) { byId(id).hidden = false; raise(byId(id)); syncDock(); if (id === 'winTerm') byId('tin').focus(); }
+function raise(w) { if (++zTop > 27) { document.querySelectorAll('.win').forEach(x => x.style.zIndex = ''); zTop = 13; } w.style.zIndex = zTop; }
+function resetWins() { document.querySelectorAll('.win').forEach(w => w.removeAttribute('style')); zTop = 12; }
+document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 창이 움직인다(넓은 화면에서만)
+  const h = w.querySelector('header'); let d = null;
+  w.addEventListener('pointerdown', () => raise(w));
+  h.addEventListener('pointerdown', e => { if (e.target.closest('.x') || innerWidth <= 760) return; const r = w.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top }; h.setPointerCapture(e.pointerId); w.classList.add('drag'); });
+  h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
+  ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
+});
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); }
+byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
+byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
+byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
+
+/* ───────── 전리품 ───────── */
 function renderTrophy() {
-  byId('insightNote').textContent = G.tokens > 0 ? `통찰 토큰 ${G.tokens}개 — 본 게임 시작 화면에서 1회용 버프로 쓸 수 있어요.` : '아직 통찰 토큰이 없어요.';
-  byId('items').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div class="item${G.items[id] ? '' : ' locked'}"><div class="ic">${G.items[id] ? it.ic : '❔'}</div><div class="nm">${G.items[id] ? it.nm : '미획득'}</div><div class="ds">${it.ds}</div></div>`).join('');
-  const got = Object.keys(G.codex);
-  byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${CODEX[id].nm}</b><br><span class="c">${CODEX[id].c}</span></li>`).join('') : '<li style="color:var(--muted)">아직 해금한 지식이 없어요.</li>';
+  byId('insightNote').textContent = G.tokens > 0 ? `통찰 토큰 ${G.tokens}개 — 본 게임 시작 화면에서 1회용 버프로 써요.` : '아직 통찰 토큰이 없어요.';
+  byId('items').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div class="item${G.items[id] ? '' : ' locked'}"><div class="ic">${G.items[id] ? it.ic : '❔'}</div><div class="nm">${G.items[id] ? esc(it.nm) : '미획득'}</div><div class="ds">${esc(it.ds)}</div></div>`).join('');
+  const got = Object.keys(G.codex); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
 }
 byId('trophyBtn').addEventListener('click', () => { renderTrophy(); byId('trophyModal').hidden = false; });
 byId('trophyX').addEventListener('click', () => byId('trophyModal').hidden = true);
 
-/* ───────── 사건 로드 ───────── */
-function clearEvidence() { Object.values(pedestals).forEach(p => scene.remove(p.g)); for (const k in pedestals) delete pedestals[k]; crystals.length = 0; for (let i = pickables.length - 1; i >= 0; i--) { if (pickables[i].userData.pick && pickables[i].userData.pick.kind === 'clue') pickables.splice(i, 1); } }
-function loadScenario() {
-  scenario = scenarios[sIndex]; records = makeRecords(scenario);
-  revealed.clear(); tagged.clear(); selClue = null; stage = 'collect'; cause = decision = policy = rule = '';
-  if (chest) chest.open = 0;
-  clearEvidence(); buildEvidence();
-  byId('caseno').textContent = `CASE #${sIndex + 1} · 모의 사건`;
-  byId('case').textContent = `${scenario.account} 계정에서 접속 성공이 두 번 기록됐어요. 정상 출입증을 가진 침입자인지, 유물과 기록을 뒤져 밝혀내세요.`;
-  byId('output').textContent = 'help · ls · cat events.log · grep auth · id';
-  showPerspective('blue'); updateClueBar(); setStep(); renderHud(); renderTrophy(); renderPanel();
-}
-
 /* ───────── 시작 ───────── */
+byId('back').addEventListener('click', () => { location.href = '/'; });
+byId('sound').addEventListener('click', toggleSound);
+byId('fs').addEventListener('click', toggleFS);
+let gestureDone = false;
+function firstGesture() { if (gestureDone) return; gestureDone = true; audioInit(); if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); startBGM(); wantFS(); }
+addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
 function boot() {
-  try { initScene(); } catch (e) { byId('loader').textContent = '3D 장면을 불러오지 못했어요: ' + e.message; return; }
-  loadScenario(); animate(); byId('loader').hidden = true;
-  window.__inc = { onClue, reveal: revealClue, openTerm, state: () => ({ stage, revealed: [...revealed], tagged: [...tagged], tokens: G.tokens, items: Object.keys(G.items), codex: Object.keys(G.codex), medals: G.medals }) };
+  try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
+  renderHud(); openLobby(); byId('loader').hidden = true;
+  window.__inc = { start: id => { startMission(id); beginMission(); }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
 }
-if (window.THREE) boot(); else addEventListener('load', () => { if (window.THREE) boot(); else byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'; });
+if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
