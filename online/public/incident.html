@@ -2,97 +2,69 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>사건 조사실 · 창과 방패</title>
-<meta name="description" content="창과 방패 — 왕국 감찰관이 되어 정상 출입증을 가진 침입자를 추리하고, 아이템·훈장·통찰 토큰을 얻는 보안 수사 미션.">
+<meta name="description" content="창과 방패 — 3D 수사실에서 왕국 감찰관이 되어 정상 출입증을 가진 침입자를 추리하고, 아이템·훈장·통찰 토큰을 얻는 보안 수사 미션.">
 <link rel="stylesheet" href="/incident.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/incident.js" defer></script>
 </head>
 <body>
-<div class="wrap">
-  <div class="topbar">
-    <a class="back" href="/" id="back">← 돌아가기</a>
-    <div class="brand"><span class="s">감찰</span><span class="h">수사실</span></div>
-    <div class="hud" id="hud"></div>
+<canvas id="stage"></canvas>
+
+<!-- 상단 바 -->
+<div class="top">
+  <a class="back" href="/" id="back">← 돌아가기</a>
+  <div class="brand"><span class="s">감찰</span><span class="h">수사실</span></div>
+  <div class="hud" id="hud"></div>
+</div>
+<div class="steps" id="steps"></div>
+
+<!-- 좌상단 사건 브리핑 -->
+<div class="brief" id="brief">
+  <p class="caseno" id="caseno"></p>
+  <p class="casetxt" id="case"></p>
+  <div class="cluebar"><span id="clueCount">단서 0 / 5</span><div class="track"><div class="fill" id="clueFill"></div></div></div>
+  <div class="pov" id="pov" role="group" aria-label="조사 시점">
+    <button type="button" data-role="red" aria-pressed="false"></button>
+    <button type="button" data-role="blue" aria-pressed="false"></button>
   </div>
-
-  <div class="steps" id="steps"></div>
-
-  <!-- 1. 사건 접수 -->
-  <section class="card" id="intake" aria-labelledby="intake-t">
-    <div class="case-hero">
-      <div class="case-seal">🕵️</div>
-      <div class="body">
-        <p class="caseno" id="caseno"></p>
-        <h2 id="intake-t">사건 접수</h2>
-        <p class="sub" id="case"></p>
-        <div class="btnrow"><button class="btn main" id="startCase" type="button">🔎 수사 시작</button></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 2. 단서 수집 -->
-  <section class="card" id="collect" hidden aria-labelledby="collect-t">
-    <h2 id="collect-t">단서 수집</h2>
-    <p class="sub">카드를 눌러 조사하거나, 아래 터미널로 기록을 뒤져 단서를 밝혀내세요. 단서를 많이 모을수록 유리해요.</p>
-    <div class="pov" id="pov" role="group" aria-label="조사 시점">
-      <button type="button" data-role="red" aria-pressed="false"></button>
-      <button type="button" data-role="blue" aria-pressed="false"></button>
-    </div>
-    <div class="povbody"><strong id="perspective"></strong><ul id="records" style="margin:8px 0 0;padding-left:18px"></ul></div>
-    <div class="cluebar"><span id="clueCount">단서 0 / 5</span><div class="track"><div class="fill" id="clueFill"></div></div></div>
-    <div class="board" id="board"></div>
-    <div class="term">
-      <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>모의 기록 터미널 · 이 사건의 기록만 조회</span></div>
-      <pre id="output">help · ls · cat events.log · grep auth · id</pre>
-      <form id="query"><span class="prompt">&gt;</span><input id="command" maxlength="120" placeholder="grep auth" autocomplete="off" spellcheck="false" aria-label="조회 명령" required><button class="btn" type="submit">조회</button></form>
-    </div>
-    <div class="btnrow"><button class="btn go" id="toAccuse" type="button">단서 정리 완료 → 지목</button></div>
-  </section>
-
-  <!-- 3. 지목 -->
-  <section class="card" id="accuse" hidden aria-labelledby="accuse-t">
-    <h2 id="accuse-t">사건 지목</h2>
-    <p class="sub">세 가지를 모두 정하면 사건을 종결할 수 있어요. 위 보드에서 <b>핵심 단서 2개</b>도 눌러 지목하세요.</p>
-    <div class="pick" id="pickCause"></div>
-    <div class="pick" id="pickDecision"></div>
-    <p class="hint" id="tagHint"></p>
-    <div class="btnrow"><button class="btn main" id="submitCase" type="button">⚖️ 사건 종결</button></div>
-    <div class="feedback" id="assessment" hidden role="status"></div>
-  </section>
-
-  <!-- 4. 방어 강화 재검증 -->
-  <section class="card" id="replay" hidden aria-labelledby="replay-t">
-    <h2 id="replay-t">🛡️ 방어 강화 · 재검증</h2>
-    <p class="sub">같은 의심 접속과 승인된 작업에 대해, 고른 정책으로 다시 판정합니다. 올바른 정책을 고르면 보상이 더 나와요.</p>
-    <div class="pick" id="pickPolicy"></div>
-    <div class="btnrow"><button class="btn main" id="submitPolicy" type="button">두 접속 재검증</button></div>
-    <div class="feedback" id="outcome" hidden role="status"></div>
-  </section>
-
-  <!-- 5. 탐지 규칙 통찰(보너스) -->
-  <section class="card" id="tools" hidden aria-labelledby="tools-t">
-    <h2 id="tools-t">📡 탐지 규칙 통찰</h2>
-    <p class="sub">두 접속 모두 ‘성공 로그’예요. 어떤 탐지 기준이 더 쓸모 있을까요? 실습용 Wazuh는 <code>/var/ossec/bin/wazuh-logtest</code>로 한 줄씩 확인해요.</p>
-    <div class="pick" id="pickRule"></div>
-    <div class="feedback" id="ruleResult" hidden role="status"></div>
-    <p class="hint"><a href="https://documentation.wazuh.com/current/user-manual/ruleset/testing.html" target="_blank" rel="noopener">Wazuh 공식 규칙 테스트 가이드 ↗</a></p>
-    <div class="btnrow"><button class="btn ghost" id="export" type="button">모의 인증 로그 내려받기</button><button class="btn go" id="next" type="button">다음 사건 ▶</button></div>
-  </section>
-
-  <!-- 보상 선반 -->
-  <section class="card" id="trophy" aria-labelledby="trophy-t">
-    <h2 id="trophy-t">🎖️ 전리품 · 수사 도감</h2>
-    <p class="sub">수사를 해결하며 모은 아이템과 통찰이에요. <b id="insightNote"></b></p>
-    <p class="eyebrow">획득 아이템</p>
-    <div class="shelf" id="items"></div>
-    <p class="eyebrow" style="margin-top:16px">해금한 수사 지식</p>
-    <ul class="codexlist" id="codex" style="margin:0;padding-left:4px;list-style:none"></ul>
-  </section>
+  <ul id="records"></ul>
 </div>
 
+<!-- 하단 적응형 패널 -->
+<div class="panel" id="panel"></div>
+
+<!-- 힌트 토스트 -->
+<div class="toast" id="toast" hidden></div>
+
+<!-- 모의 터미널 모달 -->
+<div class="modal" id="termModal" hidden>
+  <div class="term">
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>모의 기록 터미널 · 이 사건의 기록만 조회</span><button class="x" id="termX" type="button" aria-label="닫기">✕</button></div>
+    <pre id="output">help · ls · cat events.log · grep auth · id</pre>
+    <form id="query"><span class="prompt">&gt;</span><input id="command" maxlength="120" placeholder="grep auth" autocomplete="off" spellcheck="false" aria-label="조회 명령" required><button class="btn" type="submit">조회</button></form>
+  </div>
+</div>
+
+<!-- 전리품 패널 -->
+<button class="trophyBtn" id="trophyBtn" type="button">🎖️ 전리품</button>
+<div class="modal" id="trophyModal" hidden>
+  <div class="sheet">
+    <div class="bar"><span>🎖️ 전리품 · 수사 도감</span><button class="x" id="trophyX" type="button" aria-label="닫기">✕</button></div>
+    <div class="sheetbody">
+      <p class="note" id="insightNote"></p>
+      <p class="eyebrow">획득 아이템</p>
+      <div class="shelf" id="items"></div>
+      <p class="eyebrow" style="margin-top:14px">해금한 수사 지식</p>
+      <ul class="codexlist" id="codex"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- 보상 연출 -->
 <div class="reward" id="rewardOverlay" hidden>
-  <div class="panel">
+  <div class="rpanel">
     <div class="seal" id="rewardSeal">🏅</div>
     <h3 id="rewardTitle">사건 해결!</h3>
     <p class="rsub" id="rewardSub"></p>
@@ -102,6 +74,7 @@
 </div>
 <div class="confetti" id="confetti" hidden></div>
 
-<noscript><p style="max-width:640px;margin:20px auto;color:#f1ede4">이 수사실은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜고 다시 열어주세요.</p></noscript>
+<div class="loader" id="loader">수사실로 들어가는 중…</div>
+<noscript><p style="max-width:640px;margin:20px auto;color:#f1ede4;padding:20px">이 수사실은 자바스크립트가 필요해요. 브라우저에서 자바스크립트를 켜고 다시 열어주세요.</p></noscript>
 </body>
 </html>
