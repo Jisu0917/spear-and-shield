@@ -356,8 +356,19 @@ function genExtPhase(c) {
       '/server-status       (Status: 403) [Size: 277]'];
   }
   const ports = [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }];
-  if (rng() > .5) ports.push({ port: 3306, state: 'filtered', svc: 'mysql' });
+  if (rng() > .5) ports.push({ port: 3306, state: 'open', svc: 'mysql' });
   if (rng() > .6) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' });
+  if (rng() > .4) ports.push({ port: 443, state: 'open', svc: 'https' });
+  if (rng() > .5) ports.push({ port: 21, state: 'open', svc: 'ftp' });
+  if (rng() > .6) ports.push({ port: 445, state: 'open', svc: 'microsoft-ds' });
+  if (rng() > .6) ports.push({ port: 139, state: 'open', svc: 'netbios-ssn' });
+  if (rng() > .7) ports.push({ port: 111, state: 'open', svc: 'rpcbind' });
+  if (rng() > .7) ports.push({ port: 2049, state: 'open', svc: 'nfs' });
+  if (rng() > .7) ports.push({ port: 161, state: 'open', svc: 'snmp' });
+  ports.sort((a, b) => a.port - b.port);
+  const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
+  const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
+  const hashFile = 'shadow_' + sshUser + '.txt';
   const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색' };
   const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
@@ -376,6 +387,7 @@ function genExtPhase(c) {
   const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'] };
   const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup' };
   return { ip, ports, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
+    hashFile, crackedHash,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -766,10 +778,10 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'curl', 'dirb', 'nikto', 'gobuster', 'ssh', 'hydra', 'whois', 'dig', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'hydra ', 'ssh ', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
 function enterInternal(m) {
   M.phase = 'int'; M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
@@ -796,6 +808,10 @@ function startRed(m) {
     M.fs = { t: 'd', own: 'root', children: { home: D({ kali: { t: 'd', own: 'kali', children: { 'mission.txt': F('kali', 'all', m.extPhase.missionNote) } } }) } };
     M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports; M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
     M.attackPath = m.extPhase.attackPath || 'web_recon'; M.niktoFinds = m.extPhase.niktoFinds; M.gobusterFinds = m.extPhase.gobusterFinds; M.niktoDone = false; M.gobusterDone = false;
+    M.hashFile = m.extPhase.hashFile; M.crackedHash = m.extPhase.crackedHash;
+    // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
+    if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3) p.state = 'filtered'; });
+    else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port)) p.state = 'filtered'; });
     CMDS = CMDS_EXT;
     byId('openFiles').hidden = true;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
@@ -893,7 +909,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap <대상> · whois <대상> · dig <대상>\n수집    : curl <url> · dirb <url>\n스캔    : nikto -h <대상> · gobuster dir -u <url> -w <wordlist>\n침투    : ssh <user>@<host> · hydra -l <user> -P wordlist ssh://<host>\n기본    : ls · cat <file> · pwd · whoami · id · history · clear\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -905,7 +921,10 @@ function execExt(cmd) {
     if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`nmap: ${t} — 호스트를 찾을 수 없습니다. 대상: ubuntu-arena 또는 ${M.targetIP}`, 'e');
     const hdr = `Starting Nmap scan of ${t} (${M.targetIP})\nPORT      STATE     SERVICE`;
     const rows = M.targetPorts.map(p => `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`);
-    out(hdr + '\n' + rows.join('\n') + `\n\nNmap done: 1 IP address (1 host up) scanned`, 'g');
+    let footer = `\nNmap done: 1 IP address (1 host up) scanned`;
+    if (M.diff.key === 'hard') footer = `\n\n⚠ IDS/IPS 감지: Snort alert — 포트 스캔 탐지됨 (trace +2)` + footer;
+    out(hdr + '\n' + rows.join('\n') + footer, 'g');
+    if (M.diff.key === 'hard') noise(2);
     M.nmapDone = true; redGoal(0);
   }
   else if (c === 'curl') {
@@ -928,18 +947,22 @@ function execExt(cmd) {
     if (!t) return out('nikto: 사용법 — nikto -h <대상> (예: nikto -h ubuntu-arena)', 'e');
     if (t !== 'ubuntu-arena' && t !== M.targetIP && t !== 'http://ubuntu-arena' && t !== 'http://ubuntu-arena/' && t !== 'http://' + M.targetIP && t !== 'http://' + M.targetIP + '/') return out(`nikto: ${t} — 대상에 연결할 수 없습니다`, 'e');
     let lines = `- Nikto v2.5.0\n---------------------------------------------------------------------------\n+ Target IP:   ${M.targetIP}\n+ Target Port: 80\n+ Start Time:  ${new Date().toISOString().replace('T', ' ').slice(0, 19)}\n---------------------------------------------------------------------------\n+ Server: Apache/2.4.52 (Ubuntu)`;
+    if (M.diff.key === 'hard') lines += '\n+ [WAF] ModSecurity 2.9 detected — 일부 요청이 차단될 수 있습니다';
     if (M.niktoFinds) M.niktoFinds.forEach(f => lines += '\n' + f);
     else lines += '\n+ No critical vulnerabilities found';
     lines += '\n---------------------------------------------------------------------------\n+ 1 host(s) tested';
+    if (M.diff.key === 'hard') { lines += '\n⚠ 스캔이 IDS에 기록되었습니다 (trace +1)'; noise(1); }
     out(lines, 'g'); M.niktoDone = true;
   }
   else if (c === 'gobuster') {
     const um = arg.match(/-u\s+(\S+)/), t = um ? um[1] : arg.replace(/^dir\s+/, '').trim();
     if (!t) return out('gobuster: 사용법 — gobuster dir -u <url> -w <wordlist>', 'e');
     let lines = `===============================================================\nGobuster v3.6\n===============================================================\n[+] Url:            ${t}\n[+] Wordlist:       /usr/share/wordlists/common.txt\n===============================================================`;
+    if (M.diff.key === 'hard') lines += '\n[!] Rate limit detected (429) — 요청 속도를 줄이고 있습니다...';
     if (M.gobusterFinds) M.gobusterFinds.forEach(f => lines += '\n' + f);
     else { const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : null; }).filter(Boolean); [...new Set(found)].sort().forEach(p => lines += '\n' + p.padEnd(20) + ' (Status: 200) [Size: ' + (100 + Math.floor(Math.random() * 300)) + ']'); }
     lines += '\n===============================================================';
+    if (M.diff.key === 'hard') { lines += '\n⚠ 디렉터리 스캔이 WAF 로그에 기록되었습니다 (trace +1)'; noise(1); }
     out(lines, 'g'); M.gobusterDone = true;
   }
   else if (c === 'whois') {
@@ -958,7 +981,11 @@ function execExt(cmd) {
     const user = lm[1], host = hm[1];
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`hydra: 대상 ${host}에 접근할 수 없습니다`, 'e');
     if (user !== M.sshUser) { out(`[DATA] attacking ssh://${host}:22/ with login "${user}"\n[STATUS] 42 tries, 0 found\n0 of 1 target completed, 0 valid password found`, 'w'); return; }
-    out(`Hydra v9.4 starting...\n[DATA] attacking ssh://${host}:22/ with login "${user}"\n[22][ssh] host: ${host}  login: ${user}  password: ${M.sshPw}\n1 of 1 target successfully completed, 1 valid password found`, 'g');
+    let hout = `Hydra v9.4 starting...\n[DATA] attacking ssh://${host}:22/ with login "${user}"`;
+    if (M.diff.key === 'hard') hout += `\n[WARNING] fail2ban 감지 — 3회 실패 후 IP가 300초간 차단됩니다\n[STATUS] 연결이 느려졌습니다... 속도 제한 적용 중`;
+    hout += `\n[22][ssh] host: ${host}  login: ${user}  password: ${M.sshPw}\n1 of 1 target successfully completed, 1 valid password found`;
+    if (M.diff.key === 'hard') { hout += '\n⚠ brute-force 시도가 로그에 기록되었습니다 (trace +3)'; noise(3); }
+    out(hout, 'g');
     if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'ssh') {
@@ -990,6 +1017,145 @@ function execExt(cmd) {
     if (!n || n.t !== 'd') return out(`cd: ${arg}: 그런 디렉터리가 없습니다`, 'e');
     M.pwd = p; setPrompt();
   }
+  // ── 추가 정찰 도구 ──
+  else if (c === 'ping') {
+    const t = arg.replace(/-c\s+\d+\s*/, '').trim();
+    if (!t) return out('ping: 대상을 적어주세요', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`ping: ${t}: Name or service not known`, 'e');
+    out(`PING ${t} (${M.targetIP}) 56(84) bytes of data.\n64 bytes from ${M.targetIP}: icmp_seq=1 ttl=64 time=0.42 ms\n64 bytes from ${M.targetIP}: icmp_seq=2 ttl=64 time=0.38 ms\n64 bytes from ${M.targetIP}: icmp_seq=3 ttl=64 time=0.41 ms\n\n--- ${t} ping statistics ---\n3 packets transmitted, 3 received, 0% packet loss`, 'g');
+  }
+  else if (c === 'traceroute') {
+    const t = arg.trim();
+    if (!t) return out('traceroute: 대상을 적어주세요', 'e');
+    out(`traceroute to ${t} (${M.targetIP}), 30 hops max\n 1  gateway (10.66.0.1)  0.5 ms\n 2  ${M.targetIP}  1.2 ms`, 'g');
+  }
+  else if (c === 'masscan') {
+    const t = arg.replace(/-p\S*\s*/, '').replace(/--rate\s*\d+\s*/, '').trim();
+    if (!t) return out('masscan: 사용법 — masscan <대상> -p0-65535 --rate=1000', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`masscan: ${t} — 대상을 찾을 수 없습니다`, 'e');
+    out(`Starting masscan 1.3.2\nInitiating SYN Stealth Scan\n` + M.targetPorts.filter(p => p.state === 'open').map(p => `Discovered open port ${p.port}/tcp on ${M.targetIP}`).join('\n') + `\n\nRate: 1000 pps`, 'g');
+    M.nmapDone = true; redGoal(0);
+  }
+  else if (c === 'sslscan') {
+    const t = arg.trim();
+    if (!t) return out('sslscan: 사용법 — sslscan <대상>', 'e');
+    const hasSSL = M.targetPorts.some(p => p.port === 443 || p.port === 8443);
+    if (hasSSL) out(`Connected to ${M.targetIP}\n\nSSL/TLS Protocols:\n  TLSv1.3   enabled\n  TLSv1.2   enabled\n  TLSv1.1   disabled\n\nSupported Server Cipher(s):\n  TLSv1.3  128 bits  TLS_AES_128_GCM_SHA256\n  TLSv1.3  256 bits  TLS_AES_256_GCM_SHA384\n  TLSv1.2  256 bits  ECDHE-RSA-AES256-GCM-SHA384\n\nCertificate:\n  Subject:  ubuntu-arena\n  Issuer:   ubuntu-arena (self-signed)\n  Validity: 2024-01-01 ~ 2027-12-31`, 'g');
+    else out(`sslscan: ${t} — SSL/TLS 서비스를 찾을 수 없습니다 (443/8443 포트 닫힘).\nnmap으로 열린 포트를 먼저 확인하세요.`, 'w');
+  }
+  else if (c === 'rpcinfo') {
+    const t = arg.replace(/-p\s*/, '').trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`rpcinfo: ${t} — 연결 실패`, 'e');
+    const hasRPC = M.targetPorts.some(p => p.port === 111);
+    if (hasRPC) out(`   program vers proto   port  service\n    100000    4   tcp    111  portmapper\n    100000    3   tcp    111  portmapper\n    100003    4   tcp   2049  nfs\n    100005    3   tcp  20048  mountd\n    100021    4   tcp  43757  nlockmgr`, 'g');
+    else out(`rpcinfo: ${t} — rpcbind: RPC: Remote system error - Connection refused\n(111/tcp 포트가 닫혀 있습니다)`, 'w');
+  }
+  else if (c === 'rusers') {
+    const t = arg.trim() || 'ubuntu-arena';
+    out(`Sending broadcast for rusersd protocol version 3...\n${t}  ${M.sshUser}  console  Nov 29 09:15  (${M.targetIP})`, 'g');
+  }
+  else if (c === 'enum4linux') {
+    const t = arg.replace(/-a\s*/, '').trim();
+    if (!t) return out('enum4linux: 사용법 — enum4linux -a <대상>', 'e');
+    const hasSMB = M.targetPorts.some(p => p.port === 445 || p.port === 139);
+    if (hasSMB) out(`Starting enum4linux v0.9.1\n ===( Target Information )===\nTarget: ${t}\n\n ===( Enumerating Users )===\nuser:[${M.sshUser}] rid:[0x3e8]\nuser:[nobody] rid:[0x1f5]\n\n ===( Share Enumeration )===\n\tSharename  Type  Comment\n\t---------  ----  -------\n\tIPC$       IPC   IPC Service\n\tprint$     Disk  Printer Drivers`, 'g');
+    else out(`enum4linux: ${t} — SMB 서비스를 찾을 수 없습니다 (445/139 포트 닫힘).\nnmap으로 열린 포트를 먼저 확인하세요.`, 'w');
+  }
+  else if (c === 'showmount') {
+    const t = arg.replace(/-e\s*/, '').trim();
+    if (!t) return out('showmount: 사용법 — showmount -e <대상>', 'e');
+    const hasNFS = M.targetPorts.some(p => p.port === 2049 || p.port === 111);
+    if (hasNFS) out(`Export list for ${t}:\n/srv/backup  *\n/home        10.66.0.0/16`, 'g');
+    else out(`showmount: ${t} — NFS 서비스를 찾을 수 없습니다.\nrpcinfo로 RPC 서비스를 먼저 확인하세요.`, 'w');
+  }
+  else if (c === 'snmpwalk') {
+    const t = arg.replace(/-v\s*\S+\s*/, '').replace(/-c\s*\S+\s*/, '').trim();
+    if (!t) return out('snmpwalk: 사용법 — snmpwalk -v2c -c public <대상>', 'e');
+    const hasSNMP = M.targetPorts.some(p => p.port === 161);
+    if (hasSNMP) out(`iso.3.6.1.2.1.1.1.0 = STRING: "Linux ubuntu-arena 5.15.0 #1 SMP x86_64"\niso.3.6.1.2.1.1.5.0 = STRING: "ubuntu-arena"\niso.3.6.1.2.1.25.1.5.0 = Gauge32: 2  (users logged in)\niso.3.6.1.2.1.25.4.2.1.2.1 = STRING: "/usr/sbin/sshd"\niso.3.6.1.2.1.25.4.2.1.2.2 = STRING: "/usr/sbin/apache2"`, 'g');
+    else out(`snmpwalk: Timeout: No Response from ${t} (161/udp 닫힘)`, 'w');
+  }
+  // ── 추가 웹 도구 ──
+  else if (c === 'whatweb') {
+    const t = arg.trim();
+    if (!t) return out('whatweb: 사용법 — whatweb <url>', 'e');
+    out(`http://${t.replace(/^https?:\/\//, '')} [200 OK] Apache[2.4.52], Country[TRAINING], HTML5, HTTPServer[Ubuntu Linux][Apache/2.4.52 (Ubuntu)], IP[${M.targetIP}], Title[${M.def ? M.def.org : 'ubuntu-arena'}], X-Powered-By[PHP/8.1]`, 'g');
+  }
+  else if (c === 'wpscan') {
+    const um = arg.match(/--url\s+(\S+)/), t = um ? um[1] : arg.trim();
+    if (!t) return out('wpscan: 사용법 — wpscan --url <url>', 'e');
+    out(`_______________________________________________________________\n        __          _______   _____\n        \\ \\        / /  __ \\ / ____|\n         \\ \\  /\\  / /| |__) | (___   ___  __ _ _ __\n          \\ \\/  \\/ / |  ___/ \\___ \\ / __|/ _\` | '_ \\\n           \\  /\\  /  | |     ____) | (__| (_| | | | |\n            \\/  \\/   |_|    |_____/ \\___|\\__,_|_| |_|\n\n[+] URL: ${t}\n[+] Interesting finding(s):\n[!] The WordPress site was not detected at this URL.\n[i] 이 서버는 WordPress를 사용하지 않습니다. nikto나 gobuster를 대신 써 보세요.`, 'w');
+  }
+  else if (c === 'sqlmap') {
+    const um = arg.match(/-u\s+(\S+)/), t = um ? um[1] : arg.trim();
+    if (!t) return out('sqlmap: 사용법 — sqlmap -u <url> --dbs', 'e');
+    out(`        ___\n       __H__\n ___ ___[']_____ ___ ___  {1.7.12}\n|_ -| . [']     | .'| . |\n|___|_  [.]_|_|_|__,|  _|\n      |_|V...       |_|\n\n[*] starting at ${new Date().toTimeString().slice(0,8)}\n[INFO] testing connection to the target URL\n[WARNING] ${t} does not seem to be injectable\n[INFO] 이 URL에서는 SQL injection 취약점이 발견되지 않았습니다.\n[*] 다른 접근 경로(nikto, gobuster)를 시도해 보세요.`, 'w');
+  }
+  // ── 비밀번호 크래킹 도구 ──
+  else if (c === 'john') {
+    const f = arg.replace(/--wordlist=\S+\s*/, '').replace(/--format=\S+\s*/, '').trim();
+    if (!f) return out('john: 사용법 — john --wordlist=/usr/share/wordlists/rockyou.txt <해시파일>', 'e');
+    if (M.hashFile && f === M.hashFile) {
+      out(`Using default input encoding: UTF-8\nLoaded 1 password hash (sha512crypt [SHA-512 128/128 SSE2])\nPress 'q' or Ctrl-C to abort\n${M.sshPw}         (${M.sshUser})\n1g 0:00:03 DONE (${new Date().toTimeString().slice(0,8)})\nSession completed`, 'g');
+      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+    } else out(`Using default input encoding: UTF-8\nNo password hashes loaded (파일을 찾을 수 없습니다: ${f})\n\n해시 파일을 먼저 확보하세요. 웹에서 노출된 shadow 파일이나 데이터베이스 덤프를 찾아보세요.`, 'w');
+  }
+  else if (c === 'hashcat') {
+    const mm = arg.match(/-m\s*(\d+)/), f = arg.replace(/-m\s*\d+\s*/, '').replace(/-a\s*\d+\s*/, '').replace(/\S+\.txt\s*/, '').trim();
+    if (!arg.includes('-m')) return out('hashcat: 사용법 — hashcat -m 1800 -a 0 <해시파일> <wordlist>', 'e');
+    if (M.hashFile && arg.includes(M.hashFile)) {
+      out(`hashcat (v6.2.6) starting\nApplicable optimizers: Zero-Byte, Single-Hash, Single-Salt\n\n${M.crackedHash}:${M.sshPw}\n\nSession..........: hashcat\nStatus...........: Cracked\nHash.Mode........: 1800 (sha512crypt)\nTime.Started.....: ${new Date().toTimeString().slice(0,8)}\nSpeed.#1.........: 1234 H/s`, 'g');
+      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+    } else out(`hashcat: 해시 파일을 찾을 수 없습니다. 먼저 해시를 확보하세요.`, 'w');
+  }
+  else if (c === 'searchsploit') {
+    const q = arg.trim();
+    if (!q) return out('searchsploit: 사용법 — searchsploit <키워드> (예: searchsploit apache 2.4)', 'e');
+    const lq = q.toLowerCase();
+    let results = '----------------------------------------------- ---------------------------------\n Exploit Title                                  |  Path\n----------------------------------------------- ---------------------------------\n';
+    if (lq.includes('apache')) results += ' Apache 2.4.49 - Path Traversal (CVE-2021-41773)| exploits/linux/remote/50383.sh\n Apache 2.4.50 - RCE (CVE-2021-42013)           | exploits/linux/remote/50406.sh\n';
+    else if (lq.includes('ssh') || lq.includes('openssh')) results += ' OpenSSH 7.2p2 - Username Enumeration           | exploits/linux/remote/40136.py\n OpenSSH < 7.7 - User Enumeration (CVE-2018-15473)| exploits/linux/remote/45233.py\n';
+    else if (lq.includes('php')) results += ' PHP 8.1.0-dev - Backdoor RCE                   | exploits/php/webapps/49933.py\n PHP < 5.6.12 - CGI Argument Injection           | exploits/multiple/remote/18836.py\n';
+    else results += ' (검색 결과 없음 — 다른 키워드를 시도해 보세요)\n';
+    results += '----------------------------------------------- ---------------------------------';
+    out(results, results.includes('검색 결과 없음') ? 'w' : 'g');
+  }
+  // ── 접속/전송 도구 ──
+  else if (c === 'wget') {
+    const url = arg.replace(/-O\s+\S+\s*/, '').replace(/-q\s*/, '').trim();
+    if (!url) return out('wget: 사용법 — wget <url>', 'e');
+    const page = M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'];
+    if (!page) { out(`wget: unable to resolve host address '${url}' — 404`, 'e'); return; }
+    out(`--${new Date().toTimeString().slice(0,8)}--  ${url}\n접속 ${M.targetIP}:80... 접속됨.\nHTTP 요청 보냄, 응답 대기 중... 200 OK\n길이: ${page.body.length} [text/html]\n저장: 'index.html'\n\nindex.html          100%[==================>]  ${page.body.length}  --.-KB/s    0.0s 소요\n\n'index.html' 저장 완료`, 'g');
+    if (page.reveals && !M.enumDone) { M.enumDone = true; redGoal(1); }
+  }
+  else if (c === 'ftp') {
+    const t = arg.trim();
+    if (!t) return out('ftp: 사용법 — ftp <대상>', 'e');
+    const hasFTP = M.targetPorts.some(p => p.port === 21);
+    if (hasFTP) out(`Connected to ${t}.\n220 (vsFTPd 3.0.5)\nName: anonymous\n331 Please specify the password.\nPassword:\n530 Login incorrect.\nLogin failed.`, 'w');
+    else out(`ftp: connect: ${t} — Connection refused (21/tcp 닫힘).\nnmap으로 열린 포트를 확인하세요.`, 'e');
+  }
+  else if (c === 'nc' || c === 'netcat' || c === 'ncat') {
+    const t = arg.replace(/-[vzn]+\s*/g, '').trim(), parts = t.split(/\s+/), host = parts[0], port = parts[1];
+    if (!host || !port) return out('nc: 사용법 — nc -zv <대상> <포트>', 'e');
+    const isOpen = M.targetPorts.some(p => p.port === parseInt(port) && p.state === 'open');
+    if (isOpen) out(`Connection to ${host} ${port} port [tcp/*] succeeded!`, 'g');
+    else out(`nc: connect to ${host} port ${port} (tcp) failed: Connection refused`, 'e');
+  }
+  else if (c === 'smbclient') {
+    const t = arg.replace(/-L\s*/, '').replace(/-N\s*/, '').trim();
+    if (!t) return out('smbclient: 사용법 — smbclient -L <대상> -N', 'e');
+    const hasSMB = M.targetPorts.some(p => p.port === 445 || p.port === 139);
+    if (hasSMB) out(`\tSharename       Type      Comment\n\t---------       ----      -------\n\tIPC$            IPC       IPC Service (ubuntu-arena)\n\tprint$          Disk      Printer Drivers\nSMB1 disabled -- no workgroup available`, 'g');
+    else out(`smbclient: ${t} — SMB 서비스를 찾을 수 없습니다 (445/139 닫힘).`, 'w');
+  }
+  // ── 시스템 정보 ──
+  else if (c === 'uname') out('Linux kali 6.1.0-kali9-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
+  else if (c === 'ifconfig' || (c === 'ip' && rest[0] === 'addr')) out('eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500\n        inet 10.66.0.9  netmask 255.255.0.0  broadcast 10.66.255.255\n        ether 02:42:0a:42:00:09  txqueuelen 1000  (Ethernet)');
+  else if (c === 'ip' && rest[0] === 'route') out('default via 10.66.0.1 dev eth0\n10.66.0.0/16 dev eth0 proto kernel scope link src 10.66.0.9');
+  else if (c === 'export') out(arg ? '' : 'TERM=xterm-256color\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nHOME=/home/kali\nLOGNAME=kali');
+  else if (c === 'echo') out(arg);
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
