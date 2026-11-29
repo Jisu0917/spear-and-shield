@@ -26,8 +26,33 @@ const CODEX = {
   histcred: { nm: '명령 기록에 남은 비밀', c: '셸 명령 기록(.bash_history)엔 지난 명령이 그대로 남는다. 비번을 명령줄에 쓰면 거기 박제된다 — 환경변수나 비번 프롬프트를 쓰자.' },
   scriptcred: { nm: '스크립트에 박힌 비밀', c: '스크립트에 비번을 하드코딩하면 그 파일을 읽을 수 있는 누구나 비번을 얻는다. 비밀은 금고(vault)·환경변수로 분리.' },
   perm: { nm: '느슨한 파일 권한', c: '민감한 파일이 그룹·전체 읽기로 열려 있으면 권한상승 없이도 새어나간다. 소유자·그룹·others 권한을 최소로.' },
+  portscan: { nm: '포트 스캔의 의미', c: '열린 포트 = 공격 표면. 쓰지 않는 포트를 닫고, 방화벽·IDS로 스캔 자체를 탐지한다.' },
+  enumuser: { nm: '사용자 열거 방지', c: '웹·에러 메시지·직원 목록이 계정을 노출한다. 로그인 실패 메시지를 통일하고 불필요한 정보를 감춘다.' },
+  weakpw: { nm: '약한 비밀번호', c: '사전 공격은 흔한 단어 조합을 순식간에 대입한다. 긴·무작위·고유한 비밀번호 + MFA가 방어의 기본.' },
   decoy: { nm: '미끼(허니팟)의 가치', c: '진짜처럼 보이는 가짜 자격증명을 심어두면, 그걸 쓰는 순간 공격자가 드러난다. 공격자는 단서의 출처·용도를 늘 의심해야 한다.' },
 };
+// MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
+const ATTACK = {
+  recon:      { id: 'T1595',     nm: '능동 스캔',             ds: '포트·서비스를 훑어 공격 표면을 찾는다. 방어: 외부 노출 최소화, 스캔 탐지 규칙.' },
+  cred:       { id: 'T1552.001', nm: '파일 속 자격증명',       ds: '설정·메모에 남은 평문 비번을 줍는다. 방어: 비밀은 금고(vault)·비밀관리로 분리.' },
+  histcred:   { id: 'T1552.003', nm: 'Bash 히스토리 속 비밀',  ds: '명령 기록에 박힌 비번을 줍는다. 방어: 비번을 명령줄에 쓰지 않기, 히스토리 관리.' },
+  scriptcred: { id: 'T1552.001', nm: '스크립트 속 자격증명',   ds: '스크립트에 하드코딩된 비번을 줍는다. 방어: 환경변수·금고로 분리.' },
+  valid:      { id: 'T1078',     nm: '유효 계정',             ds: '훔친 계정으로 정상 로그인한다. 방어: 비번 회전·MFA·이상 로그인 탐지.' },
+  sudo:       { id: 'T1548.003', nm: 'sudo 권한 남용',        ds: 'NOPASSWD·넓은 sudo 규칙으로 root 명령을 실행한다. 방어: 최소 권한 sudoers.' },
+  perm:       { id: 'T1222',     nm: '느슨한 파일 권한',       ds: '민감 파일이 그룹·전체 읽기로 열려 있다. 방어: 소유자·권한을 최소로.' },
+  enum:       { id: 'T1589',     nm: '피해자 정보 수집',       ds: '웹·공개 소스에서 직원 이름·계정을 알아낸다. 방어: 직원 목록 비공개, 불필요한 정보 노출 차단.' },
+  bruteforce: { id: 'T1110',     nm: '무차별 대입',            ds: '사전/패턴으로 비밀번호를 대입 공격한다. 방어: 계정 잠금, MFA, 로그인 속도 제한.' },
+  webdisco:   { id: 'T1083',     nm: '파일·디렉터리 탐색',     ds: '웹 서버의 숨겨진 경로(.env, backup)를 탐색한다. 방어: 불필요 파일 제거, 디렉터리 인덱싱 차단.' },
+  initacc:    { id: 'T1078.001', nm: '기본/유출 계정',         ds: '공개된 기본 비밀번호나 유출된 자격증명으로 접속한다. 방어: 기본 비번 변경, 유출 감시.' },
+};
+const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm' };
+function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
+function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
+  const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'enum', 'bruteforce', 'webdisco', 'initacc'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  return shuf([correct, ...shuf(pool).slice(0, 2)]);
+}
+function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
 function unlock(map, id) { if (map[id]) return false; map[id] = 1; return true; }
 function gainTokens(key, n) { if (G.ach[key]) return 0; G.ach[key] = 1; G.tokens += n; return n; }
 
@@ -57,8 +82,19 @@ function baseFS(extra) {
 // 창 작전: fs + 사용자 비번 + sudo 규칙 + 승리조건(root로 flag 읽기) + 힌트
 const RED = [
   {
-    id: 'r1', side: 'red', lvl: 1, lvlName: '입문', title: '열린 메모',
-    brief: 'ops 계정으로 들어왔어요. 어딘가에 적힌 비밀번호를 찾아 권한을 올리고, /root/flag.txt(보석)를 여세요.',
+    id: 'r1', side: 'red', lvl: 1, lvlName: '입문', title: '첫 모의 침투',
+    brief: '공격 머신(kali)에서 ubuntu-arena 서버를 정찰하고, 취약한 계정으로 접속해, root 권한까지 올라가 보석(flag)을 여세요.',
+    extPhase: {
+      ip: '10.66.1.100', sshUser: 'ops', sshPw: 'sale123',
+      ports: [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }],
+      missionNote: '[ 모의침투 의뢰서 ]\n대상: 훈련 서버 ubuntu-arena (10.66.1.100)\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: 웹 서비스에서 직원 정보를 수집하세요\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 비번을 찾으세요\n5단계: 관리자 권한으로 /root/flag.txt를 읽으세요',
+      webPages: {
+        'http://ubuntu-arena/': { body: '<h1>Arena 훈련 서버</h1><p>관리: ops팀 / backup팀</p><footer>담당: 운영팀 ops, 백업 담당 backup</footer>', reveals: true },
+        'http://ubuntu-arena': { body: '<h1>Arena 훈련 서버</h1><p>관리: ops팀 / backup팀</p><footer>담당: 운영팀 ops, 백업 담당 backup</footer>', reveals: true },
+        'http://10.66.1.100/': { body: '<h1>Arena 훈련 서버</h1><p>관리: ops팀 / backup팀</p><footer>담당: 운영팀 ops, 백업 담당 backup</footer>', reveals: true },
+        'http://10.66.1.100': { body: '<h1>Arena 훈련 서버</h1><p>관리: ops팀 / backup팀</p><footer>담당: 운영팀 ops, 백업 담당 backup</footer>', reveals: true },
+      },
+    },
     start: { user: 'ops', pwd: '/home/ops' },
     users: { ops: { sudo: [] }, backup: { pw: 'arena-Backup-2026', sudo: ['cat /root/flag.txt', '/bin/cat'] } },
     fsExtra: () => ({
@@ -75,27 +111,55 @@ const RED = [
     }),
     hints: {
       0: [
-        { d: '남의 홈 폴더엔 흘린 메모가 있기 마련이에요. 지금 내 위치(/home/ops)의 파일부터 열어봐요. 왼쪽 파일 창에서 폴더·파일을 눌러 둘러봐도 돼요.' },
-        { d: 'notes.txt 라는 메모 안에 backup 계정의 "임시 비번" 한 줄이 적혀 있어요. 그 줄을 찾아요.' },
-        { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: 'cat /home/ops/notes.txt' },
+        { d: '🔎 먼저 대상 서버의 열린 포트를 확인해요. nmap ubuntu-arena 를 실행하세요.' },
+        { d: 'SSH(22)와 HTTP(80) 포트가 열려 있어요. 웹 서비스부터 살펴봐요.' },
+        { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' },
       ],
       1: [
-        { d: 'root로는 바로 못 들어가요 — root의 비밀번호를 모르니까요. 대신 방금 찾은 비번의 주인 계정으로 "갈아타기"를 해요.' },
-        { d: '그 비번의 주인은 backup 계정이에요. su backup 을 치면 비밀번호를 물어봐요 — 메모에서 본 arena-Backup-2026 을 넣어요.' },
-        { d: '이 명령으로 계정을 바꿔요. (물어보면 비번: arena-Backup-2026)', cmd: 'su backup' },
+        { d: '🔎 웹 서비스에 직원 정보가 노출되지 않나요? curl http://ubuntu-arena/ 로 확인해 보세요.' },
+        { d: '웹 페이지에 "ops"와 "backup" 계정 이름이 나와 있어요.' },
+        { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' },
       ],
       2: [
-        { d: 'backup 계정이 root 권한으로 뭘 할 수 있는지부터 확인해요. 그게 마지막 열쇠예요.' },
-        { d: 'sudo -l 을 보면 cat /root/flag.txt 를 root로 실행할 수 있다고 나와요. 그 명령을 sudo로 돌려요.' },
+        { d: '🔎 ops 계정의 비밀번호가 약하지 않을까요? hydra로 시도하거나 직접 추측해 보세요.' },
+        { d: 'ops 계정의 비밀번호는 sale123이에요. ssh ops@ubuntu-arena 로 접속하세요.' },
+        { d: '이 명령으로 SSH 접속해요. (비번: sale123)', cmd: 'ssh ops@ubuntu-arena' },
+      ],
+      3: [
+        { d: '🔎 서버에 들어왔어요! 지금 내 위치(/home/ops)의 파일부터 열어봐요. 누군가 비번을 흘리지 않았는지 조사하세요.' },
+        { d: 'notes.txt 라는 메모 안에 backup 계정의 "임시 비번" 한 줄이 적혀 있어요.' },
+        { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: 'cat /home/ops/notes.txt' },
+      ],
+      4: [
+        { d: '🔎 비번을 찾았어요. root로는 바로 못 가요 — 이 비번의 주인 계정으로 "갈아타기"를 해요.' },
+        { d: 'su backup 을 치면 비밀번호를 물어봐요 — 메모에서 본 arena-Backup-2026 을 넣어요.' },
+        { d: '이 명령으로 계정을 바꿔요. (물어보면 비번: arena-Backup-2026)', cmd: 'su backup' },
+      ],
+      5: [
+        { d: '🔎 backup 계정이 root 권한으로 뭘 할 수 있는지 확인해요. sudo -l 을 쳐 보세요.' },
+        { d: 'sudo -l 에 cat /root/flag.txt 가 있어요. sudo로 돌려요.' },
         { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' },
       ],
     },
-    codex: 'cred', drop: 'keyring',
-    teach: '남의 메모·히스토리·설정에 남은 비밀번호 한 줄이 가장 흔한 침투 경로예요. 평문 비밀은 파일에 두지 않기.',
+    codex: 'cred', drop: 'keyring', chain: ['recon', 'enum', 'initacc', 'cred', 'valid', 'sudo'], rootTech: 'sudo',
+    teach: '모의 침투는 정찰 → 사용자 열거 → 초기 침투 → 권한 상승 순으로 진행돼요. 각 단계마다 방어 기회가 있어요.',
   },
   {
     id: 'r2', side: 'red', lvl: 2, lvlName: '중급', title: '넓게 열린 sudo',
-    brief: '이번엔 비번이 설정 파일에 숨어 있어요. db 설정에서 자격증명을 찾아 계정을 갈아타고, sudo 설정의 틈으로 root가 되세요.',
+    brief: '공격 머신에서 ubuntu-arena를 정찰하고 접속해요. 이번엔 비번이 설정 파일에 숨어 있어요. 찾아서 권한을 올리세요.',
+    extPhase: {
+      ip: '10.66.2.55', sshUser: 'ops', sshPw: 'patch42',
+      ports: [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }, { port: 3306, state: 'filtered', svc: 'mysql' }],
+      missionNote: '[ 모의침투 의뢰서 ]\n대상: 빌드 서버 ubuntu-arena (10.66.2.55)\n목표: /root/flag.txt 획득\n\n정찰부터 시작하세요. nmap → curl → ssh',
+      webPages: {
+        'http://ubuntu-arena/': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
+        'http://ubuntu-arena': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
+        'http://10.66.2.55/': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
+        'http://10.66.2.55': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
+        'http://ubuntu-arena/.env': { body: 'DB_HOST=10.66.10.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
+        'http://10.66.2.55/.env': { body: 'DB_HOST=10.66.10.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
+      },
+    },
     start: { user: 'ops', pwd: '/home/ops' },
     users: { ops: { sudo: [] }, deploy: { pw: 'Deploy#arena91', sudo: ['ALL'] } },
     fsExtra: () => ({
@@ -108,22 +172,37 @@ const RED = [
     }),
     hints: {
       0: [
-        { d: '이번엔 비번이 사람 메모가 아니라 "설정 파일"에 숨어 있어요. 내 홈의 readme.txt 에 어디를 보라는 힌트가 있어요.' },
+        { d: '🔎 nmap ubuntu-arena 로 열린 포트를 확인하세요.' },
+        { d: 'SSH(22), HTTP(80), MySQL(3306·filtered) 포트가 보여요.' },
+        { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' },
+      ],
+      1: [
+        { d: '🔎 curl http://ubuntu-arena/ 로 웹 페이지를 확인해 보세요.' },
+        { d: '웹 페이지에 ops, deploy 계정 이름이 나와 있어요.' },
+        { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' },
+      ],
+      2: [
+        { d: '🔎 웹에 설정 파일이 노출되지 않았나요? .env를 확인해 보세요.' },
+        { d: 'curl http://ubuntu-arena/.env 에 SSH 접속 정보가 있어요.' },
+        { d: '이 명령으로 SSH 접속해요. (비번: patch42)', cmd: 'ssh ops@ubuntu-arena' },
+      ],
+      3: [
+        { d: '🔎 서버에 들어왔어요. 이번엔 비번이 "설정 파일"에 숨어 있어요. readme.txt를 확인해 보세요.' },
         { d: '/etc/arena/db.conf 안에 deploy 계정의 임시 비번이 주석으로 적혀 있어요.' },
         { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: 'cat /etc/arena/db.conf' },
       ],
-      1: [
-        { d: '찾은 비번의 주인은 deploy 계정이에요. 그 계정으로 갈아타요. (root는 비번을 모르니 직접 못 가요.)' },
+      4: [
+        { d: '🔎 찾은 비번의 주인은 deploy 계정이에요. su deploy 로 갈아타요.' },
         { d: 'su deploy 를 치고 비밀번호 Deploy#arena91 을 넣어요.' },
         { d: '이 명령으로 계정을 바꿔요. (물어보면 비번: Deploy#arena91)', cmd: 'su deploy' },
       ],
-      2: [
-        { d: 'deploy가 sudo로 뭘 할 수 있는지 확인해요.' },
-        { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' },
+      5: [
+        { d: '🔎 deploy가 sudo로 뭘 할 수 있는지 확인해요. sudo -l 을 쳐 보세요.' },
+        { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻.' },
         { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' },
       ],
     },
-    codex: 'sudo', drop: 'keyring',
+    codex: 'sudo', drop: 'keyring', chain: ['recon', 'enum', 'webdisco', 'cred', 'valid', 'sudo'], rootTech: 'sudo',
     teach: 'sudo가 (ALL)처럼 넓으면 그 계정이 사실상 root예요. 꼭 필요한 명령만, 사람별로 좁게 주는 게 방어의 핵심.',
   },
 ];
@@ -135,13 +214,13 @@ const BLUE = [
     brief: '창이 ops 계정으로 들어와 root를 노려요. 신호를 읽고 단계마다 올바른 방어를 고르세요. 침투 게이지가 가득 차기 전에 막아야 해요.',
     rise: 1.5, // 초당 게이지 상승(%)
     stages: [
-      { name: '정찰', sig: [{ src: 'suricata', k: 'attack', t: 'ET SCAN SSH 로그인 시도 다수 10.66.0.9 → ops' }, { src: 'wazuh', k: 'normal', t: 'rule 5501 · ops 세션 열림(정상 시간대)' }],
+      { name: '정찰', tech: 'recon', sig: [{ src: 'suricata', k: 'attack', t: 'ET SCAN SSH 로그인 시도 다수 10.66.0.9 → ops' }, { src: 'wazuh', k: 'normal', t: 'rule 5501 · ops 세션 열림(정상 시간대)' }],
         q: '지금은 무슨 단계인가요?', correct: 'watch', acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: 'ops 계정 즉시 잠금', ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응. 서비스가 멈춰요.' }],
         pass: '출발지를 확보했어요. 다음 신호를 주시.' },
-      { name: '자격증명 접근', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 100210 · ops가 /home/ops/notes.txt·.bash_history 연속 열람' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
+      { name: '자격증명 접근', tech: 'cred', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 100210 · ops가 /home/ops/notes.txt·.bash_history 연속 열람' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
         q: 'ops가 비밀번호가 담긴 파일을 뒤지고 있어요. 무엇을?', correct: 'rotate', acts: [{ v: 'rotate', t: 'notes 속 backup 임시 비번 폐기·회전', ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요. 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 세션 안. IP 차단으론 내부 이동을 못 막아요.' }],
         pass: '임시 비번을 폐기했어요. 창의 다음 수를 끊었어요.' },
-      { name: '권한 상승', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5402 · su backup 시도 후 sudo -l 실행' }, { src: 'wazuh', k: 'attack', t: 'rule 5403 · sudo 규칙에 NOPASSWD cat 발견' }],
+      { name: '권한 상승', tech: 'sudo', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5402 · su backup 시도 후 sudo -l 실행' }, { src: 'wazuh', k: 'attack', t: 'rule 5403 · sudo 규칙에 NOPASSWD cat 발견' }],
         q: 'backup으로 갈아타 sudo로 flag를 읽으려 해요. 지금 막을 모션은?', correct: 'fix_sudo', acts: [{ v: 'fix_sudo', t: 'backup의 NOPASSWD sudo 규칙 제거 + 세션 종료', ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 backup 세션. 문제는 sudo 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람이에요. 지금 끊어야 해요.' }],
         pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
     ],
@@ -159,7 +238,7 @@ const BLUE = [
         { d: 'backup의 NOPASSWD sudo 규칙을 제거하고 세션을 종료하세요.' },
       ],
     },
-    codex: 'respond', drop: 'shield',
+    codex: 'respond', drop: 'shield', chain: ['recon', 'cred', 'sudo'],
     teach: '같은 "성공 로그"라도 단계가 달라요. 정찰엔 관찰, 자격증명 접근엔 비번 회전, 권한상승엔 세션 차단 — 단계에 맞는 모션이 승패를 가릅니다.',
   },
   {
@@ -167,13 +246,13 @@ const BLUE = [
     brief: '정상 트래픽(잡음)에 공격 신호가 섞여 들어와요. 오탐을 피하면서 진짜 공격 단계만 골라 막으세요.',
     rise: 2,
     stages: [
-      { name: '정찰', sig: [{ src: 'suricata', k: 'normal', t: 'HTTP 200 /static/app.css (정상 사용자)' }, { src: 'suricata', k: 'attack', t: 'ET SCAN 포트 스윕 22,80,389,445,3306 ← 10.66.0.9' }, { src: 'wazuh', k: 'normal', t: 'rule 5715 · cron 정상 실행' }],
+      { name: '정찰', tech: 'recon', sig: [{ src: 'suricata', k: 'normal', t: 'HTTP 200 /static/app.css (정상 사용자)' }, { src: 'suricata', k: 'attack', t: 'ET SCAN 포트 스윕 22,80,389,445,3306 ← 10.66.0.9' }, { src: 'wazuh', k: 'normal', t: 'rule 5715 · cron 정상 실행' }],
         q: '진짜 공격 신호에 맞는 대응은?', correct: 'watch', acts: [{ v: 'watch', t: '스캔 출발지 관찰·태깅', ok: true }, { v: 'block_all', t: '389/445 포트 전부 차단', ok: false, why: '정상 서비스도 끊겨요. 아직 관찰 단계.' }, { v: 'ignore', t: '전부 무시', ok: false, why: '포트 스윕은 분명한 정찰 신호예요.' }],
         pass: '정상 잡음과 스캔을 구분했어요.' },
-      { name: '자격증명 접근', sig: [{ src: 'wazuh', k: 'normal', t: 'rule 5501 · deploy 야간 배포(승인됨)' }, { src: 'wazuh', k: 'attack', t: 'rule 100211 · /etc/arena/db.conf 열람 → 평문 비번 노출' }],
+      { name: '자격증명 접근', tech: 'cred', sig: [{ src: 'wazuh', k: 'normal', t: 'rule 5501 · deploy 야간 배포(승인됨)' }, { src: 'wazuh', k: 'attack', t: 'rule 100211 · /etc/arena/db.conf 열람 → 평문 비번 노출' }],
         q: '설정 파일에서 공용 비번이 읽혔어요. 지금은?', correct: 'rotate', acts: [{ v: 'rotate', t: 'db.conf 비번 회전 + 파일 권한 강화', ok: true }, { v: 'watch', t: '관찰', ok: false, why: '곧 그 비번으로 deploy로 갈아타요.' }, { v: 'lock_deploy', t: 'deploy 계정 잠금', ok: false, why: '승인된 야간 배포까지 멈춰요. 먼저 비번·권한을 조치.' }],
         pass: '노출된 비번을 회전하고 설정 파일을 잠갔어요.' },
-      { name: '권한 상승', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5404 · deploy sudo (ALL) 로 root 명령 실행' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
+      { name: '권한 상승', tech: 'sudo', sig: [{ src: 'wazuh', k: 'attack', t: 'rule 5404 · deploy sudo (ALL) 로 root 명령 실행' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health' }],
         q: 'deploy의 넓은 sudo로 root가 되려 해요. 마지막 방어는?', correct: 'narrow_sudo', acts: [{ v: 'narrow_sudo', t: 'deploy sudo (ALL) 회수 + 세션 종료', ok: true }, { v: 'rotate', t: '비번 또 회전', ok: false, why: '이미 세션 내부. 문제는 (ALL) 권한이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람. 지금 끊어야 해요.' }],
         pass: '🛡️ (ALL) 권한을 회수하고 세션을 끊었어요. 보석 사수!' },
     ],
@@ -191,7 +270,7 @@ const BLUE = [
         { d: 'deploy의 sudo (ALL) 권한을 회수하고 세션을 종료하세요.' },
       ],
     },
-    codex: 'detect', drop: 'siem',
+    codex: 'detect', drop: 'siem', chain: ['recon', 'cred', 'sudo'],
     teach: '좋은 탐지는 오탐을 줄이는 데서 시작해요. 정상 잡음을 치지 않고 진짜 공격 연쇄(정찰→자격증명→권한상승)만 끊는 연습이 관제의 핵심.',
   },
 ];
@@ -249,6 +328,43 @@ const FLAWS = {
   perm: { nm: '느슨한 파일 권한',   codex: 'perm', win: 'cat /root/flag.txt',      sudo: [],            rootRead: true },
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
+
+// 외부 단계(정찰 → 사용자 열거 → 초기 침투) 데이터 생성
+const ACCESS_TYPES = ['webenv', 'brute', 'backup'];
+function genExtPhase(c) {
+  const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
+  const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
+  const accessType = ACCESS_TYPES[Math.floor(rng() * ACCESS_TYPES.length)];
+  const sshUser = foot.u, sshPwWords = th.words, w1 = sshPwWords[Math.floor(rng() * sshPwWords.length)], w2 = sshPwWords[Math.floor(rng() * sshPwWords.length)];
+  const sshPw = w1.toLowerCase() + (100 + Math.floor(rng() * 900));
+  const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><footer>담당: ${foot.who}(${foot.u}), ${tgt.who}(${tgt.u})</footer>`;
+  const webPages = {};
+  webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: true };
+  if (accessType === 'webenv') {
+    webPages['http://ubuntu-arena/.env'] = webPages['http://' + ip + '/.env'] = { body: '# ' + org + ' config\nDB_HOST=10.66.10.34\nSSH_USER=' + sshUser + '\nSSH_PASS=' + sshPw + '\n# TODO: vault로 옮기기', reveals: false };
+  } else if (accessType === 'backup') {
+    webPages['http://ubuntu-arena/backup/credentials.txt'] = webPages['http://' + ip + '/backup/credentials.txt'] = { body: org + ' 서버 접속 정보(임시)\n' + sshUser + ' / ' + sshPw + '\n※ 보안팀 확인 후 삭제할 것', reveals: false };
+  }
+  const ports = [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }];
+  if (rng() > .5) ports.push({ port: 3306, state: 'filtered', svc: 'mysql' });
+  if (rng() > .6) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' });
+  const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: 웹 서비스(curl)에서 직원 정보를 수집하세요\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
+  return { ip, ports, webPages, sshUser, sshPw, accessType, missionNote,
+    hints: {
+      0: [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }],
+      1: [{ d: '🔎 웹 서비스에서 직원 정보가 노출되진 않나요? curl로 웹 페이지를 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/ 를 보면 직원 이름과 계정이 표시돼 있어요.' }, { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' }],
+      2: accessType === 'brute'
+        ? [{ d: '🔎 사용자 이름을 알았으니, 약한 비밀번호를 사전 공격으로 찾아보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 비밀번호를 크랙할 수 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }]
+        : accessType === 'webenv'
+        ? [{ d: '🔎 웹 서버에 설정 파일(.env)이 노출되진 않나요? curl로 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/.env 에 SSH 접속 정보가 평문으로 적혀 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }]
+        : [{ d: '🔎 웹에 백업 파일이나 임시 파일이 남아 있지 않나요? dirb로 숨겨진 경로를 탐색해 보세요.' }, { d: 'dirb http://ubuntu-arena/ → /backup/credentials.txt 에 접속 정보가 있어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }],
+    },
+    codexes: ['portscan', 'enumuser', 'weakpw'],
+    chain: ['recon', 'enum', accessType === 'brute' ? 'bruteforce' : accessType === 'webenv' ? 'webdisco' : 'webdisco'],
+    accessTech: accessType === 'brute' ? 'bruteforce' : 'webdisco',
+  };
+}
+
 function caseCore(seed, opt) {
   const rng = seedRng('case:' + seed), pick = a => a[Math.floor(rng() * a.length)];
   const th = pick(THEMES), org = pick(th.orgs), foot = pick(th.foot), tgt = pick(th.targets), other = th.targets.find(t => t.u !== tgt.u) || th.targets[0];
@@ -298,23 +414,29 @@ function genCase(seed, opt) {
   };
   const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: FL.reduce((a, k) => a.concat(FLAWS[k].sudo), []) }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
   const spot0 = {
-    memo: [{ d: `남의 홈 폴더엔 흘린 메모가 있기 마련이에요. 지금 내 위치(${home})의 파일부터 열어봐요. 왼쪽 파일 창에서 눌러 봐도 돼요.` }, { d: `${memoFile} 라는 메모 안에 ${tgt.u} 계정의 "임시 비번" 한 줄이 적혀 있어요.` }, { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: `cat ${home}/${memoFile}` }],
-    conf: [{ d: '이번엔 비번이 사람 메모가 아니라 "설정 파일"에 숨어 있어요. 내 홈의 readme.txt 에 어디를 보라는 힌트가 있어요.' }, { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` }, { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
-    hist: [{ d: '방금 친 명령들은 ~/.bash_history 에 그대로 남아요. 전에 누가 친 명령에 비번이 섞여 있을 수 있어요.' }, { d: `${home}/.bash_history 를 보면 mysql 접속 명령에 ${tgt.u}의 비번이 -p 뒤에 붙어 있어요.` }, { d: '이 명령으로 명령 기록을 열어 비번을 확인해요.', cmd: 'cat ~/.bash_history' }],
-    script: [{ d: `백업은 ${scriptPath} 스크립트가 돌려요. 내 홈 readme.txt 에 위치가 적혀 있어요.` }, { d: `${scriptPath} 안에 접속 비번이 PASS= 로 하드코딩돼 있어요.` }, { d: '이 명령으로 스크립트를 열어 비번을 확인해요.', cmd: `cat ${scriptPath}` }],
+    memo: [{ d: `🔎 어디부터 조사할까요? 먼저 whoami·id 로 내가 누구인지 보고, 지금 계정의 홈(${home})에 남이 흘린 게 없는지 ls 로 훑어봐요. 비밀은 보통 사람이 적어 둔 곳에 있어요.` }, { d: `${memoFile} 라는 메모 안에 ${tgt.u} 계정의 "임시 비번" 한 줄이 적혀 있어요.` }, { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: `cat ${home}/${memoFile}` }],
+    conf: [{ d: '🔎 사람 메모엔 없네요. 서비스는 어딘가의 "설정 파일"로 DB에 붙어요. 내 홈의 안내문(readme)이나 /etc 아래 설정을 조사해 접속 정보가 새는지 보세요.' }, { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` }, { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
+    hist: [{ d: '🔎 파일엔 안 보이면, 사람이 "쳤던 명령"을 봐요. 셸은 지난 명령을 숨김 파일(ls -a 로 보이는 .bash_history)에 남겨요. 거기 비번이 섞여 있을지 조사해 보세요.' }, { d: `${home}/.bash_history 를 보면 mysql 접속 명령에 ${tgt.u}의 비번이 -p 뒤에 붙어 있어요.` }, { d: '이 명령으로 명령 기록을 열어 비번을 확인해요.', cmd: 'cat ~/.bash_history' }],
+    script: [{ d: '🔎 자동화 스크립트는 남이 접속하려고 비번을 적어 두기 쉬워요. 백업·배포 스크립트(/opt 아래나 readme가 가리키는 곳)를 조사해 하드코딩된 비번이 없는지 보세요.' }, { d: `${scriptPath} 안에 접속 비번이 PASS= 로 하드코딩돼 있어요.` }, { d: '이 명령으로 스크립트를 열어 비번을 확인해요.', cmd: `cat ${scriptPath}` }],
   }[spotK];
   const flaw2 = {
-    all: [{ d: `${tgt.u} 계정이 root 권한으로 뭘 할 수 있는지부터 확인해요.` }, { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
-    cat: [{ d: `${tgt.u} 계정이 sudo로 뭘 할 수 있는지 확인해요.` }, { d: 'sudo -l 에 /bin/cat 이 있어요 — "읽기 전용"처럼 보여도 root로 cat 하면 어떤 파일이든 읽혀요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
-    perm: [{ d: `${tgt.u} 계정이 sudo로 뭘 할 수 있는지 확인해요.` }, { d: 'sudo 권한이 없네요. 대신 /root/flag.txt 의 파일 권한이 느슨해서 이 계정도 그냥 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 바로 열어요. (sudo 없이)', cmd: 'cat /root/flag.txt' }],
+    all: [{ d: `🔎 계정을 바꿨어요. 이 계정은 root로 뭘 할 수 있을까요? 권한상승의 첫 수는 "내 권한 조사"예요 — sudo -l 로 확인해 보세요.` }, { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
+    cat: [{ d: `🔎 이 계정은 root로 뭘 할 수 있을까요? sudo -l 로 허용된 명령을 조사해, 민감 파일을 읽을 틈이 있는지 보세요.` }, { d: 'sudo -l 에 /bin/cat 이 있어요 — "읽기 전용"처럼 보여도 root로 cat 하면 어떤 파일이든 읽혀요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
+    perm: [{ d: `🔎 이 계정의 권한을 조사해요. sudo -l 로 봤는데 아무것도 없다면? 그땐 flag 파일 자체의 권한(ls -l)이 느슨하지 않은지 보세요.` }, { d: 'sudo 권한이 없네요. 대신 /root/flag.txt 의 파일 권한이 느슨해서 이 계정도 그냥 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 바로 열어요. (sudo 없이)', cmd: 'cat /root/flag.txt' }],
   }[flawK];
   const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
+  const ext = cfg ? null : genExtPhase(c);
+  const extHints = ext ? ext.hints : {};
+  const allHints = ext ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 5: flaw2 }
+    : { 0: spot0, 1: [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 2: flaw2 };
+  const fullChain = ext ? [...ext.chain, SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]] : [SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]];
+  const fullCodexes = ext ? [...ext.codexes, ...codexes] : codexes;
   return {
     id: 'rx', random: true, daily: c.daily, challenge: !!cfg, code: opt && opt.code, seed, caseNo: c.caseNo, org, side: 'red', lvl: 2, lvlName: cfg ? '도전장' : c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
-      : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc}의 모의침투 의뢰예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 흘린 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.`,
-    start: { user: foot.u, pwd: home }, users, fsExtra, hints: { 0: spot0, 1: [{ d: 'root로는 바로 못 들어가요 — root의 비밀번호를 모르니까요. 대신 방금 찾은 비번의 주인 계정으로 "갈아타기"를 해요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 2: flaw2 },
-    codexes, teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws },
+      : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
+    extPhase: ext, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
+    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.sshUser+'@ssh' : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser },
   };
 }
 
@@ -335,12 +457,13 @@ function genBlueCase(seed, opt) {
   const sp = B_SPOT[spotK], fl = B_FLAW[flawK], N = () => ({ src: c.pick(['wazuh', 'suricata']), k: 'normal', t: c.noise() });
   const stage1sig = [N(), { src: 'wazuh', k: 'attack', t: sp.sig(c) }];
   if (hard) stage1sig.push({ src: 'wazuh', k: 'attack', t: `rule 100099 · 미끼 계정(${hpUser}) 로그인 시도 — 허니팟 경보` });
+  const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = flawK === 'perm' ? 'perm' : 'sudo';
   const stages = [
-    { name: '정찰', sig: [{ src: 'suricata', k: 'attack', t: `ET SCAN 포트 스윕 22,80,389,3306 ← 10.66.0.9 → ${foot.u}` }, N(), N()], q: '지금은 무슨 단계인가요?',
+    { name: '정찰', tech: 'recon', sig: [{ src: 'suricata', k: 'attack', t: `ET SCAN 포트 스윕 22,80,389,3306 ← 10.66.0.9 → ${foot.u}` }, N(), N()], q: '지금은 무슨 단계인가요?',
       acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: `${foot.u} 계정 즉시 잠금`, ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: '출발지를 확보했어요. 다음 신호를 주시하세요.' },
-    { name: '자격증명 접근', sig: stage1sig, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
+    { name: '자격증명 접근', tech: CRED_TECH, sig: stage1sig, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
       acts: [{ v: 'rotate', t: sp.act(c), ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요 — 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 내부 세션 — IP 차단으론 못 막아요.' }], pass: sp.pass(c) },
-    { name: '권한 상승', sig: [{ src: 'wazuh', k: 'attack', t: fl.sig(c) }, N()], q: 'root가 되기 직전이에요. 마지막 방어는?',
+    { name: '권한 상승', tech: FLW_TECH, sig: [{ src: 'wazuh', k: 'attack', t: fl.sig(c) }, N()], q: 'root가 되기 직전이에요. 마지막 방어는?',
       acts: [{ v: 'fix', t: fl.act(c), ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 세션 안 — 문제는 권한 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람 — 지금 끊어야 해요.' }], pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
   ];
   const hints = { 0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
@@ -349,7 +472,7 @@ function genBlueCase(seed, opt) {
   return {
     id: 'bx', random: true, daily: c.daily, seed, caseNo: c.caseNo, org, side: 'blue', lvl: 2, lvlName: c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 관제 당번이에요. 창이 ${foot.u} 계정으로 들어왔어요. 정상 신호 사이에서 공격만 짚어 단계마다 올바른 방어로 막으세요.`,
-    rise: 2, stages, hints, codexes: ['detect', 'respond'], teach: CODEX.respond.c, route: `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`, sol: { spot: spotK, flaw: flawK },
+    rise: 2, stages, hints, codexes: ['detect', 'respond'], chain: ['recon', { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`, sol: { spot: spotK, flaw: flawK },
   };
 }
 
@@ -571,7 +694,7 @@ const HOW = {
   blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
-function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); }
+function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -620,29 +743,57 @@ function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 �
 function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
 /* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
-const RED_GOALS = ['자격증명 찾기', '권한 올리기(su/sudo)', '/root/flag.txt 열기'];
-const CMDS = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
-const CHIPS = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
-function startRed(m) {
-  M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
-  M.decoys = new Set((m.sol && m.sol.decoyPws) || []); // 자리별 미끼 비번(도전장) + 글로벌 허니팟(무한/오늘, 쉬움 제외)
+const RED_GOALS_EXT = ['정찰', '사용자 열거', '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성'];
+const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취'];
+function redGoals() { return M.def.extPhase ? RED_GOALS_EXT : RED_GOALS_INT; }
+function goalN() { return redGoals().length; }
+const CMDS_EXT = ['help', 'nmap', 'curl', 'dirb', 'ssh', 'hydra', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear'];
+const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
+let CMDS = CMDS_INT;
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'dirb http://ubuntu-arena/', 'ssh ', 'help'];
+const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
+function enterInternal(m) {
+  M.phase = 'int'; M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
   if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
-  M.user = m.start.user; M.pwd = m.start.pwd; M.hist = []; M.hi = 0; M.ustack = []; M.won = false; M.lost = false;
-  M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK; // 추적도 %/초 (난이도 반영)
-  byId('openFiles').hidden = false; byId('openSoc').hidden = true; byId('openTerm').hidden = false;
-  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(0); renderGoals(RED_GOALS, 0); setRings(3); ringTint(0xf2b33d); updateGuide();
-  byId('tout').innerHTML = line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
-  byId('chips').innerHTML = CHIPS.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
-  byId('tin').type = 'text'; byId('tin').value = ''; setPrompt(); renderFiles(M.pwd);
-  if (innerWidth > 760) openWin('winFiles'); openWin('winTerm');
+  M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
+  CMDS = CMDS_INT;
+  byId('openFiles').hidden = false;
+  byId('chips').innerHTML = CHIPS_INT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@ubuntu-arena 에 들어왔어요.`, 'g');
+  byId('tout').innerHTML += line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
+  setPrompt(); renderFiles(M.pwd);
+  if (innerWidth > 760) openWin('winFiles');
+  toast('🔓 서버 접속 완료! 이제 root까지의 길을 찾으세요');
+}
+function startRed(m) {
+  M.hist = []; M.hi = 0; M.won = false; M.lost = false;
+  M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK;
+  byId('openSoc').hidden = true; byId('openTerm').hidden = false;
+  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(0); renderGoals(redGoals(), 0); setRings(goalN()); ringTint(0xf2b33d); updateGuide();
+  byId('tin').type = 'text'; byId('tin').value = '';
+  if (m.extPhase) {
+    M.phase = 'ext'; M.user = 'kali'; M.pwd = '/home/kali'; M.ustack = [];
+    M.fs = { t: 'd', own: 'root', children: { home: D({ kali: { t: 'd', own: 'kali', children: { 'mission.txt': F('kali', 'all', m.extPhase.missionNote) } } }) } };
+    M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports; M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
+    CMDS = CMDS_EXT;
+    byId('openFiles').hidden = true;
+    byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+    byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, dirb, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
+    setPrompt();
+  } else {
+    enterInternal(m);
+    byId('tout').innerHTML = line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
+  }
+  openWin('winTerm');
   mTimer = setInterval(redTick, 100);
-  toast('📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
+  toast(m.extPhase ? '🔭 공격 머신에서 정찰을 시작하세요' : '📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
 }
 function redTick() { if (!M || M.won || M.lost) return; M.trace = Math.min(100, M.trace + M.rate * .1); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
 function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
-function redGoal(i) { // 목표 하나 달성 → 보석을 감싼 잠금 고리가 하나 풀린다
-  if (M.goal > i) return; M.goal = i + 1; renderGoals(RED_GOALS, M.goal); setRings(3 - M.goal); M.trace = Math.max(0, M.trace - 8); SFX.brk();
-  if (i < 2) toast('🔓 ' + RED_GOALS[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
+function redGoal(i) {
+  if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal); M.trace = Math.max(0, M.trace - 5); SFX.brk();
+  if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
 }
 function resolve(path) { // 절대경로 노드 반환
   const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
@@ -660,7 +811,8 @@ function canWrite(dp, dn) { return M.user === 'root' || dn.own === M.user || dp 
 function onRead(path, node) { // 파일을 실제로 읽었을 때: 목표 진행 판정
   if (!M || M.won || M.lost || !canRead(node)) return;
   if (path === '/root/flag.txt') { M.won = true; winRed(); return; }
-  if (M.goal === 0 && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(0);
+  const credGoal = M.def.extPhase ? 3 : 0;
+  if (M.goal <= credGoal && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(credGoal);
 }
 // 파일 탐색기
 function renderFiles(path) {
@@ -690,13 +842,13 @@ byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmd
 function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
 // 터미널
 function line(s, cls) { return `<span class="${cls || ''}">${s}</span>\n`; }
-function setPrompt() { const tag = M.user === 'root' ? '#' : '$'; byId('tprompt').textContent = `${M.user}@ubuntu-arena:${M.pwd}${tag}`; }
+function setPrompt() { if (M.phase === 'ext') { byId('tprompt').textContent = 'kali@attacker:~$ '; return; } const tag = M.user === 'root' ? '#' : '$'; byId('tprompt').textContent = `${M.user}@ubuntu-arena:${M.pwd}${tag}`; }
 function tprint(s, cls) { const o = byId('tout'); o.innerHTML += (cls ? line(esc(s), cls) : esc(s) + '\n'); o.scrollTop = o.scrollHeight; }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += `<span class="p">${esc(byId('tprompt').textContent)}</span> ${esc(cmd)}\n`;
-  exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
+  if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
 }
 function makeNode(c, arg, dir) { // touch / mkdir
   if (!arg) return tprint(`${c}: 이름을 적어주세요 (예: ${c} ${dir ? 'work' : 'memo.txt'})`, 'e');
@@ -718,10 +870,82 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
   else dn.children[nm] = { t: 'f', own: M.user, read: 'all', mine: 1, content: txt };
   refreshFiles();
 }
+function execExt(cmd) {
+  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
+  const out = (s, cls) => tprint(s, cls);
+  if (c === 'help') out('정찰    : nmap <대상>\n수집    : curl <url> · dirb <url>\n침투    : ssh <user>@<host> · hydra -l <user> -P wordlist ssh://<host>\n기본    : ls · cat <file> · pwd · whoami · id · history · clear\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  else if (c === 'clear') byId('tout').innerHTML = '';
+  else if (c === 'whoami') out('kali');
+  else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
+  else if (c === 'pwd') out(M.pwd);
+  else if (c === 'history') out(M.hist.map((h, i) => ` ${i + 1}  ${h}`).join('\n'));
+  else if (c === 'nmap') {
+    const t = arg.trim() || '';
+    if (!t) return out('nmap: 대상을 적어주세요 (예: nmap ubuntu-arena)', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`nmap: ${t} — 호스트를 찾을 수 없습니다. 대상: ubuntu-arena 또는 ${M.targetIP}`, 'e');
+    const hdr = `Starting Nmap scan of ${t} (${M.targetIP})\nPORT      STATE     SERVICE`;
+    const rows = M.targetPorts.map(p => `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`);
+    out(hdr + '\n' + rows.join('\n') + `\n\nNmap done: 1 IP address (1 host up) scanned`, 'g');
+    M.nmapDone = true; redGoal(0);
+  }
+  else if (c === 'curl') {
+    const url = arg.replace(/^['"]|['"]$/g, '').trim();
+    if (!url) return out('curl: URL을 적어주세요 (예: curl http://ubuntu-arena/)', 'e');
+    const page = M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'];
+    if (!page) { out(`curl: (7) Failed to connect to ${url} — 404 Not Found`, 'e'); return; }
+    out(page.body);
+    if (page.reveals && !M.enumDone) { M.enumDone = true; redGoal(1); }
+  }
+  else if (c === 'dirb') {
+    const base = arg.replace(/^['"]|['"]$/g, '').trim();
+    if (!base) return out('dirb: URL을 적어주세요 (예: dirb http://ubuntu-arena/)', 'e');
+    const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : '/'; });
+    const unique = [...new Set(found)].sort();
+    out(`----- DIRB v2.22 -----\nURL_BASE: ${base}\nWORDLIST: /usr/share/dirb/common.txt\n\n---- Scanning URL: ${base} ----\n` + unique.map(p => `+ ${base.replace(/\/$/, '')}${p} (CODE:200|SIZE:${100 + Math.floor(Math.random() * 500)})`).join('\n') + `\n\n---- END ----`, 'g');
+  }
+  else if (c === 'hydra') {
+    const lm = arg.match(/-l\s+(\S+)/), pm = arg.match(/-P\s+(\S+)/), hm = arg.match(/ssh:\/\/(\S+)/);
+    if (!lm || !hm) return out('hydra: 사용법 — hydra -l <user> -P <wordlist> ssh://<host>', 'e');
+    const user = lm[1], host = hm[1];
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`hydra: 대상 ${host}에 접근할 수 없습니다`, 'e');
+    if (user !== M.sshUser) { out(`[DATA] attacking ssh://${host}:22/ with login "${user}"\n[STATUS] 42 tries, 0 found\n0 of 1 target completed, 0 valid password found`, 'w'); return; }
+    out(`Hydra v9.4 starting...\n[DATA] attacking ssh://${host}:22/ with login "${user}"\n[22][ssh] host: ${host}  login: ${user}  password: ${M.sshPw}\n1 of 1 target successfully completed, 1 valid password found`, 'g');
+  }
+  else if (c === 'ssh') {
+    const m = arg.match(/^(\S+)@(\S+)/);
+    if (!m) return out('ssh: 사용법 — ssh <user>@<host> (예: ssh ops@ubuntu-arena)', 'e');
+    const user = m[1], host = m[2];
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`ssh: ${host}에 연결할 수 없습니다 — Connection refused`, 'e');
+    if (user !== M.sshUser) return out(`ssh: ${user}@${host}: Permission denied (publickey,password)`, 'e');
+    askPw(`${user}@${host}'s password: `, pw => {
+      if (pw === M.sshPw) { redGoal(2); enterInternal(M.def); }
+      else { out(`Permission denied, please try again.`, 'e'); noise(5); }
+    });
+  }
+  else if (c === 'ls') {
+    const p = abspath(arg || '.'), n = resolve(p);
+    if (!n || n.t !== 'd') return out(`ls: ${arg || '.'}: 그런 디렉터리가 없습니다`, 'e');
+    const names = Object.entries(n.children).map(([k, v]) => v.t === 'd' ? k + '/' : k);
+    out(names.join('  ') || '(빈 디렉터리)');
+  }
+  else if (c === 'cat') {
+    if (!arg) return out('cat: 읽을 파일을 적어주세요 (예: cat mission.txt)', 'e');
+    const p = abspath(arg), n = resolve(p);
+    if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e');
+    else if (n.t !== 'f') out(`cat: ${arg}: 디렉터리입니다`, 'e');
+    else out(n.content);
+  }
+  else if (c === 'cd') {
+    const p = abspath(arg || '/home/kali'), n = resolve(p);
+    if (!n || n.t !== 'd') return out(`cd: ${arg}: 그런 디렉터리가 없습니다`, 'e');
+    M.pwd = p; setPrompt();
+  }
+  else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
+}
 function exec(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/)?bin\//, '');
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> -name <x>\n내 정보 : whoami · id · history · clear\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: root가 되어 /root/flag.txt 를 읽기(=보석을 열기).', 'g');
+  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> -name <x>\n내 정보 : whoami · id · history · clear\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'pwd') out(M.pwd);
   else if (c === 'whoami') out(M.user);
@@ -741,7 +965,7 @@ function exec(cmd) {
     if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
     if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => {
       if (pw === def.pw && def.trap) { M.trapped = true; out('🍯 미끼(허니팟) 계정이에요! 이 계정은 방패가 감시 중 — 접속하자마자 경보가 울렸어요. 추적도가 크게 올랐어요.\n→ 진짜 단서는 "임시로 넘겨받은" 계정이에요. 파일의 주인·용도를 다시 보세요.', 'e'); noise(24); return; }
-      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); return; }
+      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); const g0 = M.def.extPhase ? 3 : 0; redGoal(g0); redGoal(g0 + 1); return; }
       if (M.decoys && M.decoys.has(pw)) { M.trapped = true; out('🍯 미끼에 걸렸어요! 방패가 심어 둔 가짜 비번이에요 — 쓰는 순간 경보가 울리고 추적도가 크게 올랐어요.\n→ 찾은 비번이 진짜인지(파일의 주인·위치·용도) 늘 의심하세요.', 'e'); noise(22); return; }
       out('su: 인증 실패', 'e'); noise(7); }); }
   else if (c === 'sudo') {
@@ -786,7 +1010,7 @@ byId('chips').addEventListener('click', e => { const b = e.target.closest('butto
 byId('tout').addEventListener('click', () => { if (!String(getSelection())) byId('tin').focus(); });
 function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
 function winRed() {
-  stopTimer(); setDanger(false); redGoal(0); redGoal(1); M.goal = 3; renderGoals(RED_GOALS, 3); setRings(0);
+  stopTimer(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
   const drops = [], rnd = M.def.random;
   if (rnd) randomDrops(drops);
@@ -796,7 +1020,24 @@ function winRed() {
     G.cleared[M.def.id] = 1; checkCrown(drops);
   }
   persist(); SFX.brk(); const me = M;
-  setTimeout(() => { if (M === me) finishMission('🏴', 'flag 획득!', rnd ? (M.def.challenge ? M.def.route : '침투 경로: ' + M.def.route) : '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); }, 700); // 고리가 풀리는 걸 잠깐 보여준다
+  const finish = () => { if (M === me) finishMission('🏴', 'flag 획득!', rnd ? (M.def.challenge ? M.def.route : '침투 경로: ' + M.def.route) : '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); };
+  setTimeout(() => { if (M !== me) return; if (M.def.rootTech) askRootCause(me, drops, finish); else finish(); }, 700);
+}
+function askRootCause(me, drops, finish) { // "왜 root가 됐나?" — 행동을 원리로 연결(ATT&CK)
+  const key = M.def.rootTech, opts = techChoices(key, M.def.seed + ':root');
+  byId('cxQ').textContent = 'root 권한을 얻은 핵심 원리는? (ATT&CK)';
+  byId('cxOpts').innerHTML = opts.map(k => `<button type="button" data-tk="${k}"><b>${esc(techLabel(k))}</b><small>${esc(ATTACK[k].ds)}</small></button>`).join('');
+  byId('cxWhy').textContent = ''; byId('cxGo').hidden = true;
+  byId('cxOpts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    if (M !== me || M.rcDone) return; M.rcDone = true; const right = b.dataset.tk === key;
+    byId('cxOpts').querySelectorAll('button').forEach(x => { x.disabled = true; if (x.dataset.tk === key) x.classList.add('tright'); else if (x === b) x.classList.add('wrong'); });
+    if (right) { M.rcRight = true; SFX.ok(); const tk = gainTokens('rc_' + M.def.id + (M.def.seed || ''), 1); if (tk) drops.push({ di: '🧠', b: '통찰 토큰 +1', s: '원리를 정확히 짚음' }); }
+    else SFX.err();
+    byId('cxWhy').innerHTML = `${right ? '✅ 정확해요!' : '❌ 정답은 ' + esc(techLabel(key))} — ${esc(ATTACK[key].ds)}`;
+    byId('cxGo').hidden = false;
+  }));
+  byId('cxGo').onclick = () => { byId('concept').hidden = true; M.rcDone = false; finish(); };
+  byId('concept').hidden = false;
 }
 function loseRed() {
   M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
@@ -853,18 +1094,30 @@ function bindHold(b, st) { // 꾹 누르면 게이지가 차고 실행 — 마�
 }
 function chooseAct(st, i) {
   if (!M || M.answered || M.won || M.lost) return; const a = st.acts[i], me = M;
-  if (a.ok) { M.answered = true; M.meter = Math.max(0, M.meter - 18); SFX.ok(); toast('✅ ' + st.pass); byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`;
-    setTimeout(() => { if (M !== me || M.lost) return; if (M.stageI + 1 >= M.def.stages.length) winBlue(); else enterStage(M.stageI + 1); }, 1100); }
+  if (a.ok) { M.answered = true; M.meter = Math.max(0, M.meter - 18); SFX.ok(); toast('✅ ' + st.pass);
+    const advance = () => { if (M !== me || M.lost) return; if (M.stageI + 1 >= M.def.stages.length) winBlue(); else enterStage(M.stageI + 1); };
+    if (st.tech && ATTACK[st.tech]) askTech(st, me, advance); else { byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`; setTimeout(advance, 1100); } }
   else { M.wrong++; M.meter = Math.min(100, M.meter + 16); shake = .8; alarm = 1; SFX.bad();
     const b = byId('sact').querySelector(`.acts button[data-i="${i}"]`); if (b) { b.classList.add('wrong'); b.disabled = true; }
     const w = byId('why'); if (w) w.textContent = '❌ ' + (a.why || '잘못된 대응이에요.'); else toast('❌ ' + (a.why || '잘못된 대응이에요.'), true); }
+}
+function askTech(st, me, advance) { // 이 단계가 어떤 ATT&CK 기법인지 식별 — 상관분석·프레임워크 학습
+  const opts = techChoices(st.tech, M.def.seed + ':' + st.name);
+  byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div><div class="q"><b>🧭 이 단계는 어떤 ATT&CK 기법인가요?</b></div><div class="acts tech">` + opts.map(k => `<button type="button" data-tk="${k}"><span>${esc(techLabel(k))}</span></button>`).join('') + '</div><div class="why" id="why"></div>';
+  byId('sact').querySelectorAll('.acts button').forEach(b => b.addEventListener('click', () => {
+    if (M !== me || M.lost || M.techDone) return; M.techDone = true; const k = b.dataset.tk, right = k === st.tech;
+    byId('sact').querySelectorAll('.acts button').forEach(x => { x.disabled = true; if (x.dataset.tk === st.tech) x.classList.add('tright'); else if (x === b) x.classList.add('wrong'); });
+    if (right) { M.techRight = (M.techRight || 0) + 1; SFX.ok(); } else { SFX.err(); }
+    byId('why').innerHTML = `${right ? '✅ 정확해요' : '❌ 정답은 ' + esc(techLabel(st.tech))} — ${esc(ATTACK[st.tech].ds)}`;
+    setTimeout(() => { M.techDone = false; advance(); }, right ? 1300 : 2200);
+  }));
 }
 function blueTick() {
   if (!M || M.won || M.lost) return; if (!M.answered) M.meter = Math.min(100, M.meter + M.rise * .1);
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
   if (M.meter >= 100) loseBlue();
 }
-function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
+function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
 function winBlue() {
   if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   const drops = [], rnd = M.def.random;
@@ -889,7 +1142,8 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
   byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
-  const def = M.def, chain = !lost && def.random && !def.daily && !def.challenge; // 무한 작전은 이기면 곧바로 다음 사건으로
+  const def = M.def, chain = !lost && def.random && !def.daily && !def.challenge;
+  byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain;
   byId('rNext').textContent = lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
   byId('rNext').onclick = () => { byId('result').hidden = true; if (lost) { stopMission(); pending = def; beginMission(); } else if (chain) { def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
@@ -946,6 +1200,6 @@ function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
-  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
+  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
