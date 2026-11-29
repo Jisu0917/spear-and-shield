@@ -1362,7 +1362,8 @@ function showEnd(){
     $('#campbar').innerHTML='<span>캠페인 · 라운드 '+CAMP.round+'/6</span><span class="cs">'+CAMPAIGN.map((_,i)=>svg('star',i<=CAMP.round-1?(CAMP.stars[i]?HEX.honey:HEX.muted):'rgba(255,255,255,.12)')).join('')+'</span>';
     if(CAMP.round<6){$('#again').innerHTML=svg('flag')+'다음 라운드 ▶';$('#swap').innerHTML=svg('replay')+'이 라운드 다시';$('#home').innerHTML=svg('home')+'캠페인 나가기';}
     else{$('#again').innerHTML=svg('medal')+'캠페인 완료 ▶';$('#swap').innerHTML=svg('replay')+'이 라운드 다시';$('#home').innerHTML=svg('home')+'처음으로';}
-  }else{$('#campbar').hidden=true;$('#again').innerHTML=svg('replay')+'다음 라운드';$('#swap').innerHTML=svg('swap')+(PLAYER==='red'?'방패로':'창으로');$('#home').innerHTML=svg('home')+'처음으로';}
+  }else if(NET.on){$('#campbar').hidden=true;$('#swap').hidden=true;$('#again').innerHTML=svg('replay')+(NET.role==='host'?'재대결':'재대결 요청');$('#home').innerHTML=svg('home')+'대전 나가기';}
+  else{$('#campbar').hidden=true;$('#swap').hidden=false;$('#again').innerHTML=svg('replay')+'다음 라운드';$('#swap').innerHTML=svg('swap')+(PLAYER==='red'?'방패로':'창으로');$('#home').innerHTML=svg('home')+'처음으로';}
   $('#hud').hidden=true;$('#end').hidden=false;$('#end').scrollTop=0;MODE='end';$('#again').focus();
 }
 
@@ -1714,8 +1715,9 @@ function netOnMsg(m){
       NET.peer=true;NET.seed=(Math.random()*1e9)|0;NET.theme=THEME_MODE==='auto'?THEME_ORDER[(Math.random()*4)|0]:THEME_MODE;NET.diff=FREE_DIFF;
       netSend({t:'start',seed:NET.seed,theme:NET.theme,diff:NET.diff,side:(NET.side==='red'?'blue':'red')});
       beginOnlineMatch();
-    } else if(!m.joined){ if(MODE==='play'&&!S.over){say(P(),PLAYER==='red'?'r_start':'b_start');} netStatus('상대가 나갔어요'); if(NET.on&&!S.over){S.over=true;toast('x',HEX.muted);} }
+    } else if(!m.joined){ netStatus('상대가 나갔어요'); if(NET.on){toast('x',HEX.muted);$('#endT')&&($('#endT').textContent='상대가 나갔어요');setTimeout(netLeave,1400);} }
     return;}
+  if(m.t==='rematch'){if(!NET.rm)NET.rm={me:false,peer:false};NET.rm.peer=true;if(MODE==='end')toast('replay',HEX.honey);netRmCheck();return;}
   if(m.t==='start'&&NET.role==='guest'){NET.seed=m.seed;NET.theme=m.theme;NET.diff=m.diff;NET.side=m.side;beginOnlineMatch();return;}
   if(m.t==='state'&&NET.role==='guest'){NET.snap=m.s;return;}
   if(m.t==='input'&&NET.role==='host'){netApplyRemote(m.i);return;}
@@ -1740,27 +1742,36 @@ function netApplyRemote(i){ // 호스트가 게스트 입력을 게스트 엔티
 function netHostInput(dt){/* 상대 진영은 게스트 입력(netApplyRemote)으로 구동 — AI 없음 */}
 let _sendAcc=0;
 function netHostSend(dt){_sendAcc+=dt;if(_sendAcc<.066)return;_sendAcc=0;netSend({t:'state',s:netSnap()});}
-function eSnap(e){return{x:+e.x.toFixed(2),z:+e.z.toFixed(2),f:+e.face.toFixed(2),a:e.atk>0?e.atkName:null,ch:e.channel?1:0,mv:e.moving?1:0,rv:e.revealedUntil>S.t?1:0};}
-function netSnap(){return{t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
+function eSnap(e){return{x:+e.x.toFixed(2),z:+e.z.toFixed(2),f:+e.face.toFixed(2),a:e.atk>0?e.atkName:null,ch:e.channel?1:0,cap:(e.channel&&e.channel.cap)?1:0,mv:e.moving?1:0,rv:e.revealedUntil>S.t?1:0};}
+function netSnap(){const rd=NET.side==='red'; // 호스트가 창 → 게스트는 방패(수비자)라 미끼 정체를 알려줌
+  return{t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
   g:GATES.map(g=>[g.breached?1:0,g.hard?1:0,g.flooded?1:0,g.barricade?1:0,g.knownHard?1:0]),
-  c:S.chests.map(c=>[+c.x.toFixed(2),+c.z.toFixed(2),c.opened?1:0]), // 미끼 여부는 숨김(공격자에게 노출 금지)
+  // 미끼 여부: 수비자에겐 항상, 공격자에겐 '열었거나 조사한' 상자만 공개(그 전엔 숨김)
+  c:S.chests.map(c=>{const rev=rd||c.opened||c.inspected;return[+c.x.toFixed(2),+c.z.toFixed(2),c.opened?1:0,(rev&&c.decoy)?1:0,c.inspected?1:0];}),
   ru:S.runes.map(r=>[+r.x.toFixed(2),+r.z.toFixed(2),r.triggered?1:0]),
-  sc:{sla:Math.round(S.sla),al:S.alarms,am:S.alarmed?1:0,cap:S.captured?1:0,ej:S.ejected?1:0,fd:S.firstDetect,td:S.tDetect,dh:S.decoyHits,ev:S.evaded},ov:S.over?1:0};}
-function applyEnt(e,s,dt){if(!s)return;const k=Math.min(1,dt*12);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.face=s.f;e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;e.channel=s.ch?{icon:'bolt'}:null;e.revealedUntil=s.rv?S.t+1:0;e.mesh.visible=true;}
-function reconcileChests(list){while(S.chests.length<list.length){const c=list[S.chests.length];addChest({x:c[0],z:c[1]},false);}
-  list.forEach((c,i)=>{const C=S.chests[i];if(!C)return;C.x=c[0];C.z=c[1];C.mesh.position.set(c[0],0,c[1]);if(c[2])C.opened=true;});}
-function reconcileRunes(list){if(PLAYER!=='blue')return; // 공격자에겐 룬이 보이지 않음
-  while(S.runes.length<list.length){const r=list[S.runes.length];addRune({x:r[0],z:r[1]});}
-  list.forEach((r,i)=>{const R2=S.runes[i];if(R2)R2.triggered=!!r[2];});}
+  sc:{sla:Math.round(S.sla),al:S.alarms,am:S.alarmed?1:0,cap:S.captured?1:0,ej:S.ejected?1:0,fd:S.firstDetect,td:S.tDetect,dh:S.decoyHits,ev:S.evaded,vt:S.vaultTripped?1:0,vi:S.vaultInspected?1:0},ov:S.over?1:0};}
+function applyEnt(e,s,dt){if(!s)return;const far=Math.hypot(s.x-e.x,s.z-e.z)>6;const k=far?1:Math.min(1,dt*12);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.face=s.f;e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;e.channel=s.ch?{cap:!!s.cap}:null;e.revealedUntil=s.rv?S.t+1:0;}
+function reconcileChests(list){while(S.chests.length<list.length){const c=list[S.chests.length];addChest({x:c[0],z:c[1]},!!c[3]);}
+  list.forEach((c,i)=>{const C=S.chests[i];if(!C)return;C.x=c[0];C.z=c[1];C.mesh.position.set(c[0],0,c[1]);C.decoy=!!c[3];C.inspected=!!c[4];
+    if(c[2]&&!C.opened){C.opened=true;ringFx(C.x,C.z,C.decoy?0xf2b33d:0x6fd49a,2.4,.7);popAt(C.x,C.z,C.decoy?'bell':'key',C.decoy?HEX.honey:HEX.ok,3.2);sfx(C.decoy?'clang':'key');}});}
+function reconcileRunes(list){while(S.runes.length<list.length){const r=list[S.runes.length];addRune({x:r[0],z:r[1]});} // 룬 메시 생성(공격자에겐 updateWorld가 미발동 시 숨김)
+  list.forEach((r,i)=>{const R2=S.runes[i];if(!R2)return;if(r[2]&&!R2.triggered){R2.triggered=true;ringFx(r[0],r[1],0xf2b33d,4,1);}});}
 function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
   applyEnt(ENT.red,s.red,dt);applyEnt(ENT.blue,s.blue,dt);
   s.g.forEach((gg,i)=>{const g=GATES[i];if(!g)return;g.breached=!!gg[0];g.hard=!!gg[1];g.flooded=!!gg[2];g.barricade=!!gg[3];g.knownHard=!!gg[4];});
   reconcileChests(s.c);reconcileRunes(s.ru);
-  const sc=s.sc;S.sla=sc.sla;S.alarms=sc.al;S.alarmed=!!sc.am;S.captured=!!sc.cap;S.ejected=!!sc.ej;S.firstDetect=sc.fd;S.tDetect=sc.td;S.decoyHits=sc.dh;S.evaded=sc.ev;
+  const sc=s.sc;S.sla=sc.sla;S.alarmed=!!sc.am;S.captured=!!sc.cap;S.ejected=!!sc.ej;S.firstDetect=sc.fd;S.tDetect=sc.td;S.decoyHits=sc.dh;S.evaded=sc.ev;S.vaultTripped=!!sc.vt;S.vaultInspected=!!sc.vi;
+  if(sc.al>(NET._al||0)){if(NET._al!==undefined){sfx('bell');toast('bell',HEX.honey);flash();}NET._al=sc.al;}
+  S.alarms=sc.al;
   S.hud-=dt;if(S.hud<=0){S.hud=.1;updateHud();if(PLAYER==='blue')updateConBtn();}
   S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
   if(s.ov&&!S.over){endGame();}}
-function beginOnlineMatch(){NET.on=true;NET.snap=null;_sendAcc=0;CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
+function beginOnlineMatch(){NET.on=true;NET.snap=null;NET._al=0;_sendAcc=0;NET.rm={me:false,peer:false};CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
+function netRmCheck(){if(NET.rm&&NET.rm.me&&NET.rm.peer&&NET.role==='host'){ // 둘 다 재대결 동의 → 호스트가 새 판 시작(테마 랜덤 → BGM도 바뀜)
+    NET.seed=(Math.random()*1e9)|0;NET.theme=THEME_ORDER[(Math.random()*4)|0];
+    netSend({t:'start',seed:NET.seed,theme:NET.theme,diff:NET.diff,side:(NET.side==='red'?'blue':'red')});beginOnlineMatch();}}
+function netRematchClick(){if(!NET.rm)NET.rm={me:false,peer:false};NET.rm.me=true;netSend({t:'rematch'});$('#again').innerHTML=svg('replay')+'상대 대기 중…';netRmCheck();}
+function netLeave(){NET.on=false;NET.role=null;NET.peer=false;NET.rm=null;if(NET.ws){try{NET.ws.close();}catch(e){}NET.ws=null;}MODE='select';$('#end').hidden=true;$('#select').hidden=false;$('#hud').hidden=true;buildThemes();}
 // 로비 UI
 function netStatus(html,code){const el=$('#netMsg');if(el){el.innerHTML=html;}const st=$('#netStart');if(st)st.hidden=!code;}
 function openNet(){$('#net').hidden=false;$('#netMsg').innerHTML='방을 만들면 4자리 코드가 나와요. 상대가 그 코드로 참가하면 대전이 시작돼요.';$('#netStart').hidden=true;}
@@ -2110,9 +2121,9 @@ function showCampSummary(){const cleared=CAMP.stars.filter(x=>x).length;
   $('#sumHome').onclick=()=>{CAMP=null;$('#brief').hidden=true;$('#select').hidden=false;buildThemes();MODE='select';};
 }
 window.__pickSide=pickSide;window.__camp=()=>CAMP;
-$('#again').addEventListener('click',()=>{if(CAMP){$('#end').hidden=true;if(CAMP.round<6){CAMP.round++;showBrief();}else showCampSummary();}else start(PLAYER);});
-$('#swap').addEventListener('click',()=>{if(CAMP){$('#end').hidden=true;start(CAMP.side);}else start(PLAYER==='red'?'blue':'red');});
-$('#home').addEventListener('click',()=>{CAMP=null;MODE='select';$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
+$('#again').addEventListener('click',()=>{if(NET.on){netRematchClick();return;}if(CAMP){$('#end').hidden=true;if(CAMP.round<6){CAMP.round++;showBrief();}else showCampSummary();}else start(PLAYER);});
+$('#swap').addEventListener('click',()=>{if(NET.on)return;if(CAMP){$('#end').hidden=true;start(CAMP.side);}else start(PLAYER==='red'?'blue':'red');});
+$('#home').addEventListener('click',()=>{if(NET.on){netLeave();return;}CAMP=null;MODE='select';$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
 function boot(){
   loadAll().then(ok=>{
     USE_MODELS=!!ASSET.vill;buildWorld(!!ASSET.med);

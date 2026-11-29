@@ -23,9 +23,9 @@ npm start           # 기본 포트 8080 (PORT 환경변수로 변경 가능)
 
 ## 배포
 
-어느 플랫폼이든 **Node 18+**, 시작 명령 `node server.js`, 포트는 `PORT` 환경변수를 읽는다(기본 8080). WebSocket을 지원하는 호스트면 된다.
+어느 플랫폼이든 **Node 18+**, 시작 명령 `node server.js`, 포트는 `PORT` 환경변수를 읽는다(기본 8080). WebSocket을 지원하는 호스트면 된다. **추천: Render**(무료·WebSocket·GitHub 자동 배포).
 
-- **Render** — New → Web Service → 이 리포 연결 → Root Directory `online`, Build `npm install`, Start `node server.js`. 포트는 자동 주입(`PORT`).
+- **Render (추천, 거의 원클릭)** — 리포 루트에 `render.yaml` Blueprint가 있다. Render 대시보드 → **New → Blueprint** → 이 리포 선택 → **Apply**. 끝. (수동으로 하려면 New → Web Service → Root Directory `online`, Build `npm install`, Start `node server.js`.) 무료 플랜은 15분 무활동 시 슬립 → 다음 접속 때 ~30초 콜드스타트. ※ 배포 브랜치가 리포 기본 브랜치가 아니면 Render 서비스 설정에서 브랜치를 맞춰 준다.
 - **Railway** — New Project → Deploy from repo → 서비스 Root를 `online`으로. `Procfile`(`web: node server.js`)을 자동 인식.
 - **Fly.io** — `cd online && fly launch`(제공된 `Dockerfile` 사용) → `fly deploy`.
 - **직접(VM/도커)** — `docker build -t ss-online online && docker run -p 8080:8080 ss-online`.
