@@ -1410,6 +1410,7 @@ function renderJudge(msg){
 }
 function judgeLine(kind){
   const L=S.sys.find(l=>l.id===S.selLine);if(!L||L.judged||S.t<S.conLock)return;const ok=L.kind===kind;L.judged=ok?'ok':'bad';S.judges.push({ok,kind:L.kind,picked:kind});S.sysDirty=true;
+  if(NET.on&&NET.role==='guest')netSend({t:'input',i:{kind:'judge',id:L.id,pick:kind}}); // 수비자(게스트) 판정을 호스트에 권위 적용 요청(효과는 스냅샷으로 되돌아옴)
   if(ok){sfx('ok');let extra='';if(L.kind!=='normal'){intel(L.kind);if(L.kind==='dos'){S.sla=Math.min(100,S.sla+25);GATES.forEach(g=>{g.flooded=false;});extra=' <b>속도 제한 적용!</b> 서비스가 회복되고 성문 방어가 복구돼요(SLA +25).';}else if(L.kind==='docker'){S.dockerLocked=true;extra=' <b>소켓 잠금!</b> 컨테이너 권한을 낮춰 이 경로를 막았어요.';}else extra=' <b>근거 확보!</b> '+({scan:'정찰 출발지를 확인했어요. 위치를 잠깐 표시해요.',brute:'SSH 성문 보강이 25초 동안 2배 빨라져요.',inject:'웹 성문 보강이 25초 동안 2배 빨라져요.',privesc:'출발지 위치를 잠깐 표시해요. 내성 문을 지키세요.',mitm:'출발지·경로를 확인했어요.',backdoor:'지속성 흔적을 찾았어요. 재빌드로 지워야 해요.',docker:'컨테이너 접근 시도를 확인했어요.'}[L.kind]||'출발지를 확인했어요.');}
     renderJudge('정답: <b>'+KIND_NAME[L.kind]+'</b>. '+EXPLAIN[L.kind]+extra);}
   else{S.conLock=S.t+4;sfx('clang');toast('x',HEX.red);renderJudge((L.kind==='normal'?'<b>오탐</b>이에요. ':'<b>오판</b>이에요. ')+'이 줄은 <b>'+KIND_NAME[L.kind]+'</b>예요. '+EXPLAIN[L.kind]+' (4초 동안 판정 잠김)');}
@@ -1719,13 +1720,14 @@ function netOnMsg(m){
     return;}
   if(m.t==='rematch'){if(!NET.rm)NET.rm={me:false,peer:false};NET.rm.peer=true;if(MODE==='end')toast('replay',HEX.honey);netRmCheck();return;}
   if(m.t==='start'&&NET.role==='guest'){NET.seed=m.seed;NET.theme=m.theme;NET.diff=m.diff;NET.side=m.side;beginOnlineMatch();return;}
-  if(m.t==='state'&&NET.role==='guest'){NET.snap=m.s;return;}
+  if(m.t==='state'&&NET.role==='guest'){NET.snap=m.s;NET.buf.push({rt:performance.now(),s:m.s});if(NET.buf.length>20)NET.buf.shift();if(m.s.sys)applySys(m.s.sys);return;}
   if(m.t==='input'&&NET.role==='host'){netApplyRemote(m.i);return;}
   if(m.t==='end'&&NET.role==='guest'){if(!S.over)endGame();return;}
 }
 function guestEnt(){return ENT[NET.side==='red'?'blue':'red'];} // 호스트 기준 상대(게스트) 엔티티
 function netApplyRemote(i){ // 호스트가 게스트 입력을 게스트 엔티티에 적용
   if(MODE!=='play'||S.over)return;const side=NET.side==='red'?'blue':'red',e=ENT[side];if(!e||S.t<e.stunUntil||e.dash)return;
+  if(i.kind==='judge'){const prev=S.selLine;S.selLine=i.id;judgeLine(i.pick);S.selLine=prev;return;} // 수비자(게스트)의 로그 판정을 호스트가 권위 적용
   if(i.kind==='skill'){const fn=(side==='red'?R:B)[i.id];if(fn){e.intent=null;fn(e);}return;}
   if(i.kind==='click'){const x=i.x,z=i.z,p={x,z};
     if(e.channel){const near=Math.hypot(x-e.x,z-e.z)<3.2;if(e.channel.gate||near)return;}
@@ -1740,24 +1742,40 @@ function netApplyRemote(i){ // 호스트가 게스트 입력을 게스트 엔티
   }
 }
 function netHostInput(dt){/* 상대 진영은 게스트 입력(netApplyRemote)으로 구동 — AI 없음 */}
-let _sendAcc=0;
-function netHostSend(dt){_sendAcc+=dt;if(_sendAcc<.066)return;_sendAcc=0;netSend({t:'state',s:netSnap()});}
+let _sendAcc=0,_sysAcc=0;
+function netHostSend(dt){_sendAcc+=dt;_sysAcc+=dt;if(_sendAcc<.05)return;_sendAcc=0;netSend({t:'state',s:netSnap()});} // 20Hz
 function eSnap(e){return{x:+e.x.toFixed(2),z:+e.z.toFixed(2),f:+e.face.toFixed(2),a:e.atk>0?e.atkName:null,ch:e.channel?1:0,cap:(e.channel&&e.channel.cap)?1:0,mv:e.moving?1:0,rv:e.revealedUntil>S.t?1:0};}
+const JC={ok:1,bad:2,auto:3};
 function netSnap(){const rd=NET.side==='red'; // 호스트가 창 → 게스트는 방패(수비자)라 미끼 정체를 알려줌
-  return{t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
+  const snap={t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
   g:GATES.map(g=>[g.breached?1:0,g.hard?1:0,g.flooded?1:0,g.barricade?1:0,g.knownHard?1:0]),
   // 미끼 여부: 수비자에겐 항상, 공격자에겐 '열었거나 조사한' 상자만 공개(그 전엔 숨김)
   c:S.chests.map(c=>{const rev=rd||c.opened||c.inspected;return[+c.x.toFixed(2),+c.z.toFixed(2),c.opened?1:0,(rev&&c.decoy)?1:0,c.inspected?1:0];}),
   ru:S.runes.map(r=>[+r.x.toFixed(2),+r.z.toFixed(2),r.triggered?1:0]),
-  sc:{sla:Math.round(S.sla),al:S.alarms,am:S.alarmed?1:0,cap:S.captured?1:0,ej:S.ejected?1:0,fd:S.firstDetect,td:S.tDetect,dh:S.decoyHits,ev:S.evaded,vt:S.vaultTripped?1:0,vi:S.vaultInspected?1:0},ov:S.over?1:0};}
-function applyEnt(e,s,dt){if(!s)return;const far=Math.hypot(s.x-e.x,s.z-e.z)>6;const k=far?1:Math.min(1,dt*12);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.face=s.f;e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;e.channel=s.ch?{cap:!!s.cap}:null;e.revealedUntil=s.rv?S.t+1:0;}
+  sc:{sla:Math.round(S.sla),al:S.alarms,am:S.alarmed?1:0,cap:S.captured?1:0,ej:S.ejected?1:0,fd:S.firstDetect,td:S.tDetect,dh:S.decoyHits,ev:S.evaded,vt:S.vaultTripped?1:0,vi:S.vaultInspected?1:0},ov:S.over?1:0};
+  if(rd&&_sysAcc>=.25){_sysAcc=0;snap.sys=S.sys.slice(-60).map(l=>[l.id,l.src,l.text,l.kind,JC[l.judged]||0,+l.t.toFixed(1)]);} // 관제 콘솔 로그 동기화(수비=게스트, ~4Hz)
+  return snap;}
+function applyMeta(e,s){if(!s)return;e.moving=!!s.mv;e.atkName=s.a;e.atk=s.a?.3:0;e.channel=s.ch?{cap:!!s.cap}:null;e.revealedUntil=s.rv?S.t+1:0;}
+function lerpOwn(e,s,dt){if(!s)return;const far=Math.hypot(s.x-e.x,s.z-e.z)>6,k=far?1:Math.min(1,dt*18);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.targetFace=s.f;applyMeta(e,s);} // 내 캐릭터: 최신값 빠른 추종(반응성)
+function interpEnt(e,key,rt){const buf=NET.buf;if(!buf||!buf.length)return; // 상대: 버퍼 보간(지연 보정 → 끊김 없는 이동)
+  let oi=-1;for(let i=buf.length-1;i>=0;i--){if(buf[i].rt<=rt){oi=i;break;}}
+  if(oi<0){const s=buf[0].s[key];e.x=s.x;e.z=s.z;e.targetFace=s.f;applyMeta(e,s);return;}
+  const o=buf[oi],n=buf[oi+1],a=o.s[key];
+  if(!n){const far=Math.hypot(a.x-e.x,a.z-e.z)>6,k=far?1:.25;e.x+=(a.x-e.x)*k;e.z+=(a.z-e.z)*k;e.targetFace=a.f;applyMeta(e,a);return;}
+  const b=n.s[key],span=n.rt-o.rt,f=span>0?Math.max(0,Math.min(1,(rt-o.rt)/span)):1;
+  e.x=a.x+(b.x-a.x)*f;e.z=a.z+(b.z-a.z)*f;e.targetFace=b.f;applyMeta(e,b);}
+function applySys(list){if(!S)return;const JN=[null,'ok','bad','auto'],old=S.sys||[];
+  S.sys=list.map(a=>{const j=JN[a[4]]||null,prev=old.find(x=>x.id===a[0]);return{id:a[0],src:a[1],text:a[2],kind:a[3],judged:j||(prev&&prev.judged)||null,t:a[5]};}); // 라운드트립 중 로컬 판정 표시 유지
+  S.sysId=S.sys.length?S.sys[S.sys.length-1].id:0;S.sysDirty=true;if(!$('#console').hidden)renderConsole();updateConBtn&&updateConBtn();}
 function reconcileChests(list){while(S.chests.length<list.length){const c=list[S.chests.length];addChest({x:c[0],z:c[1]},!!c[3]);}
   list.forEach((c,i)=>{const C=S.chests[i];if(!C)return;C.x=c[0];C.z=c[1];C.mesh.position.set(c[0],0,c[1]);C.decoy=!!c[3];C.inspected=!!c[4];
     if(c[2]&&!C.opened){C.opened=true;ringFx(C.x,C.z,C.decoy?0xf2b33d:0x6fd49a,2.4,.7);popAt(C.x,C.z,C.decoy?'bell':'key',C.decoy?HEX.honey:HEX.ok,3.2);sfx(C.decoy?'clang':'key');}});}
 function reconcileRunes(list){while(S.runes.length<list.length){const r=list[S.runes.length];addRune({x:r[0],z:r[1]});} // 룬 메시 생성(공격자에겐 updateWorld가 미발동 시 숨김)
   list.forEach((r,i)=>{const R2=S.runes[i];if(!R2)return;if(r[2]&&!R2.triggered){R2.triggered=true;ringFx(r[0],r[1],0xf2b33d,4,1);}});}
 function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
-  applyEnt(ENT.red,s.red,dt);applyEnt(ENT.blue,s.blue,dt);
+  const own=PLAYER,opp=own==='red'?'blue':'red';
+  lerpOwn(ENT[own],s[own],dt);                                  // 내 캐릭터: 반응성 우선
+  interpEnt(ENT[opp],opp,performance.now()-(NET.delay||100));   // 상대: 보간 버퍼로 부드럽게
   s.g.forEach((gg,i)=>{const g=GATES[i];if(!g)return;g.breached=!!gg[0];g.hard=!!gg[1];g.flooded=!!gg[2];g.barricade=!!gg[3];g.knownHard=!!gg[4];});
   reconcileChests(s.c);reconcileRunes(s.ru);
   const sc=s.sc;S.sla=sc.sla;S.alarmed=!!sc.am;S.captured=!!sc.cap;S.ejected=!!sc.ej;S.firstDetect=sc.fd;S.tDetect=sc.td;S.decoyHits=sc.dh;S.evaded=sc.ev;S.vaultTripped=!!sc.vt;S.vaultInspected=!!sc.vi;
@@ -1766,7 +1784,7 @@ function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
   S.hud-=dt;if(S.hud<=0){S.hud=.1;updateHud();if(PLAYER==='blue')updateConBtn();}
   S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
   if(s.ov&&!S.over){endGame();}}
-function beginOnlineMatch(){NET.on=true;NET.snap=null;NET._al=0;_sendAcc=0;NET.rm={me:false,peer:false};CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
+function beginOnlineMatch(){NET.on=true;NET.snap=null;NET.buf=[];NET.delay=100;NET._al=0;_sendAcc=0;_sysAcc=0;NET.rm={me:false,peer:false};CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
 function netRmCheck(){if(NET.rm&&NET.rm.me&&NET.rm.peer&&NET.role==='host'){ // 둘 다 재대결 동의 → 호스트가 새 판 시작(테마 랜덤 → BGM도 바뀜)
     NET.seed=(Math.random()*1e9)|0;NET.theme=THEME_ORDER[(Math.random()*4)|0];
     netSend({t:'start',seed:NET.seed,theme:NET.theme,diff:NET.diff,side:(NET.side==='red'?'blue':'red')});beginOnlineMatch();}}
