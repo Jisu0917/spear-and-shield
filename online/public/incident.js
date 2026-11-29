@@ -265,16 +265,20 @@ function caseCore(seed, opt) {
 /* ── 창(공격) ── */
 function genCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, other, pw, dpw, hpUser, home, memoFile, confPath, scriptPath } = c;
-  const cfg = opt && opt.cfg, L = {}, FL = cfg ? cfg.flaws : [c.flawK]; (cfg ? cfg.leaks : [c.spotK]).forEach(k => L[k] = 1); // 열려 있는 은닉처·허점(기본은 하나씩)
-  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => L[k]), flawK = ['all', 'cat', 'perm'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const cfg = opt && opt.cfg, OPEN = {}, DEC = {}, FL = cfg ? cfg.flaws : [c.flawK]; // 자리 상태: 열림(실제 비번)·미끼(가짜 비번)·막음(없음)
+  (cfg ? cfg.open : [c.spotK]).forEach(k => OPEN[k] = 1); if (cfg) (cfg.decoy || []).forEach(k => DEC[k] = 1);
+  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const fakePw = k => { const r = seedRng('decoy:' + seed + ':' + k), p = a => a[Math.floor(r() * a.length)]; const a = p(th.words), b = p(th.words.filter(x => x !== a)); return `${a}_${b}${10 + Math.floor(r() * 89)}`; }; // 자리별 가짜 비번(결정적)
+  const secret = k => OPEN[k] ? pw : DEC[k] ? fakePw(k) : null, decoyPws = Object.keys(DEC).map(fakePw); // 그 자리에 보일 비번(진짜/가짜/없음)
+  const sM = secret('memo'), sC = secret('conf'), sH = secret('hist'), sS = secret('script');
   const todo = th.todo.map(t => '- ' + t).join('\n'), fill = Object.entries(th.filler);
-  const handNote = `- ${tgt.who}님이 자리 비우면서 ${tgt.u} 계정을 맡김`, inMemo = !!L.memo;
-  const memoBody = `할 일 메모 (${foot.who})\n${todo}\n${handNote}` + (inMemo ? `\n  임시 비번: ${pw}  (돌아오면 바꾼다고 함!)` : '') + '\n- flag는 /root 에 있다던데…';
-  const histBody = `ls\ncd ${home}\ncat ${memoFile}` + (L.hist ? `\nmysql -u ${tgt.u} -p${pw} -e "select 1"  # ${tgt.who}가 알려준 접속` : '');
-  const confBody = `[database]\nuser = ${tgt.u}\n` + (L.conf ? `# 공용 계정 비번(임시): ${pw}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = 10.66.10.34';
-  const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (L.script ? `PASS="${pw}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@10.66.10.9:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
+  const handNote = `- ${tgt.who}님이 자리 비우면서 ${tgt.u} 계정을 맡김`;
+  const memoBody = `할 일 메모 (${foot.who})\n${todo}\n${handNote}` + (sM ? `\n  임시 비번: ${sM}  (돌아오면 바꾼다고 함!)` : '') + '\n- flag는 /root 에 있다던데…';
+  const histBody = `ls\ncd ${home}\ncat ${memoFile}` + (sH ? `\nmysql -u ${tgt.u} -p${sH} -e "select 1"  # ${tgt.who}가 알려준 접속` : '');
+  const confBody = `[database]\nuser = ${tgt.u}\n` + (sC ? `# 공용 계정 비번(임시): ${sC}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = 10.66.10.34';
+  const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (sS ? `PASS="${sS}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@10.66.10.9:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
   const fsExtra = () => {
-    const hard = cfg ? !!cfg.decoy : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
+    const hard = cfg ? false : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 글로벌 허니팟은 무한/오늘의 사건 전용(도전장은 자리별 미끼)
     const mineKids = { [memoFile]: F(foot.u, 'all', memoBody), [fill[0][0]]: F(foot.u, 'all', fill[0][1]), [fill[1][0]]: F(foot.u, 'all', fill[1][1]), '.bash_history': F(foot.u, [foot.u], histBody) };
     if (cfg) mineKids['readme.txt'] = F(foot.u, 'all', `DB 접속은 ${confPath}, 백업은 ${scriptPath} 참고.\n배포·백업은 ${tgt.who}(${tgt.u} 계정) 담당.`);
     else if (spotK === 'conf' || spotK === 'script') mineKids['readme.txt'] = F(foot.u, 'all', `DB 접속은 ${spotK === 'conf' ? confPath : scriptPath} 참고.\n배포·백업은 ${tgt.who}(${tgt.u} 계정) 담당.`);
@@ -310,7 +314,7 @@ function genCase(seed, opt) {
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc}의 모의침투 의뢰예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 흘린 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.`,
     start: { user: foot.u, pwd: home }, users, fsExtra, hints: { 0: spot0, 1: [{ d: 'root로는 바로 못 들어가요 — root의 비밀번호를 모르니까요. 대신 방금 찾은 비번의 주인 계정으로 "갈아타기"를 해요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 2: flaw2 },
-    codexes, teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(L).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}` : `${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win },
+    codexes, teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws },
   };
 }
 
@@ -366,7 +370,7 @@ function randomDrops(drops) { // 무한 작전 보상: 누적 건수 + 처음 �
 /* ───────── 도전장: 내가 꾸민 요새를 친구가 턴다 ─────────
    방패가 보안 예산 안에서 어디를 막고 어디를 남길지 고르면, 그 선택이 짧은 코드가 된다(서버 없이 공유).
    코드 = 사건 번호 5자 + 설정 3자 + 검산 1자. 헷갈리는 글자(0·O·1·I·L)는 쓰지 않는다. */
-const CH_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', CH_S = ['memo', 'conf', 'hist', 'script'], CH_F = ['all', 'cat', 'perm'], CH_COST = { leak: 1, flaw: 2, decoy: 1 }, CH_BUDGET = 5;
+const CH_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', CH_S = ['memo', 'conf', 'hist', 'script'], CH_F = ['all', 'cat', 'perm'], CH_COST = { close: 1, decoy: 1, flaw: 2 }, CH_BUDGET = 5;
 const CH_INFO = {
   memo: ['홈 폴더 메모', '메모에 적어 둔 임시 비번'], conf: ['설정 파일', '설정 파일 주석의 공용 비번'], hist: ['명령 기록', '지난 명령에 섞여 남은 비번'], script: ['백업 스크립트', '스크립트에 박아 둔 비번'],
   all: ['(ALL) sudo', '무엇이든 root로 실행되는 권한'], cat: ['root로 쓰는 cat', '어떤 파일이든 root로 읽는 권한'], perm: ['느슨한 파일 권한', '보석 파일이 다른 계정에도 읽힘'],
@@ -376,14 +380,15 @@ function chVal(s) { let n = 0; for (const ch of s) { const v = CH_ABC.indexOf(ch
 function chSum(s) { let h = 7; for (let i = 0; i < s.length; i++) h += (CH_ABC.indexOf(s[i]) + 1) * (i + 1); return CH_ABC[h % 31]; } // 31은 소수 — 한 글자 오타·자리 바꿈을 모두 잡는다
 function fmtCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
 function packChallenge(seed, cfg) {
-  let n = 0; CH_S.forEach((k, i) => { if (cfg.leaks.includes(k)) n |= 1 << i; }); CH_F.forEach((k, i) => { if (cfg.flaws.includes(k)) n |= 1 << (4 + i); }); if (cfg.decoy) n |= 128;
+  let n = 0; CH_S.forEach((k, i) => { const st = cfg.decoy.includes(k) ? 2 : cfg.open.includes(k) ? 1 : 0; n |= st << (2 * i); }); CH_F.forEach((k, i) => { if (cfg.flaws.includes(k)) n |= 1 << (8 + i); });
   const body = seed + chNum(n, 3); return body + chSum(body);
 }
 function unpackChallenge(raw) { // 잘못된 코드면 null
   const s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); if (s.length !== 9 || chSum(s.slice(0, 8)) !== s[8]) return null;
-  const n = chVal(s.slice(5, 8)); if (n < 0 || n >= 256 || chVal(s.slice(0, 5)) < 0) return null;
-  const cfg = { leaks: CH_S.filter((k, i) => n & (1 << i)), flaws: CH_F.filter((k, i) => n & (1 << (4 + i))), decoy: !!(n & 128) };
-  return cfg.leaks.length && cfg.flaws.length ? { seed: s.slice(0, 5), cfg, code: s } : null;
+  const n = chVal(s.slice(5, 8)); if (n < 0 || n >= 2048 || chVal(s.slice(0, 5)) < 0) return null;
+  const open = [], decoy = []; for (let i = 0; i < CH_S.length; i++) { const st = (n >> (2 * i)) & 3; if (st === 3) return null; if (st === 1) open.push(CH_S[i]); else if (st === 2) decoy.push(CH_S[i]); }
+  const flaws = CH_F.filter((k, i) => n & (1 << (8 + i)));
+  return open.length && flaws.length ? { seed: s.slice(0, 5), cfg: { open, decoy, flaws }, code: s } : null;
 }
 function startChallenge(ch) { const m = genCase(ch.seed, { cfg: ch.cfg, code: ch.code }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function challengeLink(code) { return location.origin + location.pathname + '?c=' + code; }
@@ -392,30 +397,39 @@ function copyText(t, okMsg) { // 클립보드(막혀 있으면 임시 입력칸�
   const fallback = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('복사하지 못했어요. 직접 선택해 복사해 주세요.', true); } a.remove(); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
 }
-// 요새 꾸미기
-const FG = { seed: '', closed: {}, fixed: {}, decoy: false };
-function forgeCfg() { return { leaks: CH_S.filter(k => !FG.closed[k]), flaws: CH_F.filter(k => !FG.fixed[k]), decoy: FG.decoy }; }
-function forgeCost() { return Object.keys(FG.closed).length * CH_COST.leak + Object.keys(FG.fixed).length * CH_COST.flaw + (FG.decoy ? CH_COST.decoy : 0); }
+// 요새 꾸미기 — 자리마다 열림(실제 비번)/막음(비움)/미끼(가짜 비번), 허점은 열림/수리
+const FG = { seed: '', spot: {}, fixed: {} };
+function forgeReset() { FG.spot = { memo: 'open', conf: 'open', hist: 'open', script: 'open' }; FG.fixed = {}; }
+function forgeCfg() { const open = [], decoy = []; CH_S.forEach(k => { if (FG.spot[k] === 'open') open.push(k); else if (FG.spot[k] === 'decoy') decoy.push(k); }); return { open, decoy, flaws: CH_F.filter(k => !FG.fixed[k]) }; }
+function forgeCost() { let c = 0; CH_S.forEach(k => { if (FG.spot[k] !== 'open') c += 1; }); return c + Object.keys(FG.fixed).length * CH_COST.flaw; }
 function openForge(reroll) {
-  if (reroll || !FG.seed) { FG.seed = Array.from({ length: 5 }, () => CH_ABC[Math.floor(Math.random() * 31)]).join(''); FG.closed = {}; FG.fixed = {}; FG.decoy = false; }
+  if (reroll || !FG.seed) { FG.seed = Array.from({ length: 5 }, () => CH_ABC[Math.floor(Math.random() * 31)]).join(''); forgeReset(); }
   byId('lobby').hidden = true; byId('forge').hidden = false; byId('fMsg').textContent = ''; renderForge();
 }
+function seg(opts, cur, attr) { return '<span class="seg">' + opts.map(o => `<button type="button" ${attr}="${o.v}" class="${cur === o.v ? 'on' : ''}" aria-pressed="${cur === o.v}">${o.t}</button>`).join('') + '</span>'; }
 function renderForge() {
   const c = caseCore(FG.seed), cost = forgeCost(), cfg = forgeCfg(), code = packChallenge(FG.seed, cfg);
   byId('fOrg').textContent = `${c.th.ic} ${c.org} · ${c.th.svc}`;
   byId('fBudget').innerHTML = '보안 예산 ' + Array.from({ length: CH_BUDGET }, (_, i) => `<i class="${i < cost ? 'used' : ''}"></i>`).join('') + ` <b>${CH_BUDGET - cost}</b> 남음`;
-  const row = (t, k, on, cost1, onTxt, offTxt, nm, ds) => `<button type="button" class="frow${on ? ' on' : ''}" data-t="${t}" data-k="${k}" aria-pressed="${on}"><span class="fst">${on ? onTxt : offTxt}</span><span class="fnm"><b>${esc(nm)}</b><small>${esc(ds)}</small></span><span class="fc">예산 ${cost1}</span></button>`;
-  byId('fLeaks').innerHTML = CH_S.map(k => row('leak', k, !!FG.closed[k], CH_COST.leak, '🔒 막음', '🔓 열림', CH_INFO[k][0], CH_INFO[k][1])).join('');
-  byId('fFlaws').innerHTML = CH_F.map(k => row('flaw', k, !!FG.fixed[k], CH_COST.flaw, '🔒 수리', '🔓 열림', CH_INFO[k][0], CH_INFO[k][1])).join('');
-  byId('fDecoy').innerHTML = row('decoy', 'd', FG.decoy, CH_COST.decoy, '🍯 심음', '➖ 없음', '미끼 계정', '가짜 비번 메모 — 쓰면 경보가 울리고 추적도가 크게 올라요');
-  byId('fSum').textContent = `공격자에게 남는 길: 비번 ${cfg.leaks.length}곳 × 허점 ${cfg.flaws.length}개${cfg.decoy ? ' · 미끼 있음' : ''}`;
+  byId('fLeaks').innerHTML = CH_S.map(k => `<div class="frow"><span class="fnm"><b>${esc(CH_INFO[k][0])}</b><small>${esc(CH_INFO[k][1])}</small></span>` + seg([{ v: 'open', t: '🔓 열림' }, { v: 'closed', t: '🔒 막음' }, { v: 'decoy', t: '🍯 미끼' }], FG.spot[k], `data-spot="${k}" data-st`) + '</div>').join('');
+  byId('fFlaws').innerHTML = CH_F.map(k => `<div class="frow"><span class="fnm"><b>${esc(CH_INFO[k][0])}</b><small>${esc(CH_INFO[k][1])}</small></span>` + seg([{ v: '0', t: '🔓 열림' }, { v: '1', t: '🔧 수리 (2)' }], FG.fixed[k] ? '1' : '0', `data-flaw="${k}" data-fix`) + '</div>').join('');
+  byId('fSum').textContent = `공격자에게 남는 길: 비번 ${cfg.open.length}곳 열림${cfg.decoy.length ? ` · 🍯 미끼 ${cfg.decoy.length}곳` : ''} · 허점 ${cfg.flaws.length}개`;
   byId('fCode').textContent = fmtCode(code); byId('fCode').dataset.code = code;
 }
-function forgeToggle(t, k) {
+function forgeSetSpot(k, st) {
   const msg = m => { byId('fMsg').textContent = m; SFX.err(); };
-  if (t === 'leak') { if (FG.closed[k]) delete FG.closed[k]; else { if (Object.keys(FG.closed).length >= CH_S.length - 1) return msg('비번이 새는 곳을 전부 막을 순 없어요 — 적어도 한 곳은 남겨야 승부가 돼요.'); if (forgeCost() + CH_COST.leak > CH_BUDGET) return msg('예산이 모자라요. 다른 곳을 열어 예산을 되찾으세요.'); FG.closed[k] = 1; } }
-  else if (t === 'flaw') { if (FG.fixed[k]) delete FG.fixed[k]; else { if (Object.keys(FG.fixed).length >= CH_F.length - 1) return msg('권한 허점을 전부 고칠 순 없어요 — 적어도 하나는 남겨야 승부가 돼요.'); if (forgeCost() + CH_COST.flaw > CH_BUDGET) return msg('예산이 모자라요. 허점 수리는 예산 2가 들어요.'); FG.fixed[k] = 1; } }
-  else { if (!FG.decoy && forgeCost() + CH_COST.decoy > CH_BUDGET) return msg('예산이 모자라요.'); FG.decoy = !FG.decoy; }
+  if (FG.spot[k] === st) return;
+  if (st !== 'open') {
+    if (FG.spot[k] === 'open' && CH_S.filter(x => FG.spot[x] === 'open').length <= 1) return msg('비번이 새는 곳을 전부 막을 순 없어요 — 적어도 한 곳은 열어 둬야 승부가 돼요.');
+    const delta = (st === 'open' ? 0 : 1) - (FG.spot[k] === 'open' ? 0 : 1); if (forgeCost() + delta > CH_BUDGET) return msg('예산이 모자라요. 다른 곳을 열어 예산을 되찾으세요.');
+  }
+  FG.spot[k] = st; byId('fMsg').textContent = ''; SFX.blip(); renderForge();
+}
+function forgeSetFlaw(k, fix) {
+  const msg = m => { byId('fMsg').textContent = m; SFX.err(); };
+  if (!!FG.fixed[k] === fix) return;
+  if (fix) { if (CH_F.filter(x => !FG.fixed[x]).length <= 1) return msg('권한 허점을 전부 고칠 순 없어요 — 적어도 하나는 남겨야 승부가 돼요.'); if (forgeCost() + CH_COST.flaw > CH_BUDGET) return msg('예산이 모자라요. 허점 수리는 예산 2가 들어요.'); FG.fixed[k] = 1; }
+  else delete FG.fixed[k];
   byId('fMsg').textContent = ''; SFX.blip(); renderForge();
 }
 function challengeShare(lost, stats) { // 결과를 도전장 주인에게 돌려보낼 글
@@ -611,6 +625,8 @@ const CMDS = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 
 const CHIPS = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
 function startRed(m) {
   M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.decoys = new Set((m.sol && m.sol.decoyPws) || []); // 자리별 미끼 비번(도전장) + 글로벌 허니팟(무한/오늘, 쉬움 제외)
+  if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
   M.user = m.start.user; M.pwd = m.start.pwd; M.hist = []; M.hi = 0; M.ustack = []; M.won = false; M.lost = false;
   M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK; // 추적도 %/초 (난이도 반영)
   byId('openFiles').hidden = false; byId('openSoc').hidden = true; byId('openTerm').hidden = false;
@@ -725,7 +741,9 @@ function exec(cmd) {
     if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
     if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => {
       if (pw === def.pw && def.trap) { M.trapped = true; out('🍯 미끼(허니팟) 계정이에요! 이 계정은 방패가 감시 중 — 접속하자마자 경보가 울렸어요. 추적도가 크게 올랐어요.\n→ 진짜 단서는 "임시로 넘겨받은" 계정이에요. 파일의 주인·용도를 다시 보세요.', 'e'); noise(24); return; }
-      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
+      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); return; }
+      if (M.decoys && M.decoys.has(pw)) { M.trapped = true; out('🍯 미끼에 걸렸어요! 방패가 심어 둔 가짜 비번이에요 — 쓰는 순간 경보가 울리고 추적도가 크게 올랐어요.\n→ 찾은 비번이 진짜인지(파일의 주인·위치·용도) 늘 의심하세요.', 'e'); noise(22); return; }
+      out('su: 인증 실패', 'e'); noise(7); }); }
   else if (c === 'sudo') {
     if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
     const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
@@ -907,7 +925,7 @@ byId('trophyBtn').addEventListener('click', () => { renderTrophy(); byId('trophy
 // 도전장
 byId('forgeBtn').addEventListener('click', () => { if (!G.cleared.r1) return toast('🔒 「열린 메모」를 먼저 해결하면 요새를 꾸밀 수 있어요', true); openForge(false); });
 byId('fReroll').addEventListener('click', () => { SFX.blip(); openForge(true); });
-byId('forge').addEventListener('click', e => { const b = e.target.closest('.frow'); if (b) forgeToggle(b.dataset.t, b.dataset.k); });
+byId('forge').addEventListener('click', e => { const sb = e.target.closest('[data-st]'); if (sb) { forgeSetSpot(sb.dataset.spot, sb.dataset.st); return; } const fb = e.target.closest('[data-fix]'); if (fb) forgeSetFlaw(fb.dataset.flaw, fb.dataset.fix === '1'); });
 byId('fCopy').addEventListener('click', () => copyText(fmtCode(byId('fCode').dataset.code), '코드를 복사했어요'));
 byId('fLink').addEventListener('click', () => copyText(challengeLink(byId('fCode').dataset.code), '링크를 복사했어요 — 친구에게 보내 보세요'));
 byId('fTry').addEventListener('click', () => { byId('forge').hidden = true; startChallenge(unpackChallenge(byId('fCode').dataset.code)); });
