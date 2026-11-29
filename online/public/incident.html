@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사건 조사실 · 창과 방패</title>
+<link rel="stylesheet" href="/incident.css">
+<script src="/incident.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <a href="/" id="back">← 창과 방패</a>
+    <h1>사건 조사실</h1>
+    <p>정상 계정으로 들어온 침입자 <span class="muted">· 모의 사건</span></p>
+  </header>
+  <section aria-labelledby="briefing">
+    <h2 id="briefing">사건 브리핑</h2>
+    <p id="case"></p>
+    <nav aria-label="조사 시점">
+      <button type="button" data-role="red" aria-pressed="false">창 · 접근 조건</button>
+      <button type="button" data-role="blue" aria-pressed="false">방패 · 관제 기록</button>
+    </nav>
+    <h3 id="perspective"></h3>
+    <ul id="records"></ul>
+  </section>
+  <section aria-labelledby="terminal">
+    <h2 id="terminal">모의 로그 터미널</h2>
+    <p>이 사건의 기록만 조회합니다. <code>help</code>로 사용할 수 있는 명령을 확인하세요.</p>
+    <form id="query">
+      <label for="command">조회 명령</label>
+      <div class="row"><input id="command" maxlength="120" placeholder="grep auth" autocomplete="off" spellcheck="false" required><button>조회</button></div>
+    </form>
+    <pre id="output" role="status">help · ls · cat events.log · grep auth</pre>
+  </section>
+  <section aria-labelledby="decision-title">
+    <h2 id="decision-title">사건 판정</h2>
+    <form id="judgment">
+      <label for="cause">창 · 접근이 성립한 이유</label>
+      <select id="cause" required>
+        <option value="">선택하세요</option>
+        <option value="account">유효한 계정이고 접속 출처 제한이 없었다</option>
+        <option value="port">SSH가 열려 있어서 인증 없이 통과했다</option>
+        <option value="root">로그인 성공으로 관리자 권한이 자동 부여됐다</option>
+      </select>
+      <label for="decision">방패 · 지금 내릴 판정</label>
+      <select id="decision" required>
+        <option value="">선택하세요</option>
+        <option value="normal">정상 작업으로 종결</option>
+        <option value="suspect">계정 악용 의심 · 추가 조사</option>
+        <option value="confirmed">로그인 성공으로 침해 확정</option>
+      </select>
+      <fieldset><legend>판정 근거를 정확히 두 건 선택하세요</legend><div id="evidence"></div></fieldset>
+      <button class="primary">판정 제출</button>
+    </form>
+    <p id="assessment" class="feedback" role="status"></p>
+  </section>
+  <section id="replay" hidden aria-labelledby="replay-title">
+    <h2 id="replay-title">방어 변경 후 재검증</h2>
+    <p>같은 의심 접속과 승인된 작업을 선택한 정책으로 다시 판정합니다.</p>
+    <form id="policy-form">
+      <label for="policy">접근 정책</label>
+      <select id="policy" required>
+        <option value="">선택하세요</option>
+        <option value="monitor">경보만 기록</option>
+        <option value="deny">이 계정의 모든 접속 차단</option>
+        <option value="trusted">등록된 관리 호스트에서만 이 계정 접속 허용</option>
+      </select>
+      <button class="primary">두 접속 재검증</button>
+    </form>
+    <div id="outcome" class="feedback" role="status"></div>
+  </section>
+  <section id="tools" hidden aria-labelledby="tools-title">
+    <h2 id="tools-title">Wazuh · 로그 판독 실습</h2>
+    <p>모의 SSH 성공 로그 두 줄을 내려받고, 실습용 Wazuh에서 <code>/var/ossec/bin/wazuh-logtest</code>로 한 줄씩 확인해 보세요. 두 접속 모두 성공 로그로 보입니다. 어느 쪽이 승인된 접속인지 판단하려면 작업표와 접속 출처도 필요합니다.</p>
+    <label for="rule">모의 탐지 기준 비교</label>
+    <select id="rule">
+      <option value="all">SSH 성공 이벤트 모두 경보</option>
+      <option value="unexpected">등록된 관리 호스트 외 출처에서 성공하면 경보</option>
+    </select>
+    <p id="rule-result" class="feedback" role="status"></p>
+    <p><a href="https://documentation.wazuh.com/current/user-manual/ruleset/testing.html">Wazuh 공식 규칙 테스트 가이드</a></p>
+    <div class="row"><button id="export" type="button">모의 인증 로그 다운로드</button><button id="next" type="button">다른 사건 풀기</button></div>
+  </section>
+</main>
+</body>
+</html>

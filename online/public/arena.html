@@ -382,7 +382,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
 <div class="screen" id="select" hidden>
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
   <div class="tlinks"><button id="tutBtn" type="button"></button><button id="tutBtnB" type="button"></button><button id="codexBtn" type="button"></button></div>
-  <div class="tlinks"><button id="netBtn" type="button"></button></div>
+  <div class="tlinks"><button id="netBtn" type="button"></button><a class="btn" href="/incident.html">사건 조사실</a></div>
   <div class="modeseg" id="modeseg" role="group" aria-label="게임 모드"><button type="button" data-m="free" aria-pressed="true">자유 대전</button><button type="button" data-m="camp" aria-pressed="false">캠페인 R1~R6</button></div>
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
@@ -426,6 +426,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
       <button class="btn" id="swap" type="button"></button>
       <button class="btn" id="home" type="button"></button>
       <button id="quizBtn" type="button"></button>
+      <a class="btn" id="incidentReview" href="/incident.html" target="_blank" rel="noopener">사건 조사실 ↗</a>
       <button id="codexBtnE" type="button" class="btn"></button>
     </div>
     <div class="report" id="report"></div>
@@ -1416,6 +1417,7 @@ function buildReport(v){
   return {html,sum:sumMap[v],mttd};
 }
 function showEnd(){
+  $('#incidentReview').href='/incident.html?role='+PLAYER;
   const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';const win=(PLAYER==='red')===redWin;
   $('#endWL').textContent=win?'승리':'패배';$('#endWL').style.color=win?HEX.ink:HEX.muted;
   $('#endV').textContent=v;$('#endV').style.color=VCOL[v];
