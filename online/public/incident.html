@@ -80,15 +80,35 @@
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
       <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
-    <div class="lobbyfoot"><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
   </div>
 </div>
 
 <!-- 작전 브리핑 -->
 <div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="diffsel" id="diffSel"><span class="dlbl">난이도</span><div class="dopts" id="dOpts"></div><div class="dhint" id="dHint"></div></div><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
 
+<!-- 도전장: 요새 꾸미기 / 코드 입력 -->
+<div class="modal" id="forge" hidden><div class="sheet fpanel">
+  <h2>🏰 도전장 만들기</h2>
+  <p class="sub">허술한 서버를 맡았어요. 예산이 모자라 전부 막을 순 없어요 — 어디를 막고 어디를 남길지 골라 친구에게 도전장을 보내세요.</p>
+  <div class="fhead"><b id="fOrg"></b><button class="pill" id="fReroll" type="button">🎲 다른 서버</button><span class="fbudget" id="fBudget"></span></div>
+  <div class="fcols">
+    <div><h3>🔑 비번이 새는 곳</h3><div class="frows" id="fLeaks"></div></div>
+    <div><h3>⬆️ 권한 허점</h3><div class="frows" id="fFlaws"></div><h3 class="fh2">🍯 미끼</h3><div class="frows" id="fDecoy"></div></div>
+  </div>
+  <div class="fmsg" id="fMsg" role="status"></div>
+  <div class="fout"><div><small id="fSum"></small><code id="fCode"></code></div><button class="btn" id="fCopy" type="button">코드 복사</button><button class="btn" id="fLink" type="button">링크 복사</button></div>
+  <div class="row"><button class="btn main" id="fTry" type="button">직접 공략해 보기 ▶</button><button class="btn" id="fClose" type="button">닫기</button></div>
+</div></div>
+<div class="modal" id="recv" hidden><div class="sheet rpanel">
+  <h2>✉️ 도전장 받기</h2>
+  <p class="sub">친구에게 받은 9자리 코드를 넣으면, 친구가 꾸민 서버에 창으로 침투해요.</p>
+  <form id="cForm"><input id="cIn" class="cin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="XXXXX-XXXX" aria-label="도전장 코드"><div class="fmsg" id="cMsg" role="status"></div>
+  <div class="row"><button class="btn main" type="submit">도전 ▶</button><button class="btn" id="cClose" type="button">닫기</button></div></form>
+</div></div>
+
 <!-- 결과 / 보상 / 전리품 -->
-<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button></div></div></div>
+<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
 <div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>
