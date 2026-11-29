@@ -394,7 +394,6 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
-  <div class="themes" id="themes" role="group" aria-label="전장 테마"></div>
   <div class="teams">
     <button class="team r" id="pickRed" type="button" aria-label="레드 팀 창으로 플레이">
       <span class="crest" data-i="spear"></span>
@@ -2197,9 +2196,8 @@ function renderQuiz(){
   }));
 }
 
-function buildThemes(){const box=$('#themes');box.innerHTML='';[['auto','라운드마다','shuffle']].concat(THEME_ORDER.map(k=>[k,THEMES[k].name,THEMES[k].icon])).forEach(([k,n,i])=>{
-  const b=document.createElement('button');b.type='button';b.className='th';b.setAttribute('aria-pressed',THEME_MODE===k?'true':'false');b.innerHTML=svg(i)+n;
-  b.addEventListener('click',()=>{THEME_MODE=k;buildThemes();applyTheme(k==='auto'?THEME_ORDER[ROUND%4]:k);});box.appendChild(b);});if(typeof refreshInsight==='function')refreshInsight();}
+// 테마 선택 제거 — 전장은 라운드마다 랜덤. 선택 화면 복귀 시 통찰 토큰만 갱신.
+function buildThemes(){if(typeof refreshInsight==='function')refreshInsight();}
 const fsEl=document.documentElement;
 function fsActive(){return document.fullscreenElement||document.webkitFullscreenElement;}
 function enterFS(){try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r&&!fsActive())r.call(fsEl).catch(()=>{});}catch(e){}}
@@ -2211,7 +2209,7 @@ function goToSelect(){enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.stat
 function start(team){
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
-  PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(THEME_MODE==='auto'?THEME_ORDER[(ROUND-1)%4]:THEME_MODE);}
+  PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(NET.on?NET.theme:THEME_ORDER[Math.floor(Math.random()*THEME_ORDER.length)]);}
   reset();if(!TUTOR&&!CAMP&&!NET.on&&$('#insightUse')&&$('#insightUse').checked)spendInsight(team);
   MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
   $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
@@ -2230,7 +2228,7 @@ function start(team){
   }
 }
 function applyDiffUI(){document.querySelectorAll('#diffseg button').forEach(b=>b.setAttribute('aria-pressed',(+b.dataset.d)===FREE_DIFF?'true':'false'));$('#diffrow .difflbl').textContent=DIFF_LABEL[FREE_DIFF];}
-function syncModeUI(){$('#diffrow').hidden=(GAMEMODE==='camp');$('#modeHint').textContent=GAMEMODE==='camp'?'진영을 고르면 R1부터 6라운드 캠페인이 시작돼요 (난이도는 라운드별 자동)':'진영을 고르면 한 판이 시작돼요';applyDiffUI();refreshInsight();}
+function syncModeUI(){$('#diffrow').hidden=(GAMEMODE==='camp');$('#modeHint').textContent=GAMEMODE==='camp'?'진영을 고르면 R1부터 6라운드 캠페인이 시작돼요 (난이도는 라운드별 자동)':'진영을 고르면 한 판이 시작돼요 · 전장은 매 라운드 랜덤';applyDiffUI();refreshInsight();}
 // 사건 조사실에서 얻은 '통찰 토큰' — 자유 대전에 1회용 선제 버프로 소모
 function insightCount(){let n=0;try{n=parseInt(localStorage.getItem('ss_insight'))||0;}catch(e){}return n;}
 function refreshInsight(){const row=$('#insightRow');if(!row)return;const n=insightCount();if(n>0&&GAMEMODE!=='camp'){row.hidden=false;row.style.display='flex';$('#insightTxt').textContent='⚡ 통찰 토큰 '+n+'개 · 이번 대전에 사용';}else{row.hidden=true;row.style.display='none';if($('#insightUse'))$('#insightUse').checked=false;}}
