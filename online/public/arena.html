@@ -1008,15 +1008,33 @@ const LINES={
   b_locked:['아직 [[근거(경보)]]가 없어서 강제 차단할 수 없어. 미끼부터 깔자.','탐지급 경보가 있어야 대응']
 };
 const bubEl={red:$('#bub-red'),blue:$('#bub-blue')},bub={red:null,blue:null};
+function showBubble(side,line,bubble){
+  bub[side]=bubble;
+  const el=bubEl[side];el.className='bub '+side+' show';
+  el.innerHTML=line[0].replace(/\[\[(.+?)\]\]/g,'<b>$1</b>')+(line[1]?'<br><span class="tag">'+line[1]+'</span>':'');
+}
 function say(e,key,opt){
-  opt=opt||{};const L=LINES[key];if(!L||!S||S.over)return;const side=e.kind;
+  opt=opt||{};const line=LINES[key];if(!line||!S||S.over)return;const side=e.kind;
+  const bubble={key,t:S.t,until:S.t+(opt.dur||4.2)};
+  // The host evaluates guest dialogue independently of its own fog of war.
+  if(NET.on&&NET.role==='host'&&e===guestEnt()){
+    const once=S.guestSaid??=new Set();
+    if(!opt.once||!once.has(key)){
+      if(opt.once)once.add(key);
+      if(!S.guestBubble||S.t-S.guestBubble.t>=1.1||opt.urgent)S.guestBubble=bubble;
+    }
+  }
   if(opt.secret&&e!==P())return;
   if(side==='red'&&PLAYER==='blue'&&!canSee(ENT.blue,e)&&!opt.force)return;
   if(opt.once){if(S.said[key])return;S.said[key]=1;}
   const cur=bub[side];if(cur&&S.t-cur.t<1.1&&!opt.urgent)return;
-  bub[side]={t:S.t,until:S.t+(opt.dur||4.2)};
-  const el=bubEl[side];el.className='bub '+side+' show';
-  el.innerHTML=L[0].replace(/\[\[(.+?)\]\]/g,'<b>$1</b>')+(L[1]?'<br><span class="tag">'+L[1]+'</span>':'');
+  showBubble(side,line,bubble);
+}
+function syncGuestBubble(bubble){
+  if(!bubble||S.t>bubble.until||!Object.hasOwn(LINES,bubble.key))return;
+  const current=bub[PLAYER];
+  if(current&&current.key===bubble.key&&current.t===bubble.t)return;
+  showBubble(PLAYER,LINES[bubble.key],bubble);
 }
 function hideBubbles(){['red','blue'].forEach(k=>{bub[k]=null;bubEl[k].className='bub '+k;});}
 const v3=new THREE.Vector3(),cameraUp=new THREE.Vector3(),weaponOffset=.53;
@@ -1807,6 +1825,7 @@ function eSnap(e){
 const JC={ok:1,bad:2,auto:3};
 function netSnap(){const rd=NET.side==='red'; // 호스트가 창 → 게스트는 방패(수비자)라 미끼 정체를 알려줌
   const snap={t:+S.t.toFixed(2),red:eSnap(ENT.red),blue:eSnap(ENT.blue),
+  bubble:S.guestBubble&&S.t<=S.guestBubble.until?S.guestBubble:null,
   g:GATES.map(g=>[g.breached?1:0,g.hard?1:0,g.flooded?1:0,g.barricade?1:0,g.knownHard?1:0]),
   // 미끼 여부: 수비자에겐 항상, 공격자에겐 '열었거나 조사한' 상자만 공개(그 전엔 숨김)
   c:S.chests.map(c=>{const rev=rd||c.opened||c.inspected;return[+c.x.toFixed(2),+c.z.toFixed(2),c.opened?1:0,(rev&&c.decoy)?1:0,c.inspected?1:0];}),
@@ -1846,6 +1865,7 @@ function predictOwn(e,s,dt){if(!s)return;applyMeta(e,s); // 내 캐릭터: 로�
   else{const k=Math.min(1,dt*2.5);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;} // 드리프트 미세 보정
   if(!e.path.length)e.targetFace=s.f;}
 function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
+  syncGuestBubble(s.bubble);
   const own=PLAYER,opp=own==='red'?'blue':'red';
   predictOwn(ENT[own],s[own],dt);                               // 내 캐릭터: 예측으로 즉시 반응
   interpEnt(ENT[opp],opp,performance.now()-(NET.delay||100));   // 상대: 보간 버퍼로 부드럽게
@@ -2185,7 +2205,18 @@ function start(team){
   reset();MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
   $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
   const bn=$('#banner');bn.classList.remove('go');void bn.offsetWidth;bn.classList.add('go');
-  if(TUTOR){setTimeout(()=>{if(MODE==='play')coachShow();},1200);}else setTimeout(()=>{if(MODE==='play'&&S&&!S.over)say(P(),team==='red'?'r_start':'b_start',{dur:4.6});},1400);
+  if(TUTOR){setTimeout(()=>{if(MODE==='play')coachShow();},1200);}
+  else if(!NET.on||NET.role==='host'){
+    const match=S;
+    setTimeout(()=>{
+      if(MODE!=='play'||S!==match||S.over)return;
+      say(P(),team==='red'?'r_start':'b_start',{dur:4.6});
+      if(NET.on){
+        const guest=guestEnt();
+        say(guest,guest.kind==='red'?'r_start':'b_start',{dur:4.6,secret:true});
+      }
+    },1400);
+  }
 }
 function applyDiffUI(){document.querySelectorAll('#diffseg button').forEach(b=>b.setAttribute('aria-pressed',(+b.dataset.d)===FREE_DIFF?'true':'false'));$('#diffrow .difflbl').textContent=DIFF_LABEL[FREE_DIFF];}
 function syncModeUI(){$('#diffrow').hidden=(GAMEMODE==='camp');$('#modeHint').textContent=GAMEMODE==='camp'?'진영을 고르면 R1부터 6라운드 캠페인이 시작돼요 (난이도는 라운드별 자동)':'진영을 고르면 한 판이 시작돼요';applyDiffUI();}
