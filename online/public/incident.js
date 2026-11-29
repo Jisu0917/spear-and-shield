@@ -43,12 +43,7 @@ function makeRecords(c) {
     { id: 'mismatch', type: 'change', text: `작업표 · ${c.unusualTime} 승인 작업 없음 · ${c.otherHost}는 등록된 관리 호스트가 아님` },
     { id: 'activity', type: 'audit', text: `감사 기록 · ${c.unusualTime} 접속 세션에서 ${c.change}` },
   ];
-  const stages = ['창 · 정찰', '방패 · 증거 조합', '재검증 · 전리품'];
-  let mission = cases[0];
-  let stage = 0;
-  let selected = new Set();
-  let feedback = '';
-  let cleared = false;
+}
 
 let sIndex = 0, scenario, records, role = 'blue', stage = 'collect', selClue = null;
 const revealed = new Set(), tagged = new Set();
