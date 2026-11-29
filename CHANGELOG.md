@@ -18,7 +18,15 @@
 
 ## [Unreleased]
 
-> Phase 0 — 설계. 완료되면 `v0.1.0`으로 릴리스한다. (완료 조건: [DESIGN §7](docs/DESIGN.md#7-로드맵과-문서-연결))
+_아직 없음._
+
+---
+
+## [0.1.0] - 2026-11-29
+
+> **Phase 0 — 설계 완료.** 완료 조건: [DESIGN §7](docs/DESIGN.md#7-로드맵과-문서-연결) — DESIGN·VULN-CATALOG·ROUNDS 확정, `catalog/schema` 확정. 릴리스: [v0.1.0](https://github.com/Jisu0917/spear-and-shield/releases/tag/v0.1.0)
+>
+> ⚠️ Phase 7 선행 작업(#6 — GAME-DESIGN, `online/` 실시간 대전)이 Phase 0 마무리(#3)보다 먼저 머지되어 이 버전에 함께 포함된다.
 
 ### 추가
 - **docs** 라운드 스토리보드 `ROUNDS.md` R1~R4 — 창 시나리오·기만 설정·방패 브리핑·판정 조건·세미나 토크 포인트, 방패 전략 가이드 (#3)
@@ -38,7 +46,7 @@
 - **catalog** 경로 정본 `paths/A.yaml`·`B.yaml`·`C.yaml`, 미끼 정본 `decoys/HT-02.yaml`·`HT-04.yaml` — 모두 스키마 검증 통과 (#2)
 - **catalog** path 스키마에 세미나 필드(회차·방어 교훈·퀴즈) 추가 (#2)
 - **repo** 커밋 컨벤션 `docs/COMMIT-CONVENTION.md`, 기여 가이드 `CONTRIBUTING.md`, 커밋 템플릿 `.gitmessage` (#1)
-- **repo** 변경 기록 `CHANGELOG.md`
+- **repo** 변경 기록 `CHANGELOG.md` (#5)
 - **repo** 초기 스캐폴드 — README(아레나 개요·게임 규칙·로드맵·안전 및 윤리), 폴더별 README, `.gitignore`
 
 ### 변경
@@ -49,8 +57,5 @@
 
 ---
 
-<!-- 비교 링크: 첫 릴리스 후 아래처럼 바꾼다
 [Unreleased]: https://github.com/Jisu0917/spear-and-shield/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Jisu0917/spear-and-shield/releases/tag/v0.1.0
--->
-[Unreleased]: https://github.com/Jisu0917/spear-and-shield/commits/main
