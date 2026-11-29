@@ -70,6 +70,7 @@ spear-and-shield/
 │   ├── DECEPTION.md           # 🪤 기만형 허니팟 설계안 (미끼 · 콜백 · 판정 · 가드레일)
 │   ├── VULN-CATALOG.md        # 취약점 카탈로그 (경로별 ATT&CK · 수비 대응)
 │   ├── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
+│   ├── GAME-DESIGN.md         # 🎮 Phase 7 게임 디자인 (결정 기록 · 개념→게임 매핑)
 │   ├── SEMINAR.md            # 🎓 세미나 운영 가이드 (커리큘럼 · 배포 범위 · 학습 효과 측정)
 │   └── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
 ├── arena/                     # 🎯 ubuntu-arena — 취약한 타겟 (Dockerfile + 취약 서비스)
