@@ -608,7 +608,10 @@ function badgeTexture(name,fg,bg){const k=name+fg+bg;if(badgeCache[k])return bad
   const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;
   const draw=()=>{g.clearRect(0,0,128,128);g.beginPath();g.arc(64,64,54,0,7);g.fillStyle=bg;g.fill();g.lineWidth=6;g.strokeStyle=fg;g.stroke();
     const im=iconImg(name,fg);if(im.complete&&im.naturalWidth)g.drawImage(im,30,30,68,68);t.needsUpdate=true;};
-  const im=iconImg(name,fg);if(!im.complete)im.addEventListener('load',draw);draw();badgeCache[k]=t;return t;}
+  const im=iconImg(name,fg);im.addEventListener('load',draw);draw();
+  // data-URI 이미지는 complete=true인데 아직 디코딩 전(naturalWidth=0)인 순간이 있어 배지가 비는 경우가 있다 → 디코딩될 때까지 잠깐 재시도
+  if(!(im.complete&&im.naturalWidth)){let n=0;const iv=setInterval(()=>{if((im.complete&&im.naturalWidth)||n++>40){clearInterval(iv);draw();}},50);}
+  badgeCache[k]=t;return t;}
 function badge(){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:badgeTexture('x','#fff','rgba(0,0,0,0)'),depthTest:false,transparent:true}));s.scale.set(1.5,1.5,1);s.renderOrder=20;return s;}
 function setBadge(s,name,fg,bg){if(!name){s.visible=false;return;}s.visible=true;const t=badgeTexture(name,fg,bg||'rgba(14,19,28,.88)');if(s.material.map!==t){s.material.map=t;s.material.needsUpdate=true;}}
 
@@ -1254,7 +1257,7 @@ function drawStatus(e,show){
 // ───────── 판정 ─────────
 function verdictKey(){const obj=S.captured,det=S.alarmed;
   if(obj&&det)return 'BREACH+DETECTED';if(!obj&&det)return 'TRAPPED';if(obj&&S.evaded>=1)return 'EVADED';if(obj)return 'BREACH';return 'BLOCKED';}
-function endGame(){if(TUTOR)return;if(S.over)return;S.over=true;if(NET.on&&NET.role==='host')netSend({t:'end'});const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';
+function endGame(){if(TUTOR)return;if(S.over)return;S.over=true;if(NET.on&&NET.role==='host')netSend({t:'end',cap:S.captured?1:0,det:S.alarmed?1:0,ev:S.evaded|0,ej:S.ejected?1:0});const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';
   ENT.red.win=redWin;ENT.blue.win=!redWin;
   if(S.captured){coreMat.color.set(0xff7a5c);coreMat.emissive.set(0xc0301c);coreLight.color.set(0xff5a3a);ringFx(CORE.x,CORE.z,0xe8553f,10,1.6);}
   sfx(((PLAYER==='red')===redWin)?'win':'lose');hideBubbles();closeTerm();$('#console').hidden=true;$('#danger').classList.remove('on');setTimeout(showEnd,1600);}
@@ -1564,7 +1567,7 @@ function buildBar(){
   $('#bell').innerHTML=svg('bell');
   const h=$('#hint');h.innerHTML='<span>'+svg('mouse')+'클릭 이동</span><span>'+svg('chest')+'Q W E R D'+(PLAYER==='red'?' F':'')+'</span>'+(PLAYER==='blue'?'<span>'+svg('terminal')+'Tab 관제 콘솔</span>':'<span>'+svg('eye')+'Q 정찰 결과</span>');h.style.opacity=1;
 }
-function cast(id){if(MODE!=='play'||S.over)return;if(NET.on&&NET.role==='guest'){netInput({kind:'skill',id});return;}const e=P();if(S.t<e.stunUntil||e.dash)return;const fn=(PLAYER==='red'?R:B)[id];if(fn){e.intent=null;fn(e);}}
+function cast(id){if(MODE!=='play'||S.over)return;if(NET.on&&NET.role==='guest'){netInput({kind:'skill',id});if(id==='scan'&&PLAYER==='red'){sfx('click');setTimeout(()=>{if(MODE==='play'&&!S.over)showRecon();},120);}return;}const e=P();if(S.t<e.stunUntil||e.dash)return;const fn=(PLAYER==='red'?R:B)[id];if(fn){e.intent=null;fn(e);}}
 function chip(icon,color,n,dim){return '<div class="chip" style="opacity:'+(dim?.38:1)+'">'+svg(icon,color)+(n!=null?'<span class="n">'+n+'</span>':'')+'</div>';}
 function updateHud(){
   const e=P();const rnd='<small>R'+ROUND+' · '+TH.name+'</small>';
@@ -1669,7 +1672,7 @@ renderer.domElement.addEventListener('pointerdown',ev=>{
   if(MODE!=='play'||S.over)return;const rc=renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX-rc.left)/rc.width)*2-1,-((ev.clientY-rc.top)/rc.height)*2+1);ray.setFromCamera(ndc,camera);if(!ray.ray.intersectPlane(plane,hit))return;
   const x=hit.x,z=hit.z,e=P();
-  if(NET.on&&NET.role==='guest'){netInput({kind:'click',x,z});clickFx(x,z);return;}
+  if(NET.on&&NET.role==='guest'){netInput({kind:'click',x,z});clickFx(x,z);if(!e.channel&&S.t>=e.stunUntil)go(e,x,z);return;} // 로컬 예측 이동으로 반응 지연 숨김
   if(S.t<e.stunUntil||e.dash)return;
   if(e.channel){const near=Math.hypot(x-e.x,z-e.z)<3.2;if(e.channel.gate||near)return;}const p={x,z};
   if(PLAYER==='red'){
@@ -1722,7 +1725,7 @@ function netOnMsg(m){
   if(m.t==='start'&&NET.role==='guest'){NET.seed=m.seed;NET.theme=m.theme;NET.diff=m.diff;NET.side=m.side;beginOnlineMatch();return;}
   if(m.t==='state'&&NET.role==='guest'){NET.snap=m.s;NET.buf.push({rt:performance.now(),s:m.s});if(NET.buf.length>20)NET.buf.shift();if(m.s.sys)applySys(m.s.sys);return;}
   if(m.t==='input'&&NET.role==='host'){netApplyRemote(m.i);return;}
-  if(m.t==='end'&&NET.role==='guest'){if(!S.over)endGame();return;}
+  if(m.t==='end'&&NET.role==='guest'){if(!S.over){S.captured=!!m.cap;S.alarmed=!!m.det;S.evaded=m.ev||0;S.ejected=!!m.ej;endGame();}return;} // 최종 결과를 end 메시지로 받아 승패 판정(스냅샷이 끊긴 뒤라 필수)
 }
 function guestEnt(){return ENT[NET.side==='red'?'blue':'red'];} // 호스트 기준 상대(게스트) 엔티티
 function netApplyRemote(i){ // 호스트가 게스트 입력을 게스트 엔티티에 적용
@@ -1772,9 +1775,16 @@ function reconcileChests(list){while(S.chests.length<list.length){const c=list[S
     if(c[2]&&!C.opened){C.opened=true;ringFx(C.x,C.z,C.decoy?0xf2b33d:0x6fd49a,2.4,.7);popAt(C.x,C.z,C.decoy?'bell':'key',C.decoy?HEX.honey:HEX.ok,3.2);sfx(C.decoy?'clang':'key');}});}
 function reconcileRunes(list){while(S.runes.length<list.length){const r=list[S.runes.length];addRune({x:r[0],z:r[1]});} // 룬 메시 생성(공격자에겐 updateWorld가 미발동 시 숨김)
   list.forEach((r,i)=>{const R2=S.runes[i];if(!R2)return;if(r[2]&&!R2.triggered){R2.triggered=true;ringFx(r[0],r[1],0xf2b33d,4,1);}});}
+function predictOwn(e,s,dt){if(!s)return;applyMeta(e,s); // 내 캐릭터: 로컬 예측 + 호스트 보정
+  if(e.channel||S.t<e.stunUntil){const k=Math.min(1,dt*16);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;e.path=[];e.targetFace=s.f;return;} // 행동 중엔 호스트 위치 추종
+  stepMove(e,dt); // 클릭으로 깔아둔 경로를 로컬에서 미리 이동
+  const d=Math.hypot(s.x-e.x,s.z-e.z);
+  if(d>1.8){e.x=s.x;e.z=s.z;e.path=[];} // 큰 어긋남(넉백·거부 등) → 즉시 보정
+  else{const k=Math.min(1,dt*2.5);e.x+=(s.x-e.x)*k;e.z+=(s.z-e.z)*k;} // 드리프트 미세 보정
+  if(!e.path.length)e.targetFace=s.f;}
 function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
   const own=PLAYER,opp=own==='red'?'blue':'red';
-  lerpOwn(ENT[own],s[own],dt);                                  // 내 캐릭터: 반응성 우선
+  predictOwn(ENT[own],s[own],dt);                               // 내 캐릭터: 예측으로 즉시 반응
   interpEnt(ENT[opp],opp,performance.now()-(NET.delay||100));   // 상대: 보간 버퍼로 부드럽게
   s.g.forEach((gg,i)=>{const g=GATES[i];if(!g)return;g.breached=!!gg[0];g.hard=!!gg[1];g.flooded=!!gg[2];g.barricade=!!gg[3];g.knownHard=!!gg[4];});
   reconcileChests(s.c);reconcileRunes(s.ru);
