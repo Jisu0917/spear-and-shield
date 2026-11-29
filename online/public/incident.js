@@ -26,6 +26,9 @@ const CODEX = {
   histcred: { nm: '명령 기록에 남은 비밀', c: '셸 명령 기록(.bash_history)엔 지난 명령이 그대로 남는다. 비번을 명령줄에 쓰면 거기 박제된다 — 환경변수나 비번 프롬프트를 쓰자.' },
   scriptcred: { nm: '스크립트에 박힌 비밀', c: '스크립트에 비번을 하드코딩하면 그 파일을 읽을 수 있는 누구나 비번을 얻는다. 비밀은 금고(vault)·환경변수로 분리.' },
   perm: { nm: '느슨한 파일 권한', c: '민감한 파일이 그룹·전체 읽기로 열려 있으면 권한상승 없이도 새어나간다. 소유자·그룹·others 권한을 최소로.' },
+  suid: { nm: 'SUID 바이너리 악용', c: 'setuid 비트가 걸린 프로그램은 소유자(root) 권한으로 실행된다. 꼭 필요한 것만 남기고, 주기적으로 감사한다.' },
+  cron: { nm: 'Cron 작업 악용', c: 'root cron이 도는 스크립트를 일반 사용자가 쓸 수 있으면 root 명령을 주입할 수 있다. cron 스크립트의 소유자·권한을 root 전용으로.' },
+  docker: { nm: 'Docker 그룹 탈출', c: 'docker 그룹에 속하면 호스트의 아무 디렉터리를 컨테이너에 마운트해 root 파일을 읽을 수 있다. docker 그룹은 최소 인원만, rootless 모드를 쓴다.' },
   portscan: { nm: '포트 스캔의 의미', c: '열린 포트 = 공격 표면. 쓰지 않는 포트를 닫고, 방화벽·IDS로 스캔 자체를 탐지한다.' },
   enumuser: { nm: '사용자 열거 방지', c: '웹·에러 메시지·직원 목록이 계정을 노출한다. 로그인 실패 메시지를 통일하고 불필요한 정보를 감춘다.' },
   weakpw: { nm: '약한 비밀번호', c: '사전 공격은 흔한 단어 조합을 순식간에 대입한다. 긴·무작위·고유한 비밀번호 + MFA가 방어의 기본.' },
@@ -40,16 +43,19 @@ const ATTACK = {
   valid:      { id: 'T1078',     nm: '유효 계정',             ds: '훔친 계정으로 정상 로그인한다. 방어: 비번 회전·MFA·이상 로그인 탐지.' },
   sudo:       { id: 'T1548.003', nm: 'sudo 권한 남용',        ds: 'NOPASSWD·넓은 sudo 규칙으로 root 명령을 실행한다. 방어: 최소 권한 sudoers.' },
   perm:       { id: 'T1222',     nm: '느슨한 파일 권한',       ds: '민감 파일이 그룹·전체 읽기로 열려 있다. 방어: 소유자·권한을 최소로.' },
+  suid:       { id: 'T1548.001', nm: 'SUID 바이너리 악용',     ds: 'setuid 비트가 걸린 프로그램을 이용해 root 권한으로 실행한다. 방어: 불필요 SUID 제거, 감사.' },
+  cron:       { id: 'T1053.003', nm: 'Cron 작업 악용',         ds: 'root cron이 실행하는 스크립트를 변조해 권한을 탈취한다. 방어: cron 스크립트 쓰기 권한 제한.' },
+  docker:     { id: 'T1611',     nm: '컨테이너 탈출',          ds: 'docker 그룹 소속으로 호스트 파일시스템에 접근한다. 방어: docker 그룹 최소 인원, rootless 모드.' },
   enum:       { id: 'T1589',     nm: '피해자 정보 수집',       ds: '웹·공개 소스에서 직원 이름·계정을 알아낸다. 방어: 직원 목록 비공개, 불필요한 정보 노출 차단.' },
   bruteforce: { id: 'T1110',     nm: '무차별 대입',            ds: '사전/패턴으로 비밀번호를 대입 공격한다. 방어: 계정 잠금, MFA, 로그인 속도 제한.' },
   webdisco:   { id: 'T1083',     nm: '파일·디렉터리 탐색',     ds: '웹 서버의 숨겨진 경로(.env, backup)를 탐색한다. 방어: 불필요 파일 제거, 디렉터리 인덱싱 차단.' },
   initacc:    { id: 'T1078.001', nm: '기본/유출 계정',         ds: '공개된 기본 비밀번호나 유출된 자격증명으로 접속한다. 방어: 기본 비번 변경, 유출 감시.' },
 };
-const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm' };
+const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', docker: 'docker' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'enum', 'bruteforce', 'webdisco', 'initacc'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
   return shuf([correct, ...shuf(pool).slice(0, 2)]);
 }
 function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
@@ -323,9 +329,12 @@ const THEMES = [
 ];
 const SPOTS = { memo: '홈 폴더 메모', conf: '설정 파일', hist: '명령 기록', script: '백업 스크립트' };
 const FLAWS = {
-  all:  { nm: '(ALL) sudo',        codex: 'sudo', win: 'sudo cat /root/flag.txt', sudo: ['ALL'],       rootRead: false },
-  cat:  { nm: 'root로 쓰는 cat',    codex: 'sudo', win: 'sudo cat /root/flag.txt', sudo: ['/bin/cat'],  rootRead: false },
-  perm: { nm: '느슨한 파일 권한',   codex: 'perm', win: 'cat /root/flag.txt',      sudo: [],            rootRead: true },
+  all:    { nm: '(ALL) sudo',        codex: 'sudo',   win: 'sudo cat /root/flag.txt',                           sudo: ['ALL'],       rootRead: false },
+  cat:    { nm: 'root로 쓰는 cat',    codex: 'sudo',   win: 'sudo cat /root/flag.txt',                           sudo: ['/bin/cat'],  rootRead: false },
+  perm:   { nm: '느슨한 파일 권한',   codex: 'perm',   win: 'cat /root/flag.txt',                                sudo: [],            rootRead: true },
+  suid:   { nm: 'SUID 바이너리',     codex: 'suid',   win: '/usr/local/bin/viewer /root/flag.txt',               sudo: [],            rootRead: false },
+  cron:   { nm: 'Cron job 악용',     codex: 'cron',   win: 'cat /tmp/flag.txt',                                 sudo: [],            rootRead: false },
+  docker: { nm: 'Docker 탈출',       codex: 'docker', win: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt', sudo: [],            rootRead: false },
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
@@ -414,7 +423,7 @@ function genCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, other, pw, dpw, hpUser, home, memoFile, confPath, scriptPath } = c;
   const cfg = opt && opt.cfg, OPEN = {}, DEC = {}, FL = cfg ? cfg.flaws : [c.flawK]; // 자리 상태: 열림(실제 비번)·미끼(가짜 비번)·막음(없음)
   (cfg ? cfg.open : [c.spotK]).forEach(k => OPEN[k] = 1); if (cfg) (cfg.decoy || []).forEach(k => DEC[k] = 1);
-  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'docker'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
   const fakePw = k => { const r = seedRng('decoy:' + seed + ':' + k), p = a => a[Math.floor(r() * a.length)]; const a = p(th.words), b = p(th.words.filter(x => x !== a)); return `${a}_${b}${10 + Math.floor(r() * 89)}`; }; // 자리별 가짜 비번(결정적)
   const secret = k => OPEN[k] ? pw : DEC[k] ? fakePw(k) : null, decoyPws = Object.keys(DEC).map(fakePw); // 그 자리에 보일 비번(진짜/가짜/없음)
   const sM = secret('memo'), sC = secret('conf'), sH = secret('hist'), sS = secret('script');
@@ -435,15 +444,34 @@ function genCase(seed, opt) {
       shadow: F('root', ['root'], '(비밀번호 해시 — root만 읽을 수 있음)'), hostname: F('root', 'all', 'ubuntu-arena'),
       sudoers: F('root', ['root'], '# /etc/sudoers (root 전용). sudo -l 로 내 권한만 확인하세요.'), [th.dir]: D({ 'db.conf': F('root', 'all', confBody) }),
     };
+    const flagContent = `arena{${th.key}_${spotK}_${flawK}}  🏴  — ${org}의 보석을 손에 넣었다!`;
+    const optKids = { [th.dir]: D({ 'backup.sh': F('root', 'all', scriptBody) }) };
+    const usrKids = {};
+    const tmpKids = {};
+    const varKids = { log: D({ 'auth.log': F('root', ['root'], '(접근 기록 — root 전용)'), syslog: F('root', 'all', th.log) }) };
+    if (FL.includes('suid')) {
+      if (!usrKids.local) usrKids.local = D({});
+      usrKids.local.children.bin = D({ viewer: { t: 'f', own: 'root', read: 'all', content: '#! ELF setuid — /usr/local/bin/viewer: root 소유 SUID 바이너리 (파일 뷰어)', suid: true } });
+    }
+    if (FL.includes('cron')) {
+      const cleanPath = `/opt/${th.dir}/cleanup.sh`;
+      optKids[th.dir].children['cleanup.sh'] = F(tgt.u, 'all', `#!/bin/sh\n# ${org} 정리 스크립트 — root cron이 매분 실행\nfind /tmp -name "*.bak" -mtime +7 -delete`);
+      optKids[th.dir].children['cleanup.sh'].writable = true;
+      varKids.spool = D({ cron: D({ crontabs: D({ root: F('root', 'all', `# root crontab\n* * * * * ${cleanPath}`) }) }) });
+    }
+    if (FL.includes('docker')) {
+      varKids.run = D({ 'docker.sock': F('root', 'all', '(docker 소켓)') });
+    }
     return {
       home: D({ [foot.u]: { t: 'd', own: foot.u, children: mineKids }, [tgt.u]: { t: 'd', own: tgt.u, children: { README: F(tgt.u, 'all', `${tgt.who}의 작업 계정.\nsudo 로 정해진 작업을 돌린다.`) } }, [other.u]: { t: 'd', own: other.u, children: { 'private.txt': F(other.u, [other.u], '(남의 파일 — 접근 불가)') } } }),
-      etc: D(etcKids), opt: D({ [th.dir]: D({ 'backup.sh': F('root', 'all', scriptBody) }) }),
-      var: D({ log: D({ 'auth.log': F('root', ['root'], '(접근 기록 — root 전용)'), syslog: F('root', 'all', th.log) }) }),
+      etc: D(etcKids), opt: D(optKids), usr: D(usrKids),
+      var: D(varKids),
       srv: D({ web: D({ 'index.html': F(tgt.u, 'all', th.web) }) }),
-      root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', FL.includes('perm') ? ['root', tgt.u] : ['root'], `arena{${th.key}_${spotK}_${flawK}}  🏴  — ${org}의 보석을 손에 넣었다!`) } },
+      tmp: D(tmpKids),
+      root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', FL.includes('perm') ? ['root', tgt.u] : ['root'], flagContent) } },
     };
   };
-  const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: FL.reduce((a, k) => a.concat(FLAWS[k].sudo), []) }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
+  const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: FL.reduce((a, k) => a.concat(FLAWS[k].sudo), []), docker: FL.includes('docker') }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
   const spot0 = {
     memo: [{ d: `🔎 어디부터 조사할까요? 먼저 whoami·id 로 내가 누구인지 보고, 지금 계정의 홈(${home})에 남이 흘린 게 없는지 ls 로 훑어봐요. 비밀은 보통 사람이 적어 둔 곳에 있어요.` }, { d: `${memoFile} 라는 메모 안에 ${tgt.u} 계정의 "임시 비번" 한 줄이 적혀 있어요.` }, { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: `cat ${home}/${memoFile}` }],
     conf: [{ d: '🔎 사람 메모엔 없네요. 서비스는 어딘가의 "설정 파일"로 DB에 붙어요. 내 홈의 안내문(readme)이나 /etc 아래 설정을 조사해 접속 정보가 새는지 보세요.' }, { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` }, { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
@@ -454,6 +482,9 @@ function genCase(seed, opt) {
     all: [{ d: `🔎 계정을 바꿨어요. 이 계정은 root로 뭘 할 수 있을까요? 권한상승의 첫 수는 "내 권한 조사"예요 — sudo -l 로 확인해 보세요.` }, { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
     cat: [{ d: `🔎 이 계정은 root로 뭘 할 수 있을까요? sudo -l 로 허용된 명령을 조사해, 민감 파일을 읽을 틈이 있는지 보세요.` }, { d: 'sudo -l 에 /bin/cat 이 있어요 — "읽기 전용"처럼 보여도 root로 cat 하면 어떤 파일이든 읽혀요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
     perm: [{ d: `🔎 이 계정의 권한을 조사해요. sudo -l 로 봤는데 아무것도 없다면? 그땐 flag 파일 자체의 권한(ls -l)이 느슨하지 않은지 보세요.` }, { d: 'sudo 권한이 없네요. 대신 /root/flag.txt 의 파일 권한이 느슨해서 이 계정도 그냥 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 바로 열어요. (sudo 없이)', cmd: 'cat /root/flag.txt' }],
+    suid: [{ d: `🔎 sudo가 안 되면 다른 방법이 있어요. setuid 비트가 걸린 프로그램이 없는지 find / -perm -4000 으로 조사해 보세요.` }, { d: '/usr/local/bin/viewer 에 SUID 비트가 걸려 있어요. 이 프로그램은 root 권한으로 파일을 읽어요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: '/usr/local/bin/viewer /root/flag.txt' }],
+    cron: [{ d: `🔎 sudo도 없고 SUID도 없어요. root가 돌리는 cron 작업이 뭔지 crontab -l 이나 /var/spool/cron 을 조사해 보세요.` }, { d: `root cron이 ${scriptPath.replace('backup', 'cleanup')}를 매분 돌리는데 이 파일이 ${tgt.u} 소유예요. 명령을 주입할 수 있어요.` }, { d: '이 명령으로 cleanup.sh에 flag 복사 명령을 주입하세요. cron이 실행하면 /tmp/flag.txt가 생겨요.', cmd: `echo cat /root/flag.txt > /tmp/flag.txt > ${scriptPath.replace('backup', 'cleanup')}`, cmd2: 'cat /tmp/flag.txt' }],
+    docker: [{ d: `🔎 sudo도 SUID도 없어요. 하지만 groups 를 쳐보면 docker 그룹에 속해 있지 않나요? docker로 호스트 파일을 볼 수 있어요.` }, { d: 'docker 그룹이면 docker run -v /root:/mnt alpine cat /mnt/flag.txt 로 호스트의 /root를 마운트해 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt' }],
   }[flawK];
   const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
@@ -479,16 +510,19 @@ const B_SPOT = {
   script: { sig: c => `rule 100213 · 백업 스크립트(${c.scriptPath}) 열람 — 하드코딩 비번`, act: c => `스크립트의 하드코딩 비번 제거·회전`, pass: c => `스크립트의 비번을 빼고 회전했어요.`, h0: c => `백업 스크립트의 하드코딩 비번이 읽혔어요.` },
 };
 const B_FLAW = {
-  all:  { sig: c => `rule 5402 · su ${c.tgt.u} 후 sudo -l → NOPASSWD: ALL 발견`, act: c => `${c.tgt.u}의 (ALL) sudo 회수 + 세션 종료`, h0: c => `${c.tgt.u}의 넓은 sudo(ALL)로 root가 되려 해요.` },
-  cat:  { sig: c => `rule 5403 · ${c.tgt.u}가 sudo /bin/cat 으로 /root 읽기 시도`, act: c => `${c.tgt.u}의 sudo cat 규칙 제거 + 세션 종료`, h0: c => `읽기 전용처럼 보이는 sudo cat으로 flag를 읽으려 해요.` },
-  perm: { sig: c => `rule 5404 · ${c.tgt.u}가 권한상승 없이 /root/flag.txt 직접 열람 시도`, act: c => `/root/flag.txt 권한을 root 전용으로 복구 + 세션 종료`, h0: c => `느슨한 파일 권한 때문에 sudo 없이 flag가 읽혀요.` },
+  all:    { sig: c => `rule 5402 · su ${c.tgt.u} 후 sudo -l → NOPASSWD: ALL 발견`, act: c => `${c.tgt.u}의 (ALL) sudo 회수 + 세션 종료`, h0: c => `${c.tgt.u}의 넓은 sudo(ALL)로 root가 되려 해요.` },
+  cat:    { sig: c => `rule 5403 · ${c.tgt.u}가 sudo /bin/cat 으로 /root 읽기 시도`, act: c => `${c.tgt.u}의 sudo cat 규칙 제거 + 세션 종료`, h0: c => `읽기 전용처럼 보이는 sudo cat으로 flag를 읽으려 해요.` },
+  perm:   { sig: c => `rule 5404 · ${c.tgt.u}가 권한상승 없이 /root/flag.txt 직접 열람 시도`, act: c => `/root/flag.txt 권한을 root 전용으로 복구 + 세션 종료`, h0: c => `느슨한 파일 권한 때문에 sudo 없이 flag가 읽혀요.` },
+  suid:   { sig: c => `rule 5405 · ${c.tgt.u}가 SUID 바이너리(/usr/local/bin/viewer)로 /root 열람 시도`, act: c => `viewer의 SUID 비트 제거 + 세션 종료`, h0: c => `SUID 바이너리로 root 파일을 읽으려 해요.` },
+  cron:   { sig: c => `rule 5406 · root cron 스크립트가 ${c.tgt.u} 소유로 변조됨`, act: c => `cron 스크립트 권한을 root 전용으로 복구 + 세션 종료`, h0: c => `root cron이 실행하는 스크립트에 명령을 주입하려 해요.` },
+  docker: { sig: c => `rule 5407 · ${c.tgt.u}가 docker run -v /root 명령 실행 시도`, act: c => `${c.tgt.u}를 docker 그룹에서 제거 + 세션 종료`, h0: c => `docker 볼륨 마운트로 root 파일에 접근하려 해요.` },
 };
 function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
   const sp = B_SPOT[spotK], fl = B_FLAW[flawK], N = () => ({ src: c.pick(['wazuh', 'suricata']), k: 'normal', t: c.noise() });
   const stage1sig = [N(), { src: 'wazuh', k: 'attack', t: sp.sig(c) }];
   if (hard) stage1sig.push({ src: 'wazuh', k: 'attack', t: `rule 100099 · 미끼 계정(${hpUser}) 로그인 시도 — 허니팟 경보` });
-  const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = flawK === 'perm' ? 'perm' : 'sudo';
+  const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = FLAW_TECH[flawK] || 'sudo';
   const stages = [
     { name: '정찰', tech: 'recon', sig: [{ src: 'suricata', k: 'attack', t: `ET SCAN 포트 스윕 22,80,389,3306 ← 10.66.0.9 → ${foot.u}` }, N(), N()], q: '지금은 무슨 단계인가요?',
       acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: `${foot.u} 계정 즉시 잠금`, ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: '출발지를 확보했어요. 다음 신호를 주시하세요.' },
@@ -524,10 +558,11 @@ function randomDrops(drops) { // 무한 작전 보상: 누적 건수 + 처음 �
 /* ───────── 도전장: 내가 꾸민 요새를 친구가 턴다 ─────────
    방패가 보안 예산 안에서 어디를 막고 어디를 남길지 고르면, 그 선택이 짧은 코드가 된다(서버 없이 공유).
    코드 = 사건 번호 5자 + 설정 3자 + 검산 1자. 헷갈리는 글자(0·O·1·I·L)는 쓰지 않는다. */
-const CH_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', CH_S = ['memo', 'conf', 'hist', 'script'], CH_F = ['all', 'cat', 'perm'], CH_COST = { close: 1, decoy: 1, flaw: 2 }, CH_BUDGET = 5;
+const CH_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', CH_S = ['memo', 'conf', 'hist', 'script'], CH_F = ['all', 'cat', 'perm', 'suid', 'cron', 'docker'], CH_COST = { close: 1, decoy: 1, flaw: 2 }, CH_BUDGET = 5;
 const CH_INFO = {
   memo: ['홈 폴더 메모', '메모에 적어 둔 임시 비번'], conf: ['설정 파일', '설정 파일 주석의 공용 비번'], hist: ['명령 기록', '지난 명령에 섞여 남은 비번'], script: ['백업 스크립트', '스크립트에 박아 둔 비번'],
   all: ['(ALL) sudo', '무엇이든 root로 실행되는 권한'], cat: ['root로 쓰는 cat', '어떤 파일이든 root로 읽는 권한'], perm: ['느슨한 파일 권한', '보석 파일이 다른 계정에도 읽힘'],
+  suid: ['SUID 바이너리', 'setuid 바이너리로 root 파일을 읽을 수 있음'], cron: ['Cron job 악용', 'root cron 스크립트를 변조할 수 있음'], docker: ['Docker 탈출', 'docker 그룹으로 호스트 파일을 열 수 있음'],
 };
 function chNum(n, len) { let s = ''; for (let i = 0; i < len; i++) { s = CH_ABC[n % 31] + s; n = Math.floor(n / 31); } return s; }
 function chVal(s) { let n = 0; for (const ch of s) { const v = CH_ABC.indexOf(ch); if (v < 0) return -1; n = n * 31 + v; } return n; }
@@ -539,7 +574,7 @@ function packChallenge(seed, cfg) {
 }
 function unpackChallenge(raw) { // 잘못된 코드면 null
   const s = String(raw || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); if (s.length !== 9 || chSum(s.slice(0, 8)) !== s[8]) return null;
-  const n = chVal(s.slice(5, 8)); if (n < 0 || n >= 2048 || chVal(s.slice(0, 5)) < 0) return null;
+  const n = chVal(s.slice(5, 8)); if (n < 0 || n >= 16384 || chVal(s.slice(0, 5)) < 0) return null;
   const open = [], decoy = []; for (let i = 0; i < CH_S.length; i++) { const st = (n >> (2 * i)) & 3; if (st === 3) return null; if (st === 1) open.push(CH_S[i]); else if (st === 2) decoy.push(CH_S[i]); }
   const flaws = CH_F.filter((k, i) => n & (1 << (8 + i)));
   return open.length && flaws.length ? { seed: s.slice(0, 5), cfg: { open, decoy, flaws }, code: s } : null;
@@ -779,10 +814,10 @@ function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goa
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
 const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
-const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit'];
+const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
-const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'sudo -l', 'cat ', 'cd ', 'su ', 'help'];
+const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'ps aux', 'crontab -l', 'env', 'docker ', 'linpeas', 'help'];
 function enterInternal(m) {
   M.phase = 'int'; M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
   M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
@@ -844,9 +879,9 @@ function abspath(arg) { // ~ . .. 를 풀어 절대경로로
 function parentOf(p) { const i = p.lastIndexOf('/'); return [p.slice(0, i) || '/', p.slice(i + 1)]; }
 function canRead(node) { if (M.user === 'root') return true; if (node.read === 'all' || !node.read) return true; return node.read.includes(M.user); }
 function canWrite(dp, dn) { return M.user === 'root' || dn.own === M.user || dp === '/tmp'; }
-function onRead(path, node) { // 파일을 실제로 읽었을 때: 목표 진행 판정
-  if (!M || M.won || M.lost || !canRead(node)) return;
-  if (path === '/root/flag.txt') { M.won = true; winRed(); return; }
+function onRead(path, node, asRoot) { // 파일을 실제로 읽었을 때: 목표 진행 판정
+  if (!M || M.won || M.lost || (!asRoot && !canRead(node))) return;
+  if (path === '/root/flag.txt' || path === '/tmp/flag.txt') { M.won = true; winRed(); return; }
   const credGoal = M.def.extPhase ? 3 : 0;
   if (M.goal <= credGoal && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(credGoal);
 }
@@ -905,6 +940,10 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
   if (cur) cur.content = append && cur.content ? cur.content + '\n' + txt : txt;
   else dn.children[nm] = { t: 'f', own: M.user, read: 'all', mine: 1, content: txt };
   refreshFiles();
+  if (p.endsWith('/cleanup.sh') && txt.includes('flag')) {
+    tprint('⏳ cron이 cleanup.sh 를 실행 중…', 'w');
+    setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_j0b_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
+  }
 }
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
@@ -1159,19 +1198,19 @@ function execExt(cmd) {
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
-  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/)?bin\//, '');
+  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/(local\/)?)?bin\//, '');
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> -name <x>\n내 정보 : whoami · id · history · clear\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
+  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> [-perm -4000]\n내 정보 : whoami · id · groups · history · clear\n시스템  : ps aux · env · uname -a · hostname · df -h · mount · last · w\n파일    : stat <file> · file <file> · strings <file> · base64 <file> · getfacl <file>\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n스케줄  : crontab -l\n컨테이너: docker ps · docker run -v /host:/mnt alpine cat /mnt/<file>\n스캐너  : linpeas · linenum\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'pwd') out(M.pwd);
   else if (c === 'whoami') out(M.user);
-  else if (c === 'id') out(`uid=${M.user === 'root' ? 0 : 1000}(${M.user}) gid=${M.user === 'root' ? 0 : 1000}(${M.user})`);
+  else if (c === 'id') { const u = M.user, uid = u === 'root' ? 0 : 1000, dk = M.def.users[u] && M.def.users[u].docker; out(`uid=${uid}(${u}) gid=${uid}(${u})` + (dk ? ' groups=' + uid + '(' + u + '),999(docker)' : '')); }
   else if (c === 'history') out(M.hist.map((h, i) => `  ${i + 1}  ${h}`).join('\n'));
-  else if (c === 'ls') { const p = abspath(rest.find(x => !x.startsWith('-')) || '.'); const n = resolve(p); if (!n) out(`ls: ${p}: 그런 파일이나 디렉터리가 없습니다`, 'e'); else if (n.t === 'f') out(p.split('/').pop()); else { const fl = rest.filter(x => x.startsWith('-')).join(''); const la = fl.includes('a'); const names = Object.keys(n.children || {}).filter(nm => la || !nm.startsWith('.')); out(fl.includes('l') ? names.map(nm => { const ch = n.children[nm]; return `${ch.t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--'} ${ch.own || 'root'}\t${nm}`; }).join('\n') : (names.join('  ') || '')); } }
+  else if (c === 'ls') { const p = abspath(rest.find(x => !x.startsWith('-')) || '.'); const n = resolve(p); if (!n) out(`ls: ${p}: 그런 파일이나 디렉터리가 없습니다`, 'e'); else if (n.t === 'f') out(p.split('/').pop()); else { const fl = rest.filter(x => x.startsWith('-')).join(''); const la = fl.includes('a'); const names = Object.keys(n.children || {}).filter(nm => la || !nm.startsWith('.')); out(fl.includes('l') ? names.map(nm => { const ch = n.children[nm]; const perm = ch.t === 'd' ? 'drwxr-xr-x' : ch.suid ? '-rwsr-xr-x' : ch.writable ? '-rwxrwxrwx' : '-rw-r--r--'; return `${perm} ${ch.own || 'root'}\t${nm}`; }).join('\n') : (names.join('  ') || '')); } }
   else if (c === 'cd') { const p = abspath(arg || '~'); const n = resolve(p); if (!n) out(`cd: ${arg}: 그런 디렉터리가 없습니다`, 'e'); else if (n.t !== 'd') out(`cd: ${arg}: 디렉터리가 아닙니다`, 'e'); else { M.pwd = p; setPrompt(); if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.pwd); } } }
   else if (c === 'cat') { if (!arg) return out('cat: 읽을 파일을 적어주세요 (예: cat notes.txt)', 'e'); const p = abspath(arg); const n = resolve(p); if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e'); else if (n.t !== 'f') out(`cat: ${arg}: 디렉터리입니다 — ls 로 안을 보세요`, 'e'); else if (!canRead(n)) { out(`cat: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); noise(4); } else { out(n.content); onRead(p, n); } }
   else if (c === 'grep') { const pat = rest[0], fa = rest.slice(1).join(' '); if (!pat || !fa) return out('grep: 사용법 — grep <찾을 글자> <file>', 'e'); const fp = abspath(fa); const n = resolve(fp); if (!n || n.t !== 'f') out(`grep: ${fa}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('grep: 허가 거부', 'e'); noise(4); } else { const hit = n.content.split('\n').filter(l => l.includes(pat)); out(hit.join('\n') || ''); onRead(fp, n); } }
-  else if (c === 'find') { const base = abspath(rest[0] && !rest[0].startsWith('-') ? rest[0] : '.'); const nameI = rest.indexOf('-name'); const pat = nameI >= 0 ? (rest[nameI + 1] || '').replace(/[*"']/g, '') : null; const res = []; (function walk(n, p) { if (!n) return; if (n.t === 'f') { if (!pat || p.split('/').pop().includes(pat)) res.push(p); } else for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(resolve(base), base); out(res.join('\n') || ''); }
+  else if (c === 'find') { const base = abspath(rest[0] && !rest[0].startsWith('-') ? rest[0] : '.'); const nameI = rest.indexOf('-name'); const pat = nameI >= 0 ? (rest[nameI + 1] || '').replace(/[*"']/g, '') : null; const permI = rest.indexOf('-perm'); const perm = permI >= 0 ? rest[permI + 1] : null; const suidMode = perm === '-4000' || perm === '+4000' || perm === '/4000'; const res = []; (function walk(n, p) { if (!n) return; if (n.t === 'f') { if (suidMode) { if (n.suid) res.push(p); } else if (!pat || p.split('/').pop().includes(pat)) res.push(p); } else for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(resolve(base), base); out(res.join('\n') || ''); }
   else if (c === 'touch') makeNode('touch', arg, false);
   else if (c === 'mkdir') makeNode('mkdir', rest.filter(x => !x.startsWith('-')).join(' '), true);
   else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
@@ -1194,6 +1233,25 @@ function exec(cmd) {
     const prevUser = M.user; M.user = 'root'; exec(sub); // 허용된 명령을 root 권한으로 그대로 실행
     if (M && M.user === 'root') { M.user = prevUser; setPrompt(); }
   }
+  else if (c === 'groups') { const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; out(u + (dk ? ' docker' : '')); }
+  else if (c === 'ps') { const lines = ['USER       PID  %CPU %MEM COMMAND', 'root         1   0.0  0.1 /sbin/init', 'root        42   0.0  0.2 /usr/sbin/sshd -D', 'root        78   0.0  0.1 /usr/sbin/cron -f', M.user + '     1024   0.0  0.1 -bash', M.user + '     1031   0.0  0.0 ps aux']; if (resolve('/var/run/docker.sock')) lines.splice(4, 0, 'root       123   0.1  1.2 /usr/bin/dockerd'); out(lines.join('\n')); }
+  else if (c === 'netstat' || c === 'ss') { out('State   Recv-Q  Send-Q  Local Address:Port  Peer Address:Port\nLISTEN  0       128     0.0.0.0:22           0.0.0.0:*\nLISTEN  0       128     0.0.0.0:80           0.0.0.0:*\nESTAB   0       0       10.0.0.5:22          10.0.0.1:48210'); }
+  else if (c === 'env') { out('HOME=/home/' + M.user + '\nUSER=' + M.user + '\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nTERM=xterm-256color\nLANG=ko_KR.UTF-8'); }
+  else if (c === 'crontab') { if (rest[0] === '-l') { const sp = resolve('/var/spool/cron/crontabs/' + M.user); if (sp) out(sp.content); else { const rsp = resolve('/var/spool/cron/crontabs/root'); out(M.user === 'root' && rsp ? rsp.content : 'no crontab for ' + M.user); } } else out('crontab: 사용법 — crontab -l (현재 사용자의 cron 보기)', 'e'); }
+  else if (c === 'uname') out('Linux ubuntu-arena 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux');
+  else if (c === 'hostname') out('ubuntu-arena');
+  else if (c === 'df') out('Filesystem     Size  Used Avail Use% Mounted on\n/dev/sda1       40G   12G   26G  32% /\ntmpfs          2.0G     0  2.0G   0% /tmp');
+  else if (c === 'mount') out('/dev/sda1 on / type ext4 (rw,relatime)\ntmpfs on /tmp type tmpfs (rw,nosuid,nodev)' + (resolve('/var/run/docker.sock') ? '\n/var/run/docker.sock on /var/run/docker.sock type socket' : ''));
+  else if (c === 'last') out(M.user + '  pts/0  10.0.0.1  ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + '  still logged in\nroot     pts/1  10.0.0.1  ' + new Date(Date.now() - 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' - ' + new Date(Date.now() - 1800000).toISOString().slice(0, 13).replace('T', ':') + '\nreboot   system boot  5.15.0-91-generic');
+  else if (c === 'w') out(' ' + new Date().toTimeString().slice(0, 5) + ' up 42 days, 3 users\nUSER     TTY      FROM         IDLE\n' + M.user + '  pts/0    10.0.0.1     0:00\nroot     pts/1    10.0.0.1     0:30');
+  else if (c === 'stat') { if (!arg) return out('stat: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`stat: ${arg}: 그런 파일이 없습니다`, 'e'); else out(`  File: ${p}\n  Size: ${(n.content || '').length}\tBlocks: 8\t ${n.t === 'd' ? 'directory' : 'regular file'}\nAccess: (${n.suid ? '4755' : n.writable ? '0777' : n.t === 'd' ? '0755' : '0644'}/${n.suid ? '-rwsr-xr-x' : n.writable ? '-rwxrwxrwx' : n.t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--'})\n   Uid: (${n.own === 'root' ? '0/root' : '1000/' + (n.own || M.user)})\n   Gid: (${n.own === 'root' ? '0/root' : '1000/' + (n.own || M.user)})`); }
+  else if (c === 'file') { if (!arg) return out('file: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`file: ${arg}: 그런 파일이 없습니다`, 'e'); else out(p + ': ' + (n.t === 'd' ? 'directory' : n.suid ? 'ELF 64-bit LSB executable, setuid' : n.content && n.content.startsWith('#!') ? 'Bourne-Again shell script, ASCII text executable' : 'ASCII text')); }
+  else if (c === 'strings') { if (!arg) return out('strings: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`strings: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('strings: 허가 거부', 'e'); noise(4); } else { out(n.content.split('\n').filter(l => l.length >= 4).join('\n')); onRead(p, n); } }
+  else if (c === 'base64') { if (!arg) return out('base64: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`base64: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('base64: 허가 거부', 'e'); noise(4); } else { try { out(btoa(n.content)); } catch (_) { out(btoa(unescape(encodeURIComponent(n.content)))); } onRead(p, n); } }
+  else if (c === 'getfacl') { if (!arg) return out('getfacl: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`getfacl: ${arg}: 그런 파일이 없습니다`, 'e'); else { const o = n.own || 'root'; out(`# file: ${p}\n# owner: ${o}\n# group: ${o}\nuser::rw-\ngroup::r--\nother::${n.read === 'all' ? 'r--' : '---'}`); } }
+  else if (c === 'docker') { if (!M.def.users[M.user] || !M.def.users[M.user].docker) { out('docker: 허가 거부 — docker 그룹에 속해 있지 않습니다', 'e'); noise(3); } else if (rest[0] === 'ps') out('CONTAINER ID  IMAGE   COMMAND  STATUS\n(실행 중인 컨테이너 없음)'); else if (rest[0] === 'images') out('REPOSITORY  TAG     IMAGE ID      SIZE\nalpine      latest  a24bb4013296  5.57MB'); else if (rest[0] === 'run' && arg.includes('-v') && arg.includes('/root')) { const catM = arg.match(/cat\s+([^\s]+)/); if (catM) { const mp = arg.match(/-v\s+(\S+):(\S+)/); if (mp) { const hostPath = mp[1], contPath = mp[2], target = (catM[1] || '').replace(contPath, hostPath); const n = resolve(target); if (n && n.t === 'f') { out(n.content); onRead(target, n, true); } else out(`cat: ${catM[1]}: No such file or directory`, 'e'); } else out('docker: 잘못된 볼륨 마운트 형식', 'e'); } else out('docker: run 에 실행할 명령을 적어주세요', 'e'); } else out('docker: 사용법 — docker ps · docker images · docker run -v <호스트경로>:<컨테이너경로> <이미지> <명령>', 'e'); }
+  else if (c === 'viewer' || cmd.startsWith('/usr/local/bin/viewer')) { const viewArg = c === 'viewer' ? arg : rest.slice(rest.indexOf('viewer') + 1).join(' '); if (!viewArg) return out('viewer: 파일을 적어주세요', 'e'); const vn = resolve('/usr/local/bin/viewer'); if (!vn || !vn.suid) { out('viewer: 명령을 찾을 수 없습니다', 'e'); return; } const p = abspath(viewArg), n = resolve(p); if (!n || n.t !== 'f') out(`viewer: ${viewArg}: 그런 파일이 없습니다`, 'e'); else { out(n.content); onRead(p, n, true); } }
+  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ubuntu-arena', '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScript = cronRoot.content.match(/\S+\.sh/); if (cronScript) { const sn = resolve(cronScript[0]); if (sn && sn.writable) lines.push('  ⚠ ' + cronScript[0] + ' — 쓰기 가능!'); } lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } out(lines.join('\n'), 'w'); }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경로
