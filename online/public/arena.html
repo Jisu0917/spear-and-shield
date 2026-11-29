@@ -27,6 +27,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:2px solid var(--honey);outline-offset:2px}
 #stage{position:fixed;inset:0}
 #stage canvas{display:block;width:100%;height:100%}
+.weapon-badge{position:absolute;top:0;left:0;pointer-events:none;width:26px;height:26px;
+  display:grid;place-items:center;border:2px solid var(--blue);border-radius:50%;background:#0e131ce0;color:#fff}
+.weapon-badge.red{border-color:var(--red)}
+.weapon-badge svg{width:17px;height:17px}
 
 .hud{position:fixed;inset:0;pointer-events:none}
 .hud > *{pointer-events:auto}
@@ -856,8 +860,17 @@ function seedOff(){Math.random=_mrand;}
 const ENT={};
 function makeEnt(kind,m,x,z,speed){const e={kind,mesh:m,x,z,speed,path:[],intent:null,channel:null,face:0,targetFace:0,hp:100,stunUntil:0,revealedUntil:0,walk:0,cds:{},dash:null,atk:0,atkName:null,moving:false};
   m.position.set(x,0,z);scene.add(m);return e;}
-function makeStatus(e){const c=document.createElement('canvas');c.width=c.height=128;e.sc=c;e.st=new THREE.CanvasTexture(c);e.st.encoding=THREE.sRGBEncoding;
-  e.ss=new THREE.Sprite(new THREE.SpriteMaterial({map:e.st,depthTest:false,transparent:true}));e.ss.scale.set(1.9,1.9,1);e.ss.renderOrder=22;scene.add(e.ss);}
+function makeStatus(e){
+  const c=document.createElement('canvas');c.width=c.height=128;e.sc=c;e.st=new THREE.CanvasTexture(c);e.st.encoding=THREE.sRGBEncoding;
+  e.ss=new THREE.Sprite(new THREE.SpriteMaterial({map:e.st,depthTest:false,transparent:true}));e.ss.scale.set(1.9,1.9,1);e.ss.renderOrder=22;scene.add(e.ss);
+  const badge=document.createElement('div');
+  badge.className='weapon-badge '+e.kind;
+  badge.setAttribute('aria-hidden','true');
+  badge.hidden=true;
+  badge.innerHTML=svg(e.kind==='red'?'spear':'shield');
+  $('#stage').appendChild(badge);
+  e.weaponBadge=badge;
+}
 
 const REAL_SPOTS=[{x:-1.5,z:9.2},{x:-2.6,z:-9},{x:4.5,z:8.6}];
 const DECOY_SPOTS=[{x:1.2,z:3.2},{x:-2,z:-3.6},{x:5,z:-6.4},{x:2.6,z:9.4},{x:-1.8,z:1.4}];
@@ -1006,13 +1019,13 @@ function say(e,key,opt){
   el.innerHTML=L[0].replace(/\[\[(.+?)\]\]/g,'<b>$1</b>')+(L[1]?'<br><span class="tag">'+L[1]+'</span>':'');
 }
 function hideBubbles(){['red','blue'].forEach(k=>{bub[k]=null;bubEl[k].className='bub '+k;});}
-const v3=new THREE.Vector3();
+const v3=new THREE.Vector3(),cameraUp=new THREE.Vector3(),weaponOffset=.53;
 function placeBubbles(){
   ['red','blue'].forEach(k=>{const b=bub[k],el=bubEl[k];if(!b)return;
     if(!S||S.t>b.until||MODE!=='play'||(k==='red'&&!ENT.red.mesh.visible)){bub[k]=null;el.className='bub '+k;return;}
-    const e=ENT[k];v3.set(e.x,3.3,e.z).project(camera);
+    const e=ENT[k];v3.copy(e.ss.position).addScaledVector(cameraUp,weaponOffset).project(camera);
     const x=(v3.x*.5+.5)*window.innerWidth,y=(-v3.y*.5+.5)*window.innerHeight;
-    el.style.transform='translate('+Math.round(Math.max(150,Math.min(window.innerWidth-150,x))-0)+'px,'+Math.round(Math.max(90,y))+'px) translate(-50%,-100%)';});
+    el.style.transform='translate('+Math.round(Math.max(150,Math.min(window.innerWidth-150,x))-0)+'px,'+Math.round(y-22)+'px) translate(-50%,-100%)';});
 }
 
 // ───────── 소리 (WebAudio 합성) ─────────
@@ -1243,16 +1256,11 @@ function animate(e,dt){
     playAnim(e,n,n==='Death_A');A.mixer.update(dt);e.atk=Math.max(0,e.atk-dt);
   }else{m.position.y=e.moving?Math.abs(Math.sin(e.walk))*.08:0;e.atk=Math.max(0,e.atk-dt);}
 }
-// Draw the selected role directly from its SVG paths, without image decoding.
-const rolePaths=Object.fromEntries(['spear','shield'].map(name=>[
-  name,Array.from(IC[name].matchAll(/<path d="([^"]+)"/g),m=>new Path2D(m[1]))
-]));
 function drawStatus(e,show){
   e.ss.visible=show;
   if(!show)return;
   e.ss.position.set(e.x,3.1,e.z);
   const col=e.kind==='red'?HEX.red:HEX.blue;
-  const role=e.kind==='red'?'spear':'shield';
   const hp=Math.round(Math.max(0,e.hp)*.76);
   const icon=e.channel?e.channel.icon:S.t<e.stunUntil?'bolt':null;
   const progress=e.channel&&e.channel.dur>0
@@ -1264,12 +1272,6 @@ function drawStatus(e,show){
   e.statusKey=key;
 
   const g=e.sc.getContext('2d');g.clearRect(0,0,128,128);
-  g.beginPath();g.arc(64,28,21,0,Math.PI*2);g.fillStyle='rgba(14,19,28,.88)';g.fill();
-  g.strokeStyle=col;g.lineWidth=3;g.stroke();
-  g.save();g.translate(49,13);g.scale(1.25,1.25);
-  g.strokeStyle='#fff';g.lineWidth=2;g.lineCap='round';g.lineJoin='round';
-  rolePaths[role].forEach(path=>g.stroke(path));g.restore();
-
   g.fillStyle='rgba(14,19,28,.85)';g.fillRect(24,52,80,12);
   g.fillStyle=col;g.fillRect(26,54,hp,8);
   if(icon){
@@ -1281,6 +1283,21 @@ function drawStatus(e,show){
     if(ready)g.drawImage(im,46,77,36,36);
   }
   e.st.needsUpdate=true;
+}
+
+const weaponAnchor=new THREE.Vector3();
+function placeWeaponBadge(e){
+  const badge=e.weaponBadge;
+  if(MODE!=='play'||!e.ss.visible){badge.hidden=true;return;}
+  weaponAnchor.copy(e.ss.position);
+  // Offset along the camera's up axis to preserve the badge's position above the health bar.
+  weaponAnchor.addScaledVector(cameraUp,weaponOffset).project(camera);
+  const {x,y,z}=weaponAnchor;
+  badge.hidden=Math.abs(x)>1||Math.abs(y)>1||Math.abs(z)>1;
+  if(!badge.hidden){
+    const px=(x*.5+.5)*window.innerWidth,py=(.5-y*.5)*window.innerHeight;
+    badge.style.transform='translate('+Math.round(px)+'px,'+Math.round(py)+'px) translate(-50%,-50%)';
+  }
 }
 
 // ───────── 판정 ─────────
@@ -1880,11 +1897,15 @@ function frame(now){
     S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
     if(NET.on&&NET.role==='host')netHostSend(elapsed);
   }else if(S){S.t+=dt;updateVillagers(dt);if(AU.filt)tension(dt);}
-  if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);placeBubbles();}
+  if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);}
   if(MODE==='play'||MODE==='end'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
     const sh=shake>0?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
   else{const a=now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
-  renderer.render(scene,camera);requestAnimationFrame(frame);
+  renderer.render(scene,camera);
+  cameraUp.setFromMatrixColumn(camera.matrixWorld,1);
+  placeWeaponBadge(ENT.red);placeWeaponBadge(ENT.blue);
+  if(S)placeBubbles();
+  requestAnimationFrame(frame);
 }
 
 // ───────── 화면 전환 ─────────
