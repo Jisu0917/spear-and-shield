@@ -23,6 +23,10 @@ const CODEX = {
   sudo: { nm: 'sudo 설정 오류', c: 'NOPASSWD나 넓은 규칙은 일반 계정을 root로 만든다. 꼭 필요한 명령만, 사람별로 좁게.' },
   detect: { nm: '맥락이 있는 탐지', c: 'wazuh·suricata 신호는 단독으로는 애매하다. 작업표·출처·연쇄를 묶어야 공격이 보인다.' },
   respond: { nm: '단계별 대응', c: '정찰엔 관찰, 자격증명 접근엔 계정 잠금, 권한상승엔 세션 차단 — 단계에 맞는 모션이 있다.' },
+  histcred: { nm: '명령 기록에 남은 비밀', c: '셸 명령 기록(.bash_history)엔 지난 명령이 그대로 남는다. 비번을 명령줄에 쓰면 거기 박제된다 — 환경변수나 비번 프롬프트를 쓰자.' },
+  scriptcred: { nm: '스크립트에 박힌 비밀', c: '스크립트에 비번을 하드코딩하면 그 파일을 읽을 수 있는 누구나 비번을 얻는다. 비밀은 금고(vault)·환경변수로 분리.' },
+  perm: { nm: '느슨한 파일 권한', c: '민감한 파일이 그룹·전체 읽기로 열려 있으면 권한상승 없이도 새어나간다. 소유자·그룹·others 권한을 최소로.' },
+  decoy: { nm: '미끼(허니팟)의 가치', c: '진짜처럼 보이는 가짜 자격증명을 심어두면, 그걸 쓰는 순간 공격자가 드러난다. 공격자는 단서의 출처·용도를 늘 의심해야 한다.' },
 };
 function unlock(map, id) { if (map[id]) return false; map[id] = 1; return true; }
 function gainTokens(key, n) { if (G.ach[key]) return 0; G.ach[key] = 1; G.tokens += n; return n; }
@@ -198,6 +202,162 @@ function unlocked(m) { // 난이도 ramp: lvl1은 항상, lvl2는 같은 진영 
   return !prev || G.cleared[prev.id];
 }
 
+/* ───────── 무한 작전: 사건 생성기 ─────────
+   정답 경로(자격증명 은닉처 → 계정 전환 → 권한 허점)를 먼저 고르고 그 주변에 회사 테마의 파일을 뿌린다.
+   그래서 풀 수 없는 서버는 나오지 않고, 힌트도 같은 경로에서 만들어진다. 같은 사건 번호 = 같은 서버.
+   은닉처 4종 × 권한 허점 3종 = 12가지 풀이, 겉모습은 회사 테마로 매번 다르다. 전부 스크립트된 교육용 시뮬레이션. */
+function seedRng(str) { // 문자열 → 결정적 난수
+  let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  let a = (h ^= h >>> 16) >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+// 회사 테마 — 이름·사람·말투·잡동사니 파일만 다르다(풀이 구조는 같음)
+const THEMES = [
+  { key: 'shop', ic: '🛒', orgs: ['모아마켓', '달빛상점', '오늘장터'], dir: 'shop', svc: '주문 서버', words: ['Sale', 'Cart', 'Coupon', 'Parcel', 'Deal'],
+    foot: [{ u: 'cs', who: '고객센터 한지우 사원' }, { u: 'md', who: '상품기획 오세린 MD' }, { u: 'store', who: '운영팀 김도윤 대리' }],
+    targets: [{ u: 'backup', who: '백업 담당 박과장' }, { u: 'deploy', who: '배포 담당 이선임' }, { u: 'batch', who: '정산 담당 최주임' }],
+    todo: ['주말 특가 배너 교체', '반품 문의 12건 답장', '택배사 송장 오류 확인'],
+    filler: { 'returns.txt': '반품 접수\n#4412 운동화 사이즈 교환\n#4413 머그컵 파손 — 사진 요청함', 'banner.md': '# 배너 시안\n- 블랙프라이데이: 빨강 말고 남색으로\n- 문구 "오늘만 이 가격" 과장 아닌지 법무 확인' },
+    web: '<h1>오늘의 특가</h1>', log: 'order-api[812]: 주문 #88213 결제 완료\ncoupon[733]: WELCOME10 사용' },
+  { key: 'hosp', ic: '🏥', orgs: ['새봄병원', '한빛의원', '푸른숲병원'], dir: 'his', svc: '원무 서버', words: ['Ward', 'Chart', 'Nurse', 'Clinic', 'Round'],
+    foot: [{ u: 'desk', who: '원무과 정하늘 사원' }, { u: 'nurse', who: '7병동 윤서아 간호사' }, { u: 'recept', who: '접수창구 강민재 주임' }],
+    targets: [{ u: 'backup', who: '전산실 백업 담당 홍계장' }, { u: 'report', who: '통계 담당 문선생' }, { u: 'deploy', who: '외주 유지보수 송기사' }],
+    todo: ['야간 접수 마감 확인', '진료비 영수증 재발행 3건', '프린터 토너 신청'],
+    filler: { 'shift.txt': '이번 주 당직\n월 정하늘 / 화 윤서아 / 수 강민재\n※ 야간엔 전산실 내선 4401', 'notice.md': '# 공지\n- 금요일 02시 서버 점검\n- 점검 중 접수는 수기 대장으로' },
+    web: '<h1>진료 예약</h1>', log: 'his-web[640]: 예약 화면 응답 200\nprinter[221]: 영수증 출력 완료' },
+  { key: 'game', ic: '🎮', orgs: ['픽셀고래', '달토끼게임즈', '붉은여우스튜디오'], dir: 'game', svc: '빌드 서버', words: ['Patch', 'Boss', 'Quest', 'Loot', 'Raid'],
+    foot: [{ u: 'qa', who: 'QA 서지호 테스터' }, { u: 'art', who: '아트팀 민가온 디자이너' }, { u: 'client', who: '클라이언트 개발 조하람' }],
+    targets: [{ u: 'build', who: '빌드 담당 남팀장' }, { u: 'deploy', who: '라이브 배포 담당 유선임' }, { u: 'backup', who: '인프라 백업 담당 차과장' }],
+    todo: ['보스방 충돌 버그 재현', '패치노트 초안', '점심 회식 인원 취합'],
+    filler: { 'bugs.txt': '재현된 버그\n- 3스테이지 벽 뚫림 (10번 중 2번)\n- 상점 가격 0원 표시 → 급함!', 'patchnote.md': '# 1.4.2\n- 보스 체력 10% 하향\n- 고양이 펫 추가' },
+    web: '<h1>패치 다운로드</h1>', log: 'build[1190]: 1.4.2-rc3 빌드 성공\nupload[1201]: 패치 파일 업로드 완료' },
+  { key: 'lab', ic: '🔬', orgs: ['한울대 연구실', '바다생명 연구소', '별빛천문 연구실'], dir: 'lab', svc: '실험 데이터 서버', words: ['Sample', 'Thesis', 'Probe', 'Lab', 'Data'],
+    foot: [{ u: 'intern', who: '학부 인턴 배수아' }, { u: 'grad', who: '석사과정 임도현' }, { u: 'ta', who: '조교 권나래' }],
+    targets: [{ u: 'backup', who: '서버 관리 황선배' }, { u: 'batch', who: '분석 작업 담당 노박사' }, { u: 'deploy', who: '랩 홈페이지 담당 표선배' }],
+    todo: ['시료 37번 재측정', '랩미팅 발표자료', '냉장고 청소 당번'],
+    filler: { 'meeting.txt': '랩미팅 메모\n- 교수님: 그래프 축 단위 꼭 적을 것\n- 다음 주 발표: 임도현', 'samples.md': '# 시료 목록\n- 35 정상\n- 36 오염 의심\n- 37 재측정' },
+    web: '<h1>연구실 소개</h1>', log: 'jupyter[3310]: 노트북 저장됨\ncron[3402]: 야간 분석 작업 시작' },
+];
+// 자격증명 은닉처 4종 (풀이 goal0)
+const SPOTS = { memo: '홈 폴더 메모', conf: '설정 파일', hist: '명령 기록', script: '백업 스크립트' };
+// 권한 허점 3종 (풀이 goal2) — win: flag를 여는 최종 명령
+const FLAWS = {
+  all:  { nm: '(ALL) sudo',        codex: 'sudo', win: 'sudo cat /root/flag.txt', sudo: ['ALL'],       rootRead: false },
+  cat:  { nm: 'root로 쓰는 cat',    codex: 'sudo', win: 'sudo cat /root/flag.txt', sudo: ['/bin/cat'],  rootRead: false },
+  perm: { nm: '느슨한 파일 권한',   codex: 'perm', win: 'cat /root/flag.txt',      sudo: [],            rootRead: true },
+};
+function genCase(seed, opt) {
+  const rng = seedRng('case:' + seed), pick = a => a[Math.floor(rng() * a.length)];
+  const th = pick(THEMES), org = pick(th.orgs), foot = pick(th.foot), tgt = pick(th.targets), other = th.targets.find(t => t.u !== tgt.u) || th.targets[0];
+  const spotK = pick(Object.keys(SPOTS)), flawK = pick(Object.keys(FLAWS)), flaw = FLAWS[flawK];
+  const w1 = pick(th.words), w2 = pick(th.words.filter(w => w !== w1)), pw = `${w1}-${w2}-${2021 + Math.floor(rng() * 6)}`;
+  const dw1 = pick(th.words), dw2 = pick(th.words.filter(w => w !== dw1)), dpw = `${dw1}_${dw2}${10 + Math.floor(rng() * 89)}`; // 미끼 비번(형태만 비슷)
+  const hpUser = pick(['svc-audit', 'monitor', 'test-acc', 'old-admin']);
+  const home = '/home/' + foot.u, memoFile = pick(['notes.txt', 'todo.txt', 'handover.txt']), confPath = `/etc/${th.dir}/db.conf`, scriptPath = `/opt/${th.dir}/backup.sh`;
+  const todo = th.todo.map(t => '- ' + t).join('\n'), fill = Object.entries(th.filler);
+  const handNote = `- ${tgt.who}님이 자리 비우면서 ${tgt.u} 계정을 맡김`;
+
+  // 은닉처별: 자격증명이 담긴 파일과 메모 본문
+  const inMemo = spotK === 'memo';
+  const memoBody = `할 일 메모 (${foot.who})\n${todo}\n${handNote}` + (inMemo ? `\n  임시 비번: ${pw}  (돌아오면 바꾼다고 함!)` : '') + '\n- flag는 /root 에 있다던데…';
+  const histBody = `ls\ncd ${home}\ncat ${memoFile}` + (spotK === 'hist' ? `\nmysql -u ${tgt.u} -p${pw} -e "select 1"  # ${tgt.who}가 알려준 접속` : '');
+  const confBody = `[database]\nuser = ${tgt.u}\n` + (spotK === 'conf' ? `# 공용 계정 비번(임시): ${pw}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = 10.66.10.34';
+  const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (spotK === 'script' ? `PASS="${pw}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@10.66.10.9:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
+
+  const fsExtra = () => {
+    const hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 쉬움에선 미끼를 심지 않음
+    const mineKids = {
+      [memoFile]: F(foot.u, 'all', memoBody),
+      [fill[0][0]]: F(foot.u, 'all', fill[0][1]),
+      [fill[1][0]]: F(foot.u, 'all', fill[1][1]),
+      '.bash_history': F(foot.u, [foot.u], histBody),
+    };
+    if (spotK === 'conf' || spotK === 'script') mineKids['readme.txt'] = F(foot.u, 'all', `DB 접속은 ${spotK === 'conf' ? confPath : scriptPath} 참고.\n배포·백업은 ${tgt.who}(${tgt.u} 계정) 담당.`);
+    if (hard) mineKids['credentials-old.txt'] = F(foot.u, 'all', `예전 점검용 계정 메모\n- ${hpUser} 비번: ${dpw}\n  (보안팀이 "쓰지 말고 감시용으로 남겨둔다"고 했음)`); // 미끼: 매력적이지만 함정
+    const etcKids = {
+      passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash\n${tgt.u}:x:1001:1001::/home/${tgt.u}:/bin/bash\n${other.u}:x:1002:1002::/home/${other.u}:/bin/bash` + (hard ? `\n${hpUser}:x:1099:1099::/home/${hpUser}:/bin/bash` : '')),
+      shadow: F('root', ['root'], '(비밀번호 해시 — root만 읽을 수 있음)'),
+      hostname: F('root', 'all', 'ubuntu-arena'),
+      sudoers: F('root', ['root'], '# /etc/sudoers (root 전용). sudo -l 로 내 권한만 확인하세요.'),
+      [th.dir]: D({ 'db.conf': F('root', 'all', confBody) }),
+    };
+    return {
+      home: D({
+        [foot.u]: { t: 'd', own: foot.u, children: mineKids },
+        [tgt.u]: { t: 'd', own: tgt.u, children: { README: F(tgt.u, 'all', `${tgt.who}의 작업 계정.\nsudo 로 정해진 작업을 돌린다.`) } },
+        [other.u]: { t: 'd', own: other.u, children: { 'private.txt': F(other.u, [other.u], '(남의 파일 — 접근 불가)') } },
+      }),
+      etc: D(etcKids),
+      opt: D({ [th.dir]: D({ 'backup.sh': F('root', 'all', scriptBody) }) }),
+      var: D({ log: D({ 'auth.log': F('root', ['root'], '(접근 기록 — root 전용)'), syslog: F('root', 'all', th.log) }) }),
+      srv: D({ web: D({ 'index.html': F(tgt.u, 'all', th.web) }) }),
+      root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', flaw.rootRead ? ['root', tgt.u] : ['root'], `arena{${th.key}_${spotK}_${flawK}}  🏴  — ${org}의 보석을 손에 넣었다!`) } },
+    };
+  };
+
+  // 사용자: 발판(권한 없음) + 목표(비번·허점) + 미끼(트랩)
+  const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: flaw.sudo }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
+
+  const spot0 = {
+    memo: [{ d: `남의 홈 폴더엔 흘린 메모가 있기 마련이에요. 지금 내 위치(${home})의 파일부터 열어봐요. 왼쪽 파일 창에서 눌러 봐도 돼요.` },
+      { d: `${memoFile} 라는 메모 안에 ${tgt.u} 계정의 "임시 비번" 한 줄이 적혀 있어요.` },
+      { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: `cat ${home}/${memoFile}` }],
+    conf: [{ d: '이번엔 비번이 사람 메모가 아니라 "설정 파일"에 숨어 있어요. 내 홈의 readme.txt 에 어디를 보라는 힌트가 있어요.' },
+      { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` },
+      { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
+    hist: [{ d: '방금 친 명령들은 ~/.bash_history 에 그대로 남아요. 전에 누가 친 명령에 비번이 섞여 있을 수 있어요.' },
+      { d: `${home}/.bash_history 를 보면 mysql 접속 명령에 ${tgt.u}의 비번이 -p 뒤에 붙어 있어요.` },
+      { d: '이 명령으로 명령 기록을 열어 비번을 확인해요.', cmd: 'cat ~/.bash_history' }],
+    script: [{ d: `백업은 ${scriptPath} 스크립트가 돌려요. 내 홈 readme.txt 에 위치가 적혀 있어요.` },
+      { d: `${scriptPath} 안에 접속 비번이 PASS= 로 하드코딩돼 있어요.` },
+      { d: '이 명령으로 스크립트를 열어 비번을 확인해요.', cmd: `cat ${scriptPath}` }],
+  }[spotK];
+  const flaw2 = {
+    all: [{ d: `${tgt.u} 계정이 root 권한으로 뭘 할 수 있는지부터 확인해요.` },
+      { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' },
+      { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
+    cat: [{ d: `${tgt.u} 계정이 sudo로 뭘 할 수 있는지 확인해요.` },
+      { d: 'sudo -l 에 /bin/cat 이 있어요 — "읽기 전용"처럼 보여도 root로 cat 하면 어떤 파일이든 읽혀요.' },
+      { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
+    perm: [{ d: `${tgt.u} 계정이 sudo로 뭘 할 수 있는지 확인해요.` },
+      { d: 'sudo 권한이 없네요. 대신 /root/flag.txt 의 파일 권한이 느슨해서 이 계정도 그냥 읽을 수 있어요.' },
+      { d: '이 명령으로 보석(flag)을 바로 열어요. (sudo 없이)', cmd: 'cat /root/flag.txt' }],
+  }[flawK];
+  const hints = {
+    0: spot0,
+    1: [{ d: 'root로는 바로 못 들어가요 — root의 비밀번호를 모르니까요. 대신 방금 찾은 비번의 주인 계정으로 "갈아타기"를 해요.' },
+      { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` },
+      { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }],
+    2: flaw2,
+  };
+
+  const codexes = []; [SPOTS[spotK] === SPOTS.hist ? 'histcred' : SPOTS[spotK] === SPOTS.script ? 'scriptcred' : 'cred', flaw.codex].forEach(c => { if (codexes.indexOf(c) < 0) codexes.push(c); });
+  if (spotK === 'hist') codexes[0] = 'histcred'; else if (spotK === 'script') codexes[0] = 'scriptcred'; else codexes[0] = 'cred';
+  const daily = !!(opt && opt.daily), caseNo = daily ? seed.slice(5, 7) + '/' + seed.slice(7, 9) : seed;
+  return {
+    id: 'rx', random: true, daily, seed, caseNo, org, side: 'red', lvl: 2, lvlName: daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
+    brief: `【${daily ? '오늘의 사건 ' : '사건 #'}${caseNo}】 ${org} ${th.svc}의 모의침투 의뢰예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 흘린 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.`,
+    start: { user: foot.u, pwd: home }, users, fsExtra, hints,
+    codexes, teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c,
+    route: `${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win },
+  };
+}
+function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
+function startRandom(kind, seed) { // kind: 'daily' | 'new'
+  const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X'));
+  const m = genCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id);
+}
+function randomDrops(drops) { // 무한 작전 보상: 누적 건수 + 처음 배운 개념 + (오늘의 사건) 하루 1회 토큰·연속 기록
+  const def = M.def; G.ops = (G.ops || 0) + 1; drops.push({ di: '📁', b: `${def.org} 사건 해결`, s: `무한 작전 누적 ${G.ops}건` });
+  def.codexes.forEach(c => { if (unlock(G.codex, c)) drops.push(codexDrop(c)); });
+  if (M.trapped && unlock(G.codex, 'decoy')) drops.push(codexDrop('decoy'));
+  if (def.daily && gainTokens('d_' + def.seed, 1)) {
+    const dl = G.daily || {}, y = new Date(Date.now() - 864e5), p = n => String(n).padStart(2, '0'), yest = '' + y.getFullYear() + p(y.getMonth() + 1) + p(y.getDate());
+    G.daily = { last: today(), streak: dl.last === yest ? (dl.streak || 0) + 1 : 1 };
+    drops.push({ di: '⚡', b: '통찰 토큰 +1', s: '오늘의 사건 첫 해결' }, { di: '🔥', b: `연속 ${G.daily.streak}일`, s: '내일도 새 사건이 열려요' });
+  }
+}
+
 /* ───────── Three.js 작전실 배경 ───────── */
 let renderer, scene, camera; const clock = new THREE.Clock(); let flagMesh, monitors = [], rings = [], camDrift = 0, shake = 0, alarm = 0, dangerOn = false;
 const RED_C = new THREE.Color(0xe8553f);
@@ -297,8 +457,14 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 /* ───────── 로비 ───────── */
 function renderLobby() {
   const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
-  byId('redCards').innerHTML = RED.map(card).join(''); byId('blueCards').innerHTML = BLUE.map(card).join('');
+  const open = !!G.cleared.r1, doneToday = !!G.ach['d_D' + today()], streak = G.daily && G.daily.streak;
+  const rnd = (k, t, tag, d) => `<button class="mcard rnd" data-r="${k}" ${open ? '' : 'disabled'}><b>${t} <span class="lv">${tag}</span></b><small>${open ? d : '🔒 「열린 메모」를 먼저 해결하면 열려요'}</small></button>`;
+  byId('redCards').innerHTML = RED.map(card).join('')
+    + rnd('daily', '📅 오늘의 사건', doneToday ? '오늘 해결 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '오늘 하루 모두에게 똑같이 열리는 서버예요. 첫 해결에 통찰 토큰 +1.')
+    + rnd('new', '🎲 무한 작전', `해결 ${G.ops || 0}건`, '쇼핑몰·병원·게임사·연구실… 매번 다른 회사 서버가 만들어져요.');
+  byId('blueCards').innerHTML = BLUE.map(card).join('');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
+  document.querySelectorAll('.mcard[data-r]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startRandom(b.dataset.r); }));
   renderHud();
 }
 function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(); }
@@ -326,7 +492,7 @@ function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'wi
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
-  byId('bTag').textContent = (red ? '🗡️ 창 · 침투 작전' : '🛡️ 방패 · 관제 작전') + ` · LV.${m.lvl} ${m.lvlName}`; byId('bTag').className = 'btag ' + (red ? 'r' : 'b');
+  byId('bTag').textContent = (red ? '🗡️ 창 · 침투 작전' : '🛡️ 방패 · 관제 작전') + (m.random ? ` · ${m.lvlName}` : ` · LV.${m.lvl} ${m.lvlName}`); byId('bTag').className = 'btag ' + (red ? 'r' : 'b');
   byId('bTitle').textContent = m.title; byId('bText').textContent = m.brief;
   byId('bHow').innerHTML = HOW[m.side].map(h => `<li>${esc(h)}</li>`).join('');
   renderDiffSel();
@@ -335,7 +501,7 @@ function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'
 function beginMission() {
   const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
   M = { def: m, hintI: 0, usedHint: false, hintGoal: -1, hintStage: 0, diff: DIFFS[G.diff] || DIFFS.normal, t0: Date.now(), errs: 0 };
-  byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + ` · LV.${m.lvl}`;
+  byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + (m.random ? '' : ` · LV.${m.lvl}`);
   byId('mhud').hidden = false; byId('dock').hidden = false; resetWins(); SFX.go();
   if (m.side === 'red') startRed(m); else startBlue(m);
 }
@@ -488,7 +654,9 @@ function exec(cmd) {
   else if (c === 'exit') { if (M.ustack.length) { M.user = M.ustack.pop(); setPrompt(); refreshFiles(); out(`${M.user} 계정으로 돌아왔어요.`, 'g'); } else out('exit: 훈련 셸은 닫히지 않아요. 나가려면 왼쪽의 임무 포기.', 'w'); }
   else if (c === 'su') { const u = arg.trim() || 'root'; const def = M.def.users[u];
     if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
-    if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => { if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
+    if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => {
+      if (pw === def.pw && def.trap) { M.trapped = true; out('🍯 미끼(허니팟) 계정이에요! 이 계정은 방패가 감시 중 — 접속하자마자 경보가 울렸어요. 추적도가 크게 올랐어요.\n→ 진짜 단서는 "임시로 넘겨받은" 계정이에요. 파일의 주인·용도를 다시 보세요.', 'e'); noise(24); return; }
+      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); redGoal(0); redGoal(1); } else { out('su: 인증 실패', 'e'); noise(7); } }); }
   else if (c === 'sudo') {
     if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
     const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
@@ -533,11 +701,15 @@ function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령
 function winRed() {
   stopTimer(); setDanger(false); redGoal(0); redGoal(1); M.goal = 3; renderGoals(RED_GOALS, 3); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
-  const drops = [];
-  if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
-  const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
-  G.cleared[M.def.id] = 1; checkCrown(drops); persist(); SFX.brk(); const me = M;
-  setTimeout(() => { if (M === me) finishMission('🏴', 'flag 획득!', '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); }, 700); // 고리가 풀리는 걸 잠깐 보여준다
+  const drops = [], rnd = M.def.random;
+  if (rnd) randomDrops(drops);
+  else {
+    if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
+    const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+    G.cleared[M.def.id] = 1; checkCrown(drops);
+  }
+  persist(); SFX.brk(); const me = M;
+  setTimeout(() => { if (M === me) finishMission('🏴', 'flag 획득!', rnd ? '침투 경로: ' + M.def.route : '창이 보석을 열었어요.', drops, M.def.teach, false, redStats()); }, 700); // 고리가 풀리는 걸 잠깐 보여준다
 }
 function loseRed() {
   M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
@@ -626,8 +798,9 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
   byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
-  byId('rNext').textContent = lost ? '다시 도전' : '다음 작전 ▶'; const def = M.def;
-  byId('rNext').onclick = () => { byId('result').hidden = true; if (lost) { stopMission(); pending = def; beginMission(); } else openLobby(); };
+  const def = M.def, chain = !lost && def.random && !def.daily; // 무한 작전은 이기면 곧바로 다음 사건으로
+  byId('rNext').textContent = lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
+  byId('rNext').onclick = () => { byId('result').hidden = true; if (lost) { stopMission(); pending = def; beginMission(); } else if (chain) startRandom('new'); else openLobby(); };
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
   ['winFiles', 'winTerm', 'winSoc', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
@@ -669,6 +842,6 @@ addEventListener('pointerdown', firstGesture); addEventListener('keydown', first
 function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
-  window.__inc = { start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
+  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, gen: genCase, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
