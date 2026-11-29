@@ -1,0 +1,27 @@
+id: HT-10
+name: 가짜 LDAP 바인드 자격증명 (config.php)
+kind: credential
+planted_on:
+  host: ubuntu-arena
+  location: "/var/www/html/config.php (LDAP bind DN + 비밀번호)"
+# 경로 E(LDAP 인젝션)나 설정 파일 탐색으로 config.php를 본 공격자를 낚는다.
+trigger:
+  kind: connect
+  target: jenkins-old    # 가짜 bind DN·계정으로 LDAP 로그인 시도 → 카나리 발화
+signal_grade: detection
+returns:
+  - "canary.triggered: 소스 IP, 시각, 사용한 bind DN·계정명"
+attack: [T1552.001, T1078.003]
+engage: ["Lure", "Affect"]
+red_follow_p: 0.7
+difficulty: 2
+learn:
+  plain: >-
+    웹 설정 파일(config.php)에 LDAP 접속용 가짜 계정(bind DN + 비밀번호)을 심는다.
+    그 계정으로 LDAP 로그인을 시도하면 경보가 울린다.
+  analogy: 관리실 전화번호인 척하는 가짜 번호를 붙여 두고, 그리로 전화가 오면 침입 신호로 받는 것.
+  why_it_works: >-
+    공격자는 설정 파일의 자격증명을 재사용해 다른 서비스에 로그인한다(자격증명 재사용).
+    이 습관이 곧 탐지 트리거가 된다.
+    (강의 노트 11-10: 설정 파일 자격증명의 재사용)
+tells: ["웹앱 코드 어디에서도 이 bind DN을 실제로 사용하지 않음", "주석에 '사용 중지'라고 적혀 있지 않음에도 최근 접속 기록이 없음"]
