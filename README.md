@@ -64,15 +64,18 @@
 spear-and-shield/
 ├── README.md                  # 이 문서
 ├── CONTRIBUTING.md            # 기여 가이드 (작업 흐름 · 브랜치 · PR · 안전 체크리스트)
+├── CHANGELOG.md               # 변경 기록 (Phase 릴리스별)
 ├── catalog/                   # 📚 경로·미끼·호스트·판정 규칙의 정본 데이터 (YAML + JSON Schema) — 아레나와 게임이 공유
 ├── docs/
 │   ├── DESIGN.md              # 상세 설계 (아키텍처 · 오케스트레이터 · 로드맵)
 │   ├── DECEPTION.md           # 🪤 기만형 허니팟 설계안 (미끼 · 콜백 · 판정 · 가드레일)
 │   ├── VULN-CATALOG.md        # 취약점 카탈로그 (경로별 ATT&CK · 수비 대응)
 │   ├── ROUNDS.md              # 라운드별 공방 시나리오 (스토리보드)
+│   ├── GAME-DESIGN.md         # 🎮 Phase 7 게임 디자인 (결정 기록 · 개념→게임 매핑)
 │   ├── SEMINAR.md            # 🎓 세미나 운영 가이드 (커리큘럼 · 배포 범위 · 학습 효과 측정)
 │   ├── INTERVIEW-PREP.md      # 💼 경로·라운드별 면접 대비 질문 (Tier T1·T2 경험 정리)
-│   └── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
+│   ├── COMMIT-CONVENTION.md   # 커밋 메시지 규칙
+│   └── BRANCH-STRATEGY.md     # 브랜치 · 태그(릴리스) 전략
 ├── arena/                     # 🎯 ubuntu-arena — 취약한 타겟 (Dockerfile + 취약 서비스)
 ├── red-team/                  # 🗡️ 창 — 공격 플레이북 (1단계) → AI 에이전트 (2단계)
 ├── blue-team/                 # 🛡️ 방패 — 하드닝·미끼 배치 스크립트 (1단계) → AI 에이전트 (2단계)

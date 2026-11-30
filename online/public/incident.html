@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>사건 조사실 · 창과 방패</title>
+<meta name="description" content="창과 방패 — 가상 ubuntu-arena에서 창은 보석까지의 길을 찾고, 방패는 관제탑에서 실시간으로 막는 3D 작전실.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/incident.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/incident.js" defer></script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div class="vignette" id="vignette"></div>
+
+<!-- 상단 바 -->
+<div class="top">
+  <button class="pill" id="back" type="button">← 나가기</button>
+  <div class="brand"><span class="s">사건</span><span class="h">조사실</span></div>
+  <div class="hud" id="hud"></div>
+  <button class="pill ico" id="sound" type="button" aria-label="소리">🔊</button>
+  <button class="pill ico" id="fs" type="button" aria-label="전체화면">⛶</button>
+</div>
+
+<!-- 임무 HUD (진행 중에만) -->
+<div class="mhud" id="mhud" hidden>
+  <div class="mtitle" id="mtitle"></div>
+  <div class="meter"><span id="meterLbl"></span><div class="track"><div class="fill" id="meterFill"></div></div><b id="meterNum"></b></div>
+  <ul class="goals" id="goals"></ul>
+  <div class="mguide" id="mguide" hidden></div>
+  <div class="pvp-opp" id="pvpOpp" hidden></div>
+  <div class="mbtns">
+    <button class="pill" id="hintBtn" type="button">💡 힌트</button>
+    <button class="pill" id="quitBtn" type="button">임무 포기</button>
+  </div>
+</div>
+
+<!-- 힌트 (누르면 접힘) -->
+<button class="hintbox" id="hintBox" type="button" hidden aria-label="힌트 닫기"></button>
+
+<!-- 도구 독 -->
+<div class="dock" id="dock" hidden>
+  <button class="tool" id="openFiles" type="button"><span>📁</span>파일</button>
+  <button class="tool" id="openTerm" type="button"><span>💻</span>터미널</button>
+  <button class="tool" id="openNet" type="button"><span>🗺️</span>네트워크</button>
+  <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
+</div>
+
+<!-- 파일 탐색기 -->
+<section class="win" id="winFiles" hidden aria-label="파일 탐색기">
+  <header><span>📁 파일 · ubuntu-arena</span><button class="x" data-close="winFiles" type="button" aria-label="닫기">✕</button></header>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="fgrid" id="fgrid"></div>
+  <div class="fview" id="fview" hidden></div>
+  <div class="cmdtip" id="cmdtip"></div>
+</section>
+
+<!-- 터미널 -->
+<section class="win term" id="winTerm" hidden aria-label="터미널">
+  <header><span>💻 터미널 · ubuntu-arena</span><button class="x" data-close="winTerm" type="button" aria-label="닫기">✕</button></header>
+  <pre id="tout"></pre>
+  <div class="chips" id="chips" aria-label="자주 쓰는 명령"></div>
+  <form id="tform"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></form>
+</section>
+
+<!-- 네트워크 맵 -->
+<section class="win net" id="winNet" hidden aria-label="네트워크 토폴로지">
+  <header><span>🗺️ 네트워크 토폴로지</span><button class="x" data-close="winNet" type="button" aria-label="닫기">✕</button></header>
+  <svg class="netsvg" id="netsvg" viewBox="0 0 600 200" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="ninfo" id="ninfo"></div>
+</section>
+
+<!-- 관제탑 -->
+<section class="win soc" id="winSoc" hidden aria-label="보안 관제탑">
+  <header><span>🗼 보안 관제탑 · SIEM 타임라인</span><button class="x" data-close="winSoc" type="button" aria-label="닫기">✕</button></header>
+  <div class="sfilter" id="sfilter">
+    <button class="on" data-src="all">전체</button>
+    <button data-src="auth">auth.log</button>
+    <button data-src="access">access.log</button>
+    <button data-src="syslog">syslog</button>
+    <button data-src="ids">IDS</button>
+  </div>
+  <div class="slog" id="slog"></div>
+  <div class="sioc" id="sioc" hidden>
+    <div class="sioc-head">📌 위협 지표 (IOC)</div>
+    <div class="sioc-list" id="siocList"></div>
+  </div>
+  <div class="sact" id="sact"></div>
+</section>
+
+<!-- 임무 선택 -->
+<div class="modal" id="lobby">
+  <div class="sheet lobby">
+    <h2>작전을 고르세요</h2>
+    <p class="sub">창은 보석까지의 길을 찾고, 방패는 그 길을 막아요. 쉬운 단계부터 차례로 열려요.</p>
+    <div class="cols">
+      <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
+      <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
+    </div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
+  </div>
+</div>
+
+<!-- 작전 브리핑 -->
+<div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="diffsel" id="diffSel"><span class="dlbl">난이도</span><div class="dopts" id="dOpts"></div><div class="dhint" id="dHint"></div></div><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
+
+<!-- 도전장: 요새 꾸미기 / 코드 입력 -->
+<div class="modal" id="forge" hidden><div class="sheet fpanel">
+  <h2>🏰 도전장 만들기</h2>
+  <p class="sub">허술한 서버를 맡았어요. 예산이 모자라 전부 막을 순 없어요 — 어디를 막고(🔒), 어디에 가짜 비번을 심고(🍯), 어디를 남길지(🔓) 골라 친구에게 도전장을 보내세요.</p>
+  <div class="fhead"><b id="fOrg"></b><button class="pill" id="fReroll" type="button">🎲 다른 서버</button><span class="fbudget" id="fBudget"></span></div>
+  <div class="fcols">
+    <div><h3>🔑 비번이 새는 곳</h3><div class="frows" id="fLeaks"></div></div>
+    <div><h3>⬆️ 권한 허점</h3><div class="frows" id="fFlaws"></div></div>
+  </div>
+  <div class="fmsg" id="fMsg" role="status"></div>
+  <div class="fout"><div><small id="fSum"></small><code id="fCode"></code></div><button class="btn" id="fCopy" type="button">코드 복사</button><button class="btn" id="fLink" type="button">링크 복사</button></div>
+  <div class="row"><button class="btn main" id="fTry" type="button">직접 공략해 보기 ▶</button><button class="btn" id="fClose" type="button">닫기</button></div>
+</div></div>
+<!-- 온라인 대전 -->
+<div class="modal" id="pvpModal" hidden><div class="sheet pvpanel">
+  <h2>⚔️ 온라인 대전</h2>
+  <p class="sub">같은 사건을 동시에 — 한 명은 창으로 공격, 한 명은 방패로 방어해요.</p>
+  <div class="pvp-body" id="pvpBody">
+    <div class="pvp-tabs">
+      <div class="pvp-sec"><h3>방 만들기</h3><p class="pvp-hint">진영을 고르면 코드가 나와요</p>
+        <div class="pvp-sides"><button class="pvp-side" data-s="red" type="button">🗡️ 창</button><button class="pvp-side" data-s="blue" type="button">🛡️ 방패</button></div>
+      </div>
+      <div class="pvp-or">또는</div>
+      <div class="pvp-sec"><h3>방 참가</h3><p class="pvp-hint">상대에게 받은 코드를 넣으세요</p>
+        <form id="pvpJoinForm" class="pvp-jf"><input id="pvpIn" class="cin" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="코드 4자리"><button class="btn main" type="submit">참가</button></form>
+      </div>
+    </div>
+  </div>
+  <div class="pvp-wait" id="pvpWait" hidden>
+    <div class="pvp-my" id="pvpMy"></div>
+    <div class="pvp-code" id="pvpCodeDisp"></div>
+    <div class="pvp-status" id="pvpStatus">상대를 기다리는 중…</div>
+  </div>
+  <div class="row"><button class="btn" id="pvpClose" type="button">닫기</button></div>
+</div></div>
+
+<div class="modal" id="recv" hidden><div class="sheet rpanel">
+  <h2>✉️ 도전장 받기</h2>
+  <p class="sub">친구에게 받은 9자리 코드를 넣으면, 친구가 꾸민 서버에 창으로 침투해요.</p>
+  <form id="cForm"><input id="cIn" class="cin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="XXXXX-XXXX" aria-label="도전장 코드"><div class="fmsg" id="cMsg" role="status"></div>
+  <div class="row"><button class="btn main" type="submit">도전 ▶</button><button class="btn" id="cClose" type="button">닫기</button></div></form>
+</div></div>
+
+<!-- 결과 / 보상 / 전리품 -->
+<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="chain" id="rChain" hidden></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
+<div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
+<div class="modal" id="concept" hidden><div class="sheet cxpanel"><h2>🧠 복기 — 왜 뚫렸나?</h2><p class="sub" id="cxQ"></p><div class="cxopts" id="cxOpts"></div><div class="cxwhy" id="cxWhy"></div><div class="row"><button class="btn main" id="cxGo" type="button" hidden>보상 받기 ▶</button></div></div></div>
+<div class="toast" id="toast" hidden></div>
+<div class="confetti" id="confetti" hidden></div>
+<div class="loader" id="loader">작전실로 들어가는 중…</div>
+<noscript><p style="padding:20px;color:#f1ede4">이 페이지는 자바스크립트가 필요해요.</p></noscript>
+</body>
+</html>

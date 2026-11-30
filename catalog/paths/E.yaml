@@ -1,0 +1,72 @@
+id: E
+name: LDAP 인젝션을 통한 로그인 우회
+stage: initial_access
+host: jenkins-old
+difficulty: 2
+attack: [T1190, T1078.003]
+result: { access: web_admin, user: admin, host: jenkins-old }
+
+# rules: 코어 규칙. 재현 가능한 익스플로잇은 넣지 않는다.
+rules:
+  requires: [ { access: network, to: jenkins-old }, { service: http, auth: ldap } ]
+  blocked_by: [ harden.E.escape-input, harden.E.bind-auth ]
+  noise: low   # 로그인 시도 한두 번이라 조용하다
+
+learn:
+  plain: >-
+    로그인 화면이 입력한 아이디·비밀번호를 검사 없이 LDAP(계정 디렉터리) 검색 조건에
+    그대로 끼워 넣으면, 공격자가 특수문자를 섞어 "항상 참"인 조건을 만들어
+    비밀번호 없이 로그인할 수 있다.
+  analogy: >-
+    "회원 명단에서 이 이름과 이 비밀번호가 맞는 사람" 을 찾는 질문지에,
+    공격자가 "또는 아무나" 라는 문구를 몰래 끼워 넣어 질문 자체를 바꿔 버리는 것.
+  root_cause: >-
+    사용자 입력을 LDAP 검색 필터 문자열에 그대로 이어 붙였다(입력 검증·이스케이프 부재).
+    괄호·별표(*)·& · | 같은 LDAP 메타문자가 필터의 논리를 바꿔 인증을 우회한다.
+    (강의 노트 11-17~18: LDAP 인증 흐름과 인젝션으로 로그인 우회)
+  # 교재 수준의 대표 입력 예시(원리 설명용). 실제 대상 공격 지시가 아니다.
+  example_payload: "아이디 칸에 *)(&)  또는  admin)(&)  형태의 입력을 넣어 필터를 '항상 참'으로 만든다"
+  glossary: [LDAP, 디렉터리 서비스, 인젝션, 인증 우회, 입력 이스케이프, 바인드 인증]
+
+attacker_tools:
+  - { name: nmap + NSE, role: "389/636 포트와 LDAP 서비스 식별, 익명 바인드 여부 확인" }
+  - { name: 브라우저 / 프록시(BurpSuite), role: "로그인 폼에 인젝션 입력을 넣어 응답 비교" }
+  - { name: ldapsearch, role: "익명 바인드가 허용되면 디렉터리 구조·계정명 열거" }
+
+attack_flow:
+  - "389 포트 LDAP 확인 → 로그인 페이지가 LDAP 인증을 쓰는지 파악"
+  - "익명 바인드 가능하면 ldapsearch로 계정명·구조 수집"
+  - "로그인 입력칸에 LDAP 메타문자를 섞어 필터를 '항상 참'으로 변형"
+  - "비밀번호 없이 관리자 세션 획득(인증 우회)"
+
+detect:
+  logs:
+    - { source: web, hint: "로그인 입력값에 ( ) * & | 같은 LDAP 특수문자 포함" }
+    - { source: ldap, hint: "비정상 필터 문자열을 담은 검색 요청, 익명 바인드 시도" }
+  signals:
+    - "로그인 아이디 필드에 괄호·별표가 들어간 요청"
+    - "한 번의 요청으로 실패 없이 관리자 세션 생성"
+
+harden:
+  - id: harden.E.escape-input
+    plain: "로그인 입력의 LDAP 특수문자를 이스케이프하고, 허용 문자만 통과시킨다."
+    verify: "인젝션 입력이 '로그인 실패'로 거부됨(필터 논리가 바뀌지 않음)."
+    breaks_sla: false
+  - id: harden.E.bind-auth
+    plain: "검색-then-비교 대신 사용자 DN으로 직접 바인드 인증하고, 익명 바인드를 금지한다."
+    verify: "익명 바인드 거부, 잘못된 비밀번호로는 바인드 실패."
+    breaks_sla: false
+
+respond: [lock_account, block_ip]
+
+linked_decoys: [HT-10]
+independence: >-
+  jenkins-old(구 빌드 서버)의 로그인 경로로, ubuntu-arena의 A·B·C와 독립이다.
+
+seminar:
+  session: null   # 11-12, 11-17~18 범위, Phase 1 이후 구현
+  defense_takeaway: >-
+    인젝션은 SQL만이 아니다. 사용자 입력을 '명령·질의의 일부'로 그대로 쓰면
+    LDAP·명령·SQL 어디서든 같은 방식으로 뚫린다. 공통 해법은 입력 검증과 분리다.
+
+impl: { arena_dir: arena/vulns/E, playbook: red-team/playbooks/E.py, hardening: blue-team/hardening/E.sh }

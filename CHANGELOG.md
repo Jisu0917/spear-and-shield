@@ -1,0 +1,61 @@
+# 변경 기록 (CHANGELOG)
+
+이 프로젝트의 주요 변경을 기록한다.
+
+- 형식: [Keep a Changelog 1.1.0](https://keepachangelog.com/ko/1.1.0/)
+- 버전: [SemVer](https://semver.org/lang/ko/) 0.x를 로드맵 Phase에 맞춘다 — `v0.1.0` = Phase 0(설계) 완료 … `v1.0.0` = Phase 7(게임화) 완료. 자세한 규칙은 [docs/BRANCH-STRATEGY.md §6](docs/BRANCH-STRATEGY.md#6-태그와-릴리스).
+- 분류: `추가`(Added) · `변경`(Changed) · `폐기 예정`(Deprecated) · `제거`(Removed) · `수정`(Fixed) · `보안`(Security)
+
+## 기록 규칙
+
+- **PR마다** 사용자에게 보이는 변경이 있으면 `[Unreleased]` 아래 해당 분류에 한 줄 추가한다. 끝에 PR 번호를 단다: `(#12)`
+- 컴포넌트를 앞에 굵게 적는다: **arena** · **red** · **blue** · **deception** · **orchestrator** · **infra** · **reports** · **catalog** · **online** · **docs** · **repo**
+- 취약 경로·미끼와 관련된 항목은 ID를 함께 적는다: `경로 C`, `HT-03`
+- Phase를 마치면 `[Unreleased]`를 `[0.N.0] - YYYY-MM-DD`로 바꾸고, 그 커밋에 태그를 단다. 맨 아래 비교 링크도 갱신한다.
+- 포맷·오타 같은 사소한 변경, CI·내부 리팩터링만 있는 PR은 적지 않아도 된다.
+
+---
+
+## [Unreleased]
+
+_아직 없음._
+
+---
+
+## [0.1.0] - 2026-11-29
+
+> **Phase 0 — 설계 완료.** 완료 조건: [DESIGN §7](docs/DESIGN.md#7-로드맵과-문서-연결) — DESIGN·VULN-CATALOG·ROUNDS 확정, `catalog/schema` 확정. 릴리스: [v0.1.0](https://github.com/Jisu0917/spear-and-shield/releases/tag/v0.1.0)
+>
+> ⚠️ Phase 7 선행 작업(#6 — GAME-DESIGN, `online/` 실시간 대전)이 Phase 0 마무리(#3)보다 먼저 머지되어 이 버전에 함께 포함된다.
+
+### 추가
+- **docs** 라운드 스토리보드 `ROUNDS.md` R1~R4 — 창 시나리오·기만 설정·방패 브리핑·판정 조건·세미나 토크 포인트, 방패 전략 가이드 (#3)
+- **catalog** 미끼 정본 HT-01·03·05·06·07·08 추가, HT-04에 SSH 브레드크럼 체인 통합 (#3)
+- **catalog** 침투 경로 D(SambaCry, CVE-2017-7494)·E(LDAP 인젝션), 미끼 HT-09~HT-12 (#6)
+- **docs** Phase 7 게임 디자인 `GAME-DESIGN.md` — 결정 로그 G-01~G-42, 시안 이력, 강의 노트 커버리지 (#6)
+- **online** 실시간 온라인 대전 웹앱 — `ws` 릴레이 서버, 호스트 권위 넷코드, 로비·안개·재대결, E2E 테스트, Render 배포 설정 `render.yaml` (#6)
+- **repo** 브랜치 전략 `docs/BRANCH-STRATEGY.md` — 트렁크 중심 운영, 태그 규칙(Phase 릴리스·캠페인 스냅샷·게임 배포판), `main` 보호 권장값 (#4)
+- **docs** 기만형 허니팟 설계안 `DECEPTION.md` — 미끼 카탈로그(HT-01~08), 카나리 이벤트 스키마, 판정 확장(`TRAPPED`), ATT&CK·Engage 매핑, 가드레일
+- **docs** 상세 설계 `DESIGN.md` — 컨테이너·네트워크(`backend-net`·`arena-internal`·`arena-dns`), 라운드 상태 머신, 판정 우선순위, MTTD, 이벤트·원장·증거 스키마, 디렉터리별 인터페이스, Preflight
+- **docs** `DESIGN.md` 설계 결정 기록(D1~D11), 코어 규칙/런타임 바인딩 분리, 카탈로그 데이터 모델, Phase 7 게임화 (#2)
+- **docs** `DESIGN.md` 학습 단계(Tier T1·T2·T3) 구분, 디렉터리·로드맵에 Tier 표시 (#2)
+- **docs** 세미나 운영 가이드 `SEMINAR.md` — 교육 철학, 회차 흐름, 커리큘럼, 학습 효과 측정, 배포 범위 (#2)
+- **docs** 면접 대비 `INTERVIEW-PREP.md` — 경로 A·B·C, 판정 로직·기만 레이어·Docker 아키텍처 질문 (#2)
+- **docs** `VULN-CATALOG.md`를 방어 관점으로 재작성 — 경로 색인, 경로 A(SSH 약한 비밀번호)·B(웹 입력을 통한 서버 명령 실행)·C(설정 파일 노출 + 비밀번호 재사용), 미끼 HT-02·HT-04 설명 (#2)
+- **catalog** `catalog/` 데이터 모델 신설 — JSON Schema(path·decoy·host·event), `hosts.yaml`, 판정 적합성 테스트 벡터 `rules/verdict-cases.yaml` (#2)
+- **catalog** 경로 정본 `paths/A.yaml`·`B.yaml`·`C.yaml`, 미끼 정본 `decoys/HT-02.yaml`·`HT-04.yaml` — 모두 스키마 검증 통과 (#2)
+- **catalog** path 스키마에 세미나 필드(회차·방어 교훈·퀴즈) 추가 (#2)
+- **repo** 커밋 컨벤션 `docs/COMMIT-CONVENTION.md`, 기여 가이드 `CONTRIBUTING.md`, 커밋 템플릿 `.gitmessage` (#1)
+- **repo** 변경 기록 `CHANGELOG.md` (#5)
+- **repo** 초기 스캐폴드 — README(아레나 개요·게임 규칙·로드맵·안전 및 윤리), 폴더별 README, `.gitignore`
+
+### 변경
+- **docs** 미끼 ID를 `catalog/decoys` 정본 기준으로 `DECEPTION`·`DESIGN`·`VULN-CATALOG`·`ROUNDS`·`verdict-cases`에 통일 — HT-03 Cowrie SSH, HT-05 관리자 계정 `sysadmin`, HT-06 Jenkins 관리자 웹, HT-07 `canary.arena.internal`, HT-08 비콘 문서 (#3)
+- **repo** `CONTRIBUTING.md` 브랜치 prefix에 `design/` 추가 (#4)
+- **docs** `DECEPTION.md` §11 열린 질문 확정 — 미끼 추적(시드 확률), 배치 시점(R1 후), MTTD 기준(자기 보고 + 감사 로그 검증), 비콘 열람(참조 URL 요청)
+- **docs** README 로드맵에 Phase 7(게임화) 추가 (#2)
+
+---
+
+[Unreleased]: https://github.com/Jisu0917/spear-and-shield/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Jisu0917/spear-and-shield/releases/tag/v0.1.0
