@@ -60,10 +60,10 @@
 
 <!-- 터미널 -->
 <section class="win term" id="winTerm" hidden aria-label="터미널">
-  <header><span>💻 터미널 · ubuntu-arena</span><button class="x" data-close="winTerm" type="button" aria-label="닫기">✕</button></header>
+  <header><span id="termTitle">Terminal</span><button class="x" data-close="winTerm" type="button" aria-label="닫기">✕</button></header>
   <pre id="tout"></pre>
   <div class="chips" id="chips" aria-label="자주 쓰는 명령"></div>
-  <form id="tform"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></form>
+  <form id="tform"><div class="prompt-top" id="tpromptTop"></div><div class="prompt-row"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></div></form>
 </section>
 
 <!-- 네트워크 맵 -->
@@ -151,7 +151,7 @@
 </div></div>
 
 <!-- 결과 / 보상 / 전리품 -->
-<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="chain" id="rChain" hidden></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
+<div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="chain" id="rChain" hidden></div><div class="aar" id="rAAR" hidden><h3>After-Action Review</h3><div id="aarBody"></div></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
 <div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
 <div class="modal" id="concept" hidden><div class="sheet cxpanel"><h2>🧠 복기 — 왜 뚫렸나?</h2><p class="sub" id="cxQ"></p><div class="cxopts" id="cxOpts"></div><div class="cxwhy" id="cxWhy"></div><div class="row"><button class="btn main" id="cxGo" type="button" hidden>보상 받기 ▶</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
