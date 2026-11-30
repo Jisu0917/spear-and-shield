@@ -519,16 +519,55 @@ const B_FLAW = {
 };
 function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
-  const sp = B_SPOT[spotK], fl = B_FLAW[flawK], N = () => ({ src: c.pick(['wazuh', 'suricata']), k: 'normal', t: c.noise() });
-  const stage1sig = [N(), { src: 'wazuh', k: 'attack', t: sp.sig(c) }];
-  if (hard) stage1sig.push({ src: 'wazuh', k: 'attack', t: `rule 100099 · 미끼 계정(${hpUser}) 로그인 시도 — 허니팟 경보` });
+  const sp = B_SPOT[spotK], fl = B_FLAW[flawK];
+  const diff = (typeof M !== 'undefined' && M && M.diff) ? M.diff : DIFFS[G.diff || 'normal'];
+  const noiseN = diff.guide ? 2 : diff.noiseK >= 1 ? 5 : 3;
+  const rng = seedRng('blue:' + seed);
+  const pid = () => 1000 + Math.floor(rng() * 9000);
+  const rport = () => 50000 + Math.floor(rng() * 15000);
+  const rip = () => `10.66.1.${10 + Math.floor(rng() * 200)}`;
+  const baseH = 9 + Math.floor(rng() * 3); let tOff = 0;
+  function T(d) { tOff += d || (1 + Math.floor(rng() * 4)); const m = Math.floor(tOff / 60), s = tOff % 60; return `${String(baseH + Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
+  function datePre(ts) { return `Nov 29 ${ts}`; }
+  const NOISE_POOL = [
+    () => ({ src: 'access', sev: 'info', t: `${rip()} - - [29/Nov] "GET /api/status HTTP/1.1" 200 ${100 + Math.floor(rng() * 900)}` }),
+    () => ({ src: 'auth', sev: 'info', t: `${datePre(T(2))} ubuntu-arena sshd[${pid()}]: Accepted password for ${c.other.u} from ${rip()} port ${rport()} ssh2` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena CRON[${pid()}]: (root) CMD (/opt/${th.dir}/backup.sh)` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(3))} ubuntu-arena systemd[1]: Started Daily apt download activities.` }),
+    () => ({ src: 'access', sev: 'info', t: `${rip()} - ${c.pick(['admin', 'ops', 'api-svc'])} [29/Nov] "POST /api/logs HTTP/1.1" 201 44` }),
+    () => ({ src: 'auth', sev: 'low', t: `${datePre(T(2))} ubuntu-arena sudo: ${c.other.u} : TTY=pts/2 ; PWD=/home/${c.other.u} ; COMMAND=/bin/systemctl restart ${th.dir}` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(3))} ubuntu-arena rsyslogd: [origin software="rsyslogd"] start` }),
+    () => ({ src: 'access', sev: 'info', t: `${rip()} - - [29/Nov] "GET /health HTTP/1.1" 200 2` }),
+  ];
+  function mkNoise(n) {
+    const out = []; for (let i = 0; i < n; i++) { const fn = c.pick(NOISE_POOL); const nlog = fn(); nlog.k = 'normal'; nlog.ts = nlog.ts || T(3); out.push(nlog); } return out;
+  }
+  const tgtIp = `10.66.1.${100 + Math.floor((c.rng || rng)() * 50)}`;
+  const spotPath = { memo: `/home/${foot.u}/${c.memoFile}`, conf: c.confPath, hist: `/home/${foot.u}/.bash_history`, script: c.scriptPath }[spotK];
+  const stage0noise = mkNoise(noiseN);
+  const stage0 = [
+    { src: 'suricata', k: 'attack', sev: 'high', ts: T(0), t: `[**] ET SCAN Nmap SYN Scan [**] [Priority: 2] {TCP} 10.66.0.9 → ${tgtIp}:22,80,3306`, ioc: [{ type: 'ip', val: '10.66.0.9' }] },
+    ...stage0noise,
+  ];
+  const stage1noise = mkNoise(noiseN);
+  const stage1 = [
+    ...stage1noise.slice(0, Math.ceil(stage1noise.length / 2)),
+    { src: 'wazuh', k: 'attack', sev: 'critical', ts: T(5), t: `** Alert ${datePre(T(0))} — ossec,syscheck — ${sp.sig(c)}`, ioc: [{ type: 'user', val: foot.u }, { type: 'path', val: spotPath }] },
+    ...stage1noise.slice(Math.ceil(stage1noise.length / 2)),
+  ];
+  if (hard) stage1.push({ src: 'wazuh', k: 'attack', sev: 'high', ts: T(4), t: `** Alert — 허니팟 경보 — 미끼 계정(${hpUser}) 로그인 시도`, ioc: [{ type: 'user', val: hpUser }] });
+  const stage2noise = mkNoise(noiseN);
+  const stage2 = [
+    { src: 'wazuh', k: 'attack', sev: 'critical', ts: T(0), t: `** Alert ${datePre(T(0))} — ${fl.sig(c)}`, ioc: [{ type: 'user', val: tgt.u }, { type: 'cmd', val: c.flaw.win }] },
+    ...stage2noise,
+  ];
   const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = FLAW_TECH[flawK] || 'sudo';
   const stages = [
-    { name: '정찰', tech: 'recon', sig: [{ src: 'suricata', k: 'attack', t: `ET SCAN 포트 스윕 22,80,389,3306 ← 10.66.0.9 → ${foot.u}` }, N(), N()], q: '지금은 무슨 단계인가요?',
+    { name: '정찰', tech: 'recon', sig: stage0, q: '지금은 무슨 단계인가요?',
       acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: `${foot.u} 계정 즉시 잠금`, ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: '출발지를 확보했어요. 다음 신호를 주시하세요.' },
-    { name: '자격증명 접근', tech: CRED_TECH, sig: stage1sig, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
+    { name: '자격증명 접근', tech: CRED_TECH, sig: stage1, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
       acts: [{ v: 'rotate', t: sp.act(c), ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요 — 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 내부 세션 — IP 차단으론 못 막아요.' }], pass: sp.pass(c) },
-    { name: '권한 상승', tech: FLW_TECH, sig: [{ src: 'wazuh', k: 'attack', t: fl.sig(c) }, N()], q: 'root가 되기 직전이에요. 마지막 방어는?',
+    { name: '권한 상승', tech: FLW_TECH, sig: stage2, q: 'root가 되기 직전이에요. 마지막 방어는?',
       acts: [{ v: 'fix', t: fl.act(c), ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 세션 안 — 문제는 권한 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람 — 지금 끊어야 해요.' }], pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
   ];
   const hints = { 0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
@@ -1322,16 +1361,23 @@ function loseRed() {
 const HOLD_MS = 600;
 function startBlue(m) {
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
+  M.iocs = []; M.corrBonus = false;
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
   byId('meterLbl').textContent = '침투도'; setMeter(0); setRings(3); ringTint(0x4fb3e8);
-  byId('slog').innerHTML = ''; openWin('winSoc'); enterStage(0);
+  byId('slog').innerHTML = ''; byId('sioc').hidden = true; byId('siocList').innerHTML = '';
+  byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
+  initLogFilter(); openWin('winSoc'); enterStage(0);
   mTimer = setInterval(blueTick, 100);
   toast('🗼 수상한 신호를 눌러 표시하고, 맞는 대응을 꾹 눌러 실행하세요');
 }
 function enterStage(i) {
   const m = M.def, me = M; if (i >= m.stages.length) return; const st = m.stages[i];
   M.stageI = i; M.answered = false; M.arrived = false; M.flagged = 0; M.need = st.sig.filter(s => s.k === 'attack').length;
+  M.corrBonus = false;
   renderGoals(m.stages.map(s => s.name), i); updateGuide(); byId('hintBox').hidden = true;
+  byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
   const log = byId('slog'); log.querySelectorAll('.sline').forEach(el => el.classList.add('old'));
   if (i > 0) { const d = document.createElement('div'); d.className = 'sdiv'; d.textContent = '▼ 새 신호'; log.appendChild(d); }
   byId('sact').innerHTML = '📡 신호 수신 중…';
@@ -1339,16 +1385,60 @@ function enterStage(i) {
   st.sig.forEach((s, k) => setTimeout(() => { if (live()) pushSignal(s); }, 400 + k * 900));
   setTimeout(() => { if (live()) { M.arrived = true; showActions(st); } }, 400 + st.sig.length * 900);
 }
+function sevLabel(s) { return ({ info: 'INFO', low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' })[s] || 'INFO'; }
+function srcLabel(s) { return ({ auth: 'auth.log', access: 'access.log', syslog: 'syslog', suricata: 'Suricata', wazuh: 'Wazuh' })[s] || s; }
 function pushSignal(s) {
-  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline';
-  el.innerHTML = `<span class="tag"></span><span class="src ${s.src}">[${s.src}]</span>${esc(s.t)}`;
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline'; el.dataset.src = s.src;
+  const tsPart = s.ts ? `<span class="ts">${esc(s.ts)}</span>` : '';
+  const sevPart = s.sev ? `<span class="sev ${s.sev}">${sevLabel(s.sev)}</span>` : '';
+  el.innerHTML = `${tsPart}${sevPart}<span class="tag"></span><span class="src ${s.src}">[${srcLabel(s.src)}]</span>${esc(s.t)}`;
   el.addEventListener('click', () => tagSignal(s, el));
   byId('slog').appendChild(el); byId('slog').scrollTop = byId('slog').scrollHeight; SFX.blip(); alarm = Math.max(alarm, .35);
+  applyLogFilter();
 }
 function tagSignal(s, el) { // 신호 분류: 공격이면 표시, 정상이면 오탐
   if (!M || M.answered || M.won || M.lost || el.dataset.t || el.classList.contains('old')) return;
-  if (s.k === 'attack') { el.dataset.t = 'a'; el.classList.add('mark'); el.querySelector('.tag').textContent = '🚨 수상'; M.flagged++; alarm = 1; SFX.alarm(); byId('openSoc').classList.add('alert'); setTimeout(() => byId('openSoc').classList.remove('alert'), 900); syncActs(); }
-  else { el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.fp++; M.meter = Math.min(100, M.meter + 5); shake = .4; SFX.err(); toast('⚠️ 오탐! 그건 정상 신호예요 (침투도 +5)', true); }
+  if (s.k === 'attack') {
+    el.dataset.t = 'a'; el.classList.add('mark'); el.querySelector('.tag').textContent = '🚨 수상';
+    M.flagged++; alarm = 1; SFX.alarm();
+    byId('openSoc').classList.add('alert'); setTimeout(() => byId('openSoc').classList.remove('alert'), 900);
+    if (s.ioc && s.ioc.length) { s.ioc.forEach(i => addIOC(i)); byId('sioc').hidden = false; }
+    syncActs(); checkCorrelation();
+  } else {
+    el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐';
+    M.fp++; M.meter = Math.min(100, M.meter + 5); shake = .4; SFX.err();
+    toast('⚠️ 오탐! 그건 정상 신호예요 (침투도 +5)', true);
+  }
+}
+function addIOC(ioc) {
+  if (!M.iocs) M.iocs = [];
+  if (M.iocs.some(i => i.type === ioc.type && i.val === ioc.val)) return;
+  M.iocs.push(ioc);
+  const tl = { ip: '🌐 IP', user: '👤 사용자', path: '📁 경로', cmd: '⌨️ 명령', port: '🔌 포트' }[ioc.type] || ioc.type;
+  const tc = { ip: 'ioc-ip', user: 'ioc-user', path: 'ioc-path', cmd: 'ioc-cmd', port: 'ioc-port' }[ioc.type] || '';
+  const tag = document.createElement('span'); tag.className = 'ioc-tag ' + tc;
+  tag.textContent = `${tl}: ${ioc.val}`; byId('siocList').appendChild(tag);
+}
+function checkCorrelation() {
+  if (M.flagged >= M.need && !M.corrBonus) {
+    M.corrBonus = true; M.meter = Math.max(0, M.meter - 8);
+    toast('🔗 상관분석 완료! 공격 신호를 모두 연결했어요 (침투도 -8)');
+  }
+}
+function initLogFilter() {
+  byId('sfilter').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); applyLogFilter();
+  }));
+}
+function applyLogFilter() {
+  const on = byId('sfilter').querySelector('.on'); if (!on) return;
+  const src = on.dataset.src;
+  byId('slog').querySelectorAll('.sline').forEach(el => {
+    if (src === 'all') el.style.display = '';
+    else if (src === 'ids') el.style.display = (el.dataset.src === 'suricata' || el.dataset.src === 'wazuh') ? '' : 'none';
+    else el.style.display = el.dataset.src === src ? '' : 'none';
+  });
 }
 function showActions(st) {
   byId('sact').innerHTML = `<div class="q"><b>${esc(st.q)}</b><span class="lockmsg" id="lockMsg"></span></div><div class="acts">` + st.acts.map((a, i) => `<button type="button" data-i="${i}" disabled><i class="hold"></i><span>${esc(a.t)}</span></button>`).join('') + '</div><div class="why" id="why"></div>';
@@ -1391,7 +1481,7 @@ function blueTick() {
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
   if (M.meter >= 100) loseBlue();
 }
-function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
+function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 📌 IOC ${(M.iocs || []).length}개 · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
 function winBlue() {
   if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   const drops = [], rnd = M.def.random;
