@@ -378,19 +378,42 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 4: [GAP] 퀴즈 Q3-Q4 -->
+  <!-- SLIDE 4: 퀴즈 Q3 -->
   <div class="slide" data-slide="4">
     <div>
-      <p class="subtitle">사전 퀴즈 Q3–Q4</p>
-      <div class="gap">⏳ 세부 설계 스레드에서 B.yaml 퀴즈 3~4번 추가 대기 중</div>
+      <p class="subtitle">사전 퀴즈 Q3</p>
+      <h3>access.log에서 명령 주입 시도를 가장 먼저 의심할 수 있는 패턴은?</h3>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.5rem">
+      <div class="quiz-option"><span class="quiz-num">A</span><span>요청 횟수가 평소보다 많음</span></div>
+      <div class="quiz-option"><span class="quiz-num">B</span><span>셸 메타문자(<code>;</code> <code>|</code> <code>`</code> <code>$()</code>)가 파라미터에 포함된 요청</span></div>
+      <div class="quiz-option"><span class="quiz-num">C</span><span>HTTPS가 아닌 HTTP 요청</span></div>
+      <div class="quiz-option"><span class="quiz-num">D</span><span>User-Agent가 비어 있는 요청</span></div>
     </div>
     <div class="instructor-note">
-      카탈로그에 퀴즈 문항이 추가되면 여기를 채운다.
+      정답: B. 셸에서 의미를 갖는 특수문자가 파라미터에 들어 있으면 명령 주입 시도를 의심.
     </div>
   </div>
 
-  <!-- SLIDE 5: 개념 — 명령 주입이란 -->
+  <!-- SLIDE 5: 퀴즈 Q4 -->
   <div class="slide" data-slide="5">
+    <div>
+      <p class="subtitle">사전 퀴즈 Q4</p>
+      <h3>근본 수정(no-shell)과 임시 대응(disable-page)의 핵심 차이는?</h3>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.5rem">
+      <div class="quiz-option"><span class="quiz-num">A</span><span>no-shell은 기능을 유지하면서 주입을 차단한다</span></div>
+      <div class="quiz-option"><span class="quiz-num">B</span><span>disable-page가 더 안전하다</span></div>
+      <div class="quiz-option"><span class="quiz-num">C</span><span>둘 다 같은 효과이다</span></div>
+      <div class="quiz-option"><span class="quiz-num">D</span><span>no-shell은 방화벽을 추가하는 것이다</span></div>
+    </div>
+    <div class="instructor-note">
+      정답: A. no-shell은 기능 유지 + 주입 차단(SLA 유지), disable-page는 기능 자체를 제거(SLA 영향).
+    </div>
+  </div>
+
+  <!-- SLIDE 6: 개념 — 명령 주입이란 -->
+  <div class="slide" data-slide="6">
     <div>
       <p class="subtitle">② 개념 · "왜 뚫리나"</p>
       <h2>명령 주입(Command Injection)이란?</h2>
@@ -403,8 +426,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 6: 비유 -->
-  <div class="slide" data-slide="6">
+  <!-- SLIDE 7: 비유 -->
+  <div class="slide" data-slide="7">
     <div>
       <h2>☕ 커피 주문 비유</h2>
     </div>
@@ -421,8 +444,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 7: 근본 원인 — 신뢰 경계 -->
-  <div class="slide" data-slide="7">
+  <!-- SLIDE 8: 근본 원인 — 신뢰 경계 -->
+  <div class="slide" data-slide="8">
     <div>
       <h2>근본 원인: <span class="accent">신뢰 경계</span>의 부재</h2>
     </div>
@@ -448,8 +471,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 8: 용어 정리 -->
-  <div class="slide" data-slide="8">
+  <!-- SLIDE 9: 용어 정리 -->
+  <div class="slide" data-slide="9">
     <div>
       <h2>오늘의 용어</h2>
     </div>
@@ -476,8 +499,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 9: 강의자 시연 안내 -->
-  <div class="slide" data-slide="9">
+  <!-- SLIDE 10: 강의자 시연 안내 -->
+  <div class="slide" data-slide="10">
     <div>
       <p class="subtitle">③ 강의자 시연 · 20분</p>
       <h2>직접 보겠습니다</h2>
@@ -498,8 +521,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 10: 탐지 — 로그에서 찾기 -->
-  <div class="slide" data-slide="10">
+  <!-- SLIDE 11: 탐지 — 로그에서 찾기 -->
+  <div class="slide" data-slide="11">
     <div>
       <p class="subtitle">④ 탐지·대응 실습 · 25분</p>
       <h2>로그에서 <span class="accent">어떻게 알아채나?</span></h2>
@@ -522,8 +545,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 11: 탐지 신호 정리 -->
-  <div class="slide" data-slide="11">
+  <!-- SLIDE 12: 탐지 신호 정리 -->
+  <div class="slide" data-slide="12">
     <div>
       <h2>탐지 신호 정리</h2>
     </div>
@@ -550,8 +573,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 12: 하드닝 — 어떻게 막나 -->
-  <div class="slide" data-slide="12">
+  <!-- SLIDE 13: 하드닝 — 어떻게 막나 -->
+  <div class="slide" data-slide="13">
     <div>
       <h2>어떻게 <span class="success">막을까?</span></h2>
     </div>
@@ -580,8 +603,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 13: 함정 소개 — HT-02 & HT-04 -->
-  <div class="slide" data-slide="13">
+  <!-- SLIDE 14: 함정 소개 — HT-02 & HT-04 -->
+  <div class="slide" data-slide="14">
     <div>
       <h2>함정 미리보기: <span class="accent">허니토큰</span></h2>
       <p class="subtitle">6회차에서 본격적으로 다루지만, 이 경로에 연결된 함정 2개를 맛보기</p>
@@ -620,8 +643,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 14: [GAP] 경보 JSON 예시 -->
-  <div class="slide" data-slide="14">
+  <!-- SLIDE 15: [GAP] 경보 JSON 예시 -->
+  <div class="slide" data-slide="15">
     <div>
       <h2>경보는 어떻게 생겼나?</h2>
     </div>
@@ -632,8 +655,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 15: 활동 — 토론 -->
-  <div class="slide" data-slide="15">
+  <!-- SLIDE 16: 활동 — 토론 -->
+  <div class="slide" data-slide="16">
     <div>
       <p class="subtitle">⑤ 활동 · 15분</p>
       <h2>토론: 방어자라면?</h2>
@@ -656,8 +679,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 16: 사후 퀴즈 -->
-  <div class="slide" data-slide="16">
+  <!-- SLIDE 17: 사후 퀴즈 -->
+  <div class="slide" data-slide="17">
     <div>
       <p class="subtitle">⑥ 사후 퀴즈 · 5분</p>
       <h2>다시 한 번, 같은 문제</h2>
@@ -669,8 +692,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 17: 정리 -->
-  <div class="slide" data-slide="17">
+  <!-- SLIDE 18: 정리 -->
+  <div class="slide" data-slide="18">
     <div>
       <h2>오늘의 한 줄</h2>
     </div>
@@ -697,7 +720,7 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
 <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
 <div class="nav">
   <button id="prevBtn" aria-label="이전 슬라이드">‹</button>
-  <span id="slideNum">1 / 18</span>
+  <span id="slideNum">1 / 19</span>
   <button id="nextBtn" aria-label="다음 슬라이드">›</button>
 </div>
 <div class="key-hint"><kbd>←</kbd> <kbd>→</kbd> 이동 · <kbd>S</kbd> 강의자 노트</div>
