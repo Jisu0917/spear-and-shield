@@ -375,6 +375,7 @@ function genExtPhase(c) {
   if (rng() > .7) ports.push({ port: 111, state: 'open', svc: 'rpcbind' });
   if (rng() > .7) ports.push({ port: 2049, state: 'open', svc: 'nfs' });
   if (rng() > .7) ports.push({ port: 161, state: 'open', svc: 'snmp' });
+  if (rng() > .7) ports.push({ port: 6000, state: 'open', svc: 'X11' });
   ports.sort((a, b) => a.port - b.port);
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
@@ -560,6 +561,7 @@ function genBlueCase(seed, opt) {
     () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena in.fingerd[${pid()}]: connect from ${rip()}` }),
     () => ({ src: 'ids', sev: 'low', t: `[**] ET SCAN NBTscan [**] [Priority: 3] {UDP} 10.66.0.5 → ${rip()}:137 — NetBIOS probe` }),
     () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena kernel: device eth0 entered promiscuous mode` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena Xorg[${pid()}]: client connected from ${rip()} — display :0` }),
   ];
   function mkNoise(n) {
     const out = []; for (let i = 0; i < n; i++) { const fn = c.pick(NOISE_POOL); const nlog = fn(); nlog.k = 'normal'; nlog.ts = nlog.ts || T(3); out.push(nlog); } return out;
@@ -889,7 +891,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
@@ -1111,18 +1113,35 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
   }
 }
 function execExt(cmd) {
+  if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nX11     : xwd · xdotool · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
   else if (c === 'pwd') out(M.pwd);
   else if (c === 'history') out(M.hist.map((h, i) => ` ${i + 1}  ${h}`).join('\n'));
   else if (c === 'nmap') {
-    const t = arg.trim() || '';
+    const scriptM = arg.match(/--script[= ](\S+)/);
+    const t = arg.replace(/--script[= ]\S+/g, '').replace(/-p\s*[\d,-]+/g, '').split(/\s+/).filter(x => x && !x.startsWith('-')).pop() || '';
     if (!t) return out('nmap: 대상을 적어주세요 (예: nmap ubuntu-arena)', 'e');
     if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`nmap: ${t} — 호스트를 찾을 수 없습니다. 대상: ubuntu-arena 또는 ${M.targetIP}`, 'e');
+    if (scriptM) {
+      if (scriptM[1] === 'x11-access') {
+        const hasX11 = M.targetPorts.some(p => p.port === 6000 && p.state === 'open');
+        if (hasX11) {
+          M.x11Open = true;
+          out(`Starting Nmap ( https://nmap.org ) NSE scan of ${t} (${M.targetIP})\nPORT     STATE SERVICE\n6000/tcp open  X11\n\nHost script results:\n|_x11-access: X server access is granted (xhost +)\n\n💡 X11(6000/tcp)은 그래픽 디스플레이 서버 프로토콜이에요.\n   xhost+로 접근제한이 해제된 상태 → 원격에서 화면 캡처·키입력 가능!\n   공격 흐름: xwd(캡처) → convert(변환) → feh(보기) | xdotool(키입력)\n   대책: xhost - 로 접근 제한, SSH X forwarding 사용.`, 'g');
+        } else {
+          out(`Starting Nmap NSE scan of ${t} (${M.targetIP})\nPORT     STATE    SERVICE\n6000/tcp filtered X11\n\n💡 X11 서비스가 열려있지 않습니다. 다른 공격 벡터를 시도하세요.`, 'w');
+        }
+        M.nmapDone = true; redGoal(0);
+        return;
+      }
+      out(`nmap: NSE 스크립트 '${scriptM[1]}' — 훈련 환경 지원 스크립트:\n  x11-access  — X11 서버 인증 확인 (nmap --script=x11-access -p 6000 ubuntu-arena)`, 'e');
+      return;
+    }
     const hdr = `Starting Nmap scan of ${t} (${M.targetIP})\nPORT      STATE     SERVICE`;
     const rows = M.targetPorts.map(p => `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`);
     let footer = `\nNmap done: 1 IP address (1 host up) scanned`;
@@ -1474,6 +1493,57 @@ function execExt(cmd) {
     const ts = new Date().toTimeString().slice(0, 8);
     const sp = 50000 + Math.floor(Math.random() * 15000);
     out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel\n\n💡 tcpdump는 네트워크 패킷 캡처의 기본 도구예요.\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.`, 'g');
+  }
+  // ── X11 공격 체인 ──
+  else if (c === 'xwd') {
+    const dm = arg.match(/-display\s+(\S+)/), om = arg.match(/-out\s+(\S+)/);
+    if (!dm) return out('xwd: 사용법 — xwd -root -screen -silent -display <대상>:0 -out <파일>\n  예: xwd -root -screen -silent -display ubuntu-arena:0 -out screenshot.xwd', 'e');
+    const display = dm[1], host = display.split(':')[0];
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`xwd: unable to open display "${display}"`, 'e');
+    if (!M.x11Open) return out(`xwd: unable to open display "${display}" — Connection refused\n\n💡 X11 접근이 거부되었습니다.\n   먼저 nmap --script=x11-access -p 6000 ${host} 로 X11 접근 가능 여부를 확인하세요.`, 'w');
+    const fname = om ? om[1] : 'screenshot.xwd';
+    M.x11Captured = fname;
+    out(`xwd: getting image from display ${display}\nxwd: window name: "root" (root window)\nxwd: image saved → ${fname} (1920×1080, 24-bit depth, 6.2MB)\n\n💡 xwd(X Window Dump)는 X 서버의 화면을 캡처하는 도구예요.\n   -root: 전체 화면 캡처  -screen: 화면 전체  -silent: 경고 없이\n   캡처한 .xwd 파일은 convert로 jpg/png 변환 후 feh로 볼 수 있어요.\n   ⚠ Morris Worm(1988)도 X11 취약점을 이용했어요!`, 'g');
+  }
+  else if (c === 'xdotool') {
+    if (!rest[0] || rest[0] !== 'key') return out('xdotool: 사용법 — DISPLAY=<대상>:0 xdotool key <키입력...>\n  예: DISPLAY=ubuntu-arena:0 xdotool key alt+Tab c a t space slash e t c slash p a s s w d KP_Enter', 'e');
+    if (!M.x11Open) return out('xdotool: cannot open display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    const keys = rest.slice(1);
+    if (!keys.length) return out('xdotool: key 뒤에 보낼 키입력을 적어주세요.\n  예: xdotool key c a t space slash e t c slash p a s s w d KP_Enter', 'e');
+    const keyMap = { space: ' ', slash: '/', KP_Enter: '↵', Return: '↵', BackSpace: '⌫', Tab: '⇥', Escape: 'Esc' };
+    const keyStr = keys.map(k => keyMap[k] || (k.includes('+') ? `[${k}]` : k)).join('');
+    M.x11KeysSent = (M.x11KeysSent || '') + keyStr + '\n';
+    M.x11Captured = null; M.x11Converted = null;
+    out(`xdotool: sending ${keys.length} key events to ${M.targetIP}:0\n  → ${keyStr}\n\n💡 xdotool은 X11 서버에 가상 키입력/마우스 이벤트를 보내는 도구예요.\n   DISPLAY=<대상>:0 환경변수로 대상 디스플레이를 지정합니다.\n   타겟 화면에서 명령이 실행되었어요!\n   결과 확인: xwd → convert → feh 순서로 화면을 다시 캡처하세요.\n\n   🗡️ 응용: cat /etc/passwd 입력 후 캡처 → 사용자 목록 획득\n   🛡️ 대책: xhost - (접근 제한), X11 대신 Wayland 사용`, 'g');
+  }
+  else if (c === 'convert') {
+    const parts = arg.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) return out('convert: 사용법 — convert <입력파일> <출력파일>\n  예: convert screenshot.xwd screenshot.jpg', 'e');
+    const src = parts[0], dst = parts[parts.length - 1];
+    if (!M.x11Captured || src !== M.x11Captured) return out(`convert: unable to open image '${src}': No such file or directory\n\n💡 먼저 xwd로 화면을 캡처하세요.`, 'e');
+    M.x11Converted = dst;
+    const isJpg = dst.endsWith('.jpg') || dst.endsWith('.jpeg');
+    out(`convert: ${src} → ${dst} (1920×1080, ${isJpg ? '6.2MB → 480KB JPEG' : '6.2MB → 2.1MB PNG'})\n\n💡 ImageMagick의 convert로 xwd → jpg/png 변환이 가능해요.\n   Kali Linux에는 imagemagick이 기본 설치되어 있습니다.\n   변환 후 feh ${dst} 로 이미지를 확인하세요.`, 'g');
+  }
+  else if (c === 'feh') {
+    const fname = arg.trim();
+    if (!fname) return out('feh: 사용법 — feh <이미지파일>\n  예: feh screenshot.jpg', 'e');
+    if (!M.x11Converted || fname !== M.x11Converted) {
+      if (M.x11Captured && fname === M.x11Captured) return out(`feh: '${fname}' — xwd 형식은 직접 볼 수 없어요.\n💡 먼저 convert ${fname} screenshot.jpg 로 변환하세요.`, 'w');
+      return out(`feh: '${fname}': No such file or directory`, 'e');
+    }
+    const user = M.sshUser || 'ops';
+    const hasKeySent = M.x11KeysSent;
+    const screenContent = hasKeySent ?
+      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ ${M.x11KeysSent.trim().split('\n').pop().replace('↵', '')}    │\n│    root:x:0:0:root:/root:/bin/bash            │\n│    ${user}:x:1000:1000::/home/${user}:/bin/bash  │\n│    www-data:x:33:33:www-data:/var/www          │` :
+      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ _                    │\n│                                               │\n│  ● Firefox — http://localhost/admin            │\n│  ● Files: /home/${user}/                        │`;
+    out(`feh: displaying ${fname} (1920×1080)\n\n┌────────────────────────────────────────────────┐\n│  🖥️  타겟 화면 캡처                             │\n├────────────────────────────────────────────────┤\n${screenContent}\n│                                               │\n│  📋 Desktop: backup.sh  notes.txt  .ssh/      │\n└────────────────────────────────────────────────┘\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`, 'g');
+  }
+  else if (c === 'apt') {
+    const instM = arg.match(/install\s+(.+)/);
+    if (!instM) return out('apt: 사용법 — apt install <패키지>\n  예: apt -y install imagemagick', 'e');
+    const pkgs = instM[1].trim();
+    out(`Reading package lists... Done\nBuilding dependency tree... Done\n${pkgs.split(/\s+/).map(p => `${p} is already the newest version.`).join('\n')}\n0 upgraded, 0 newly installed, 0 to remove.\n\n💡 Kali Linux에는 보안 테스트에 필요한 도구가 대부분 사전 설치되어 있어요.\n   imagemagick(convert), feh, xdotool 등이 포함되어 있습니다.`, 'g');
   }
   // ── 시스템 정보 ──
   else if (c === 'uname') out('Linux kali 6.1.0-kali9-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
