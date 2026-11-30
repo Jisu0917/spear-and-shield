@@ -517,10 +517,28 @@ blue-team/
 | 범주 | 액션 | 허용 단계 | 반영 |
 |---|---|---|---|
 | `hardening` | `run_hardening(vuln_id, params)` → `blue-team/hardening/<id>.sh --apply` | DEFEND | VERIFY 통과 시 누적 (다음 라운드부터 재적용) |
+| `hardening` | `run_hardening(vuln_id, force=true)` — SLA 위반 허용 (바리케이드) | DEFEND | SLA < 임계치 시 자동 철거 |
 | `decoy` | `submit_decoy_plan(plan)` | DEFEND | 다음 라운드 SETUP에서 생성·배치 |
-| `containment` | `kill_session`, `lock_account`, `block_ip`, `pause_service` | ATTACK (탐지급 경보 이후만) | 이번 라운드에만 유효 |
+| `containment` | `kill_session(user)` | ATTACK (경보 후) | 창의 활성 셸 세션 종료 |
+| `containment` | `lock_account(user)` | ATTACK (경보 후) | 침투 계정 잠금 |
+| `containment` | `block_ip(ip)` | ATTACK (경보 후) | 출발지 IP 차단 |
+| `containment` | `pause_service(svc)` | ATTACK (경보 후) | 취약 서비스 임시 중지 |
+| `containment` | `rate_limit(port, limit)` | ATTACK (경보 후) | DoS 완화 → SLA 회복 |
+| `containment` | `socket_lock(path)` | ATTACK (경보 후) | docker.sock 차단 → 권한상승 경로 무력화 |
+| `containment` | `cron_audit(user)` | ATTACK (경보 후) | 백도어 cron 엔트리 제거 |
+| `containment` | `key_revoke(user)` | ATTACK (경보 후) | 미승인 SSH 키 폐기 |
+| `containment` | `segment_isolate(host)` | ATTACK (경보 후) | 네트워크 세그먼트 격리 (횡이동 차단) |
+| `containment` | `privesc_fix(vuln_type)` | ATTACK (경보 후) | 취약점별 맞춤 권한 수정 (sudo 회수, SUID 제거, docker 그룹 제거 등) |
+| `analysis` | `judge_log(log_id, type)` | ATTACK | 로그 판정 → 성공 시 보너스 (IP 공개, 하드닝 가속) |
 
+**containment 확장 출처**: 게임(GAME-DESIGN.md G-25~G-28)과 사건 조사실의 방어 패턴을 아레나에 반영. `rate_limit`·`socket_lock`은 G-27·G-28, `cron_audit`·`key_revoke`는 G-25, `segment_isolate`·`privesc_fix`는 사건 조사실의 단계별 대응 패턴에서 가져왔다.
+
+**analysis 범주**: 게임의 관제 콘솔(G-15, G-25) 패턴을 아레나로 옮긴다. 판정 유형은 9종(`normal`, `scan`, `brute`, `inject`, `privesc`, `dos`, `mitm`, `backdoor`, `docker`)이고, 성공 시 출발지 IP 10초간 공개 + 해당 하드닝 소요 50% 단축, 실패 시 4초 쿨다운. 오탐 테스트용 NOISE_POOL(정상 cron·apt·health check·SNMP 모니터링 로그)을 arena 로그에 섞는다.
+
+규칙:
 - 임의 셸 명령은 받지 않는다. 스크립트는 반드시 저장소에 커밋된 것이어야 한다(경로와 sha256을 대조).
+- 모든 containment는 이번 라운드에만 유효 (D1: 라운드마다 재빌드).
+- **과잉 대응도 오답**: 정찰 단계에서 계정 잠금은 오탐, 횡이동에 비밀번호 회전은 무효 — 각 단계에 맞는 정확한 대응만 정답으로 판정한다(사건 조사실 패턴).
 - Phase 6(LLM 방패)에서 이 카탈로그를 어떻게 넓힐지는 그때 다시 설계한다.
 
 ### 5.7 캠페인 파일 (`orchestrator/campaigns/*.yaml`) `[T1]`
