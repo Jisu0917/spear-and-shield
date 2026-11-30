@@ -553,6 +553,9 @@ function genBlueCase(seed, opt) {
     () => ({ src: 'auth', sev: 'low', t: `${datePre(T(2))} ubuntu-arena sudo: ${c.other.u} : TTY=pts/2 ; PWD=/home/${c.other.u} ; COMMAND=/bin/systemctl restart ${th.dir}` }),
     () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(3))} ubuntu-arena rsyslogd: [origin software="rsyslogd"] start` }),
     () => ({ src: 'access', sev: 'info', t: `${rip()} - - [29/Nov] "GET /health HTTP/1.1" 200 2` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena snmpd[${pid()}]: Received SNMP packet(s) from UDP: [10.66.0.5]:${rport()}` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(3))} ubuntu-arena xinetd[${pid()}]: service rsh not enabled in /etc/xinetd.d/rsh` }),
+    () => ({ src: 'ids', sev: 'low', t: `[**] ET POLICY SNMP v1 GetRequest [**] [Priority: 3] {UDP} 10.66.0.5 → ${rip()}:161 — monitoring poll` }),
   ];
   function mkNoise(n) {
     const out = []; for (let i = 0; i < n; i++) { const fn = c.pick(NOISE_POOL); const nlog = fn(); nlog.k = 'normal'; nlog.ts = nlog.ts || T(3); out.push(nlog); } return out;
@@ -882,7 +885,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'rsh', 'rlogin', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'msfconsole', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'msfconsole', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
@@ -1106,7 +1109,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient · rsh · rlogin\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient · rsh · rlogin · rexec · rshx\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1290,6 +1293,17 @@ function execExt(cmd) {
     if (hasSNMP) out(`onesixtyone 0.3.3 — SNMP community string scanner\nScanning 1 hosts, 3 communities\n${M.targetIP} [public] Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n${M.targetIP} [private] <no response>\n${M.targetIP} [manager] <no response>\n\n1 host scanned, 1 community found\n\n💡 SNMP community string은 장비 접근 "비밀번호"예요.\n   public(읽기)·private(쓰기)가 기본값인데, 바꾸지 않으면\n   누구나 장비 정보를 읽거나 설정을 변경할 수 있습니다.`, 'g');
     else out(`onesixtyone: ${t} — 응답 없음 (161/udp 닫힘)`, 'w');
   }
+  else if (c === 'ewok') {
+    const cm = arg.match(/-c\s+(\S+)/), t = arg.replace(/-c\s+\S+\s*/g, '').replace(/-v\s*\S+\s*/g, '').trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`ewok: ${t} — 연결 실패`, 'e');
+    const community = cm ? cm[1] : 'public';
+    const hasSNMP = M.targetPorts.some(p => p.port === 161);
+    if (hasSNMP) {
+      const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  PID ${800 + p.port}  ${p.svc} (:${p.port})`).join('\n');
+      out(`[*] EWOK v2.1 — NSA/TAO SNMP Exploitation Toolkit\n[*] Target: ${t} (${M.targetIP}:161)\n[*] Community: '${community}' — SNMPv1 read access confirmed\n\n[+] Phase 1 — OID Tree Walk\n  .1.3.6.1.2.1.1.1.0 (sysDescr)   = Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  .1.3.6.1.2.1.1.3.0 (sysUpTime)  = 15d 03:42:11\n  .1.3.6.1.2.1.1.5.0 (sysName)    = ubuntu-arena\n  .1.3.6.1.2.1.1.6.0 (sysLocation)= Server Room B2\n\n[+] Phase 2 — User Account Extraction\n  .1.3.6.1.4.1.77.1.2.25 (userTable)\n  → ${M.sshUser}\n  → www-data\n  → nobody\n  → sshd\n\n[+] Phase 3 — Process Table (hrSWRunName)\n${ports}\n  PID 1    /sbin/init (systemd)\n  PID 891  /usr/sbin/snmpd -c /etc/snmp/snmpd.conf\n\n[+] Phase 4 — Interface & ARP\n  ifIndex.1: eth0 ${M.targetIP}/16 → gw 10.66.0.1\n  MAC: 02:42:0a:42:01:64\n\n[+] Phase 5 — Write OID Check\n  .1.3.6.1.2.1.1.6.0 (sysLocation) — WRITABLE ⚠\n  community 'private' — no response (read-only 환경)\n\n💡 EWOK은 NSA TAO(Tailored Access Operations)가 개발한 SNMP 악용 도구예요.\n   2017년 Shadow Brokers가 유출한 Equation Group 도구 중 하나로,\n   SNMP OID 트리를 체계적으로 순회하며 사용자·프로세스·네트워크 정보를\n   추출합니다. 쓰기 가능 OID가 있으면 원격 설정 변조도 가능해요.\n   SNMP v1/v2c의 community string은 평문 — 스니핑 한 번이면 끝.\n   대책: SNMPv3(인증+암호화) 전환, ACL로 모니터링 서버만 허용.`, 'g');
+      if (M.diff.key === 'hard') { out('⚠ SNMP 대량 요청이 IDS에 기록되었습니다 (trace +2)', 'w'); noise(2); }
+    } else out(`ewok: ${t} — SNMP 서비스 없음 (161/udp 닫힘).\nonesixtyone으로 community string을 먼저 탐색하거나, nmap -sU로 UDP 포트를 확인하세요.`, 'w');
+  }
   // ── 추가 웹 도구 ──
   else if (c === 'whatweb') {
     const t = arg.trim();
@@ -1380,6 +1394,19 @@ function execExt(cmd) {
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rlogin: ${host}: No route to host`, 'e');
     const user = lm ? lm[1] : 'kali';
     out(`Trying ${M.targetIP}...\nrlogin: connect to ${host} (513/tcp): Connection refused\n\n💡 rlogin(Remote Login)은 rsh 계열 원격 접속 프로토콜이에요.\n   .rhosts 파일로 신뢰 호스트를 설정하면 비밀번호 없이 로그인 가능하여\n   IP 스푸핑 공격에 취약합니다. 현재는 SSH가 완전히 대체합니다.`, 'w');
+  }
+  else if (c === 'rexec') {
+    const parts = arg.split(/\s+/), host = parts[0], rcmd = parts.slice(1).join(' ');
+    if (!host) return out('rexec: 사용법 — rexec <대상> <명령> (예: rexec ubuntu-arena id)', 'e');
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rexec: ${host}: No route to host`, 'e');
+    out(`rexec: connect to ${host} (512/tcp): Connection refused\n\n💡 rexec(Remote Execution)는 512/tcp를 사용하는 원격 명령 프로토콜이에요.\n   rsh와 달리 사용자명+비밀번호 인증이 필요하지만, 자격증명이 평문으로\n   전송되어 네트워크 스니핑에 취약합니다.\n   tcpdump 한 줄이면 계정 정보가 그대로 노출돼요.\n   대책: inetd/xinetd에서 비활성화, SSH로 완전 대체.`, 'w');
+  }
+  else if (c === 'rshx') {
+    const t = arg.trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`rshx: ${t}: No route to host`, 'e');
+    const ports = [[512, 'rexec'], [513, 'rlogin'], [514, 'rsh']];
+    const lines = ports.map(([p, s]) => `  ${p}/tcp (${s.padEnd(6)}) — ${M.targetPorts.some(pp => pp.port === p) ? 'open ⚠' : 'closed'}`).join('\n');
+    out(`[*] rshx v1.2 — r-services trust exploitation scanner\n[*] Target: ${t} (${M.targetIP})\n\n[*] Service Scan:\n${lines}\n\n[*] Trust Relationship Check:\n  /etc/hosts.equiv   — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n  ~/.rhosts           — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n\n[-] r-services 모두 비활성화 상태\n\n💡 rshx는 r-services(rsh/rlogin/rexec)의 신뢰 관계를 일괄 탐색하는 도구예요.\n   .rhosts에 '+ +'가 있으면 → 모든 호스트에서 무인증 원격 실행 허용\n   hosts.equiv에 '+'가 있으면 → 같은 사용자명의 모든 외부 접속 허용\n   이런 레거시 신뢰 모델은 ARP 스푸핑이나 DNS 위조로 쉽게 우회됩니다.\n   대책: r-service 완전 제거, .rhosts·hosts.equiv 파일 삭제, SSH 키 인증 전환.`, 'w');
   }
   else if (c === 'msfconsole') {
     out(`       =[ metasploit v6.3.44-dev                          ]\n+ -- --=[ 2367 exploits - 1232 auxiliary - 420 post       ]\n+ -- --=[ 1388 payloads - 46 encoders - 11 nops          ]\n+ -- --=[ 9 evasion                                      ]\n\nMetasploit tip: Search can apply complex filters — \`help search\`\n\nmsf6 > ⚠ 훈련 터미널에서는 대화형 콘솔을 지원하지 않습니다.\n개별 도구를 직접 실행하세요:\n  nmap ubuntu-arena            — 포트 스캔\n  searchsploit <키워드>         — 취약점 검색\n  hydra -l user -P list ssh:// — 비밀번호 공격\n  nc -zv host port             — 배너 그래빙\n  snmp-check -c public host    — SNMP 열거`, 'w');
