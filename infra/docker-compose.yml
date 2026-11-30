@@ -137,6 +137,18 @@ services:
     profiles:
       - path-e
 
+  # --- Path M2: ML 예측 API (취약) ---
+
+  ml-api:
+    build:
+      context: ../arena/vulns/M2
+    hostname: ml-api
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.34
+    profiles:
+      - path-m2
+
   # --- Path L1/L2: 내부 서버 (백엔드) ---
 
   arena-internal:
@@ -173,6 +185,7 @@ services:
       SMB_HOST: "10.66.10.33"
       LDAP_HOST: "10.66.10.32"
       LATERAL_HOST: "10.66.20.30"
+      ML_API_HOST: "10.66.10.34"
     volumes:
       - ../catalog:/app/catalog:ro
     profiles:

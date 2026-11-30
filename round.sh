@@ -2,7 +2,7 @@
 # round.sh — 창과 방패 라운드 CLI (Phase 2)
 # 사용법:
 #   ./round.sh up              인프라 기동 (redis + ubuntu-arena + orchestrator + deception)
-#   ./round.sh attack <PATH>   공격 실행 (A, B, C, D, E, P1, P2, P3, L1, L2)
+#   ./round.sh attack <PATH>   공격 실행 (A, B, C, D, E, M1, M2, M3, P1, P2, P3, L1, L2)
 #   ./round.sh harden <PATH>   하드닝 적용
 #   ./round.sh replay <PATH>   재공격 (하드닝 검증)
 #   ./round.sh explore         Post-foothold 탐색 (디코이 발동 테스트)
@@ -34,6 +34,11 @@ ensure_path_infra() {
             $COMPOSE -p "$PROJECT" --profile path-e up -d jenkins-old
             sleep 2
             ;;
+        M2)
+            echo "--- ml-api 서비스 기동 (ML 예측 API) ---"
+            $COMPOSE -p "$PROJECT" --profile path-m2 up -d ml-api
+            sleep 2
+            ;;
         L1|L2)
             echo "--- arena-internal 서비스 기동 (backend-net) ---"
             $COMPOSE -p "$PROJECT" --profile lateral up -d arena-internal
@@ -53,7 +58,7 @@ setup_vuln() {
     fi
 
     case "$path_id" in
-        B|C|P1|P2|P3|L1)
+        B|C|M1|M3|P1|P2|P3|L1)
             echo "--- ubuntu-arena에 Path $path_id 취약점 설치 ---"
             CONTAINER=$($COMPOSE -p "$PROJECT" ps -q ubuntu-arena)
             docker cp "$setup_script" "$CONTAINER:/tmp/setup_${path_id}.sh"
@@ -69,7 +74,7 @@ setup_vuln() {
 harden_target() {
     local path_id="$1"
     case "$path_id" in
-        A|B|C|P1|P2|P3)
+        A|B|C|M1|M3|P1|P2|P3)
             echo "ubuntu-arena"
             ;;
         D)
@@ -77,6 +82,9 @@ harden_target() {
             ;;
         E)
             echo "jenkins-old"
+            ;;
+        M2)
+            echo "ml-api"
             ;;
         L1)
             echo "ubuntu-arena"
@@ -216,7 +224,7 @@ case "${1:-help}" in
 
     down)
         echo "=== 아레나 종료 ==="
-        $COMPOSE -p "$PROJECT" --profile deception --profile attack --profile path-d --profile path-e --profile lateral down -v
+        $COMPOSE -p "$PROJECT" --profile deception --profile attack --profile path-d --profile path-e --profile path-m2 --profile lateral down -v
         echo "정리 완료"
         ;;
 
@@ -224,8 +232,8 @@ case "${1:-help}" in
         echo "사용법: $0 {up|attack|harden|replay|setup|explore|status|down} [PATH_ID]"
         echo ""
         echo "  up              인프라 기동 (core + deception)"
-        echo "  setup  <PATH>   취약점 셋업 (B, C, P1, P2, P3, L1)"
-        echo "  attack <PATH>   공격 실행 (A, B, C, D, E, P1, P2, P3, L1, L2)"
+        echo "  setup  <PATH>   취약점 셋업 (B, C, M1, M3, P1, P2, P3, L1)"
+        echo "  attack <PATH>   공격 실행 (A~E, M1~M3, P1~P3, L1, L2)"
         echo "  harden <PATH>   하드닝 적용"
         echo "  replay <PATH>   재공격 (하드닝 검증)"
         echo "  explore         Post-foothold 탐색 (디코이 발동)"
@@ -235,9 +243,11 @@ case "${1:-help}" in
         echo "지원 경로:"
         echo "  A   SSH 무차별 대입        B   웹 명령 주입"
         echo "  C   설정 파일 노출          D   SambaCry"
-        echo "  E   LDAP 인젝션            P1  sudo NOPASSWD"
-        echo "  P2  SUID PATH hijack       P3  Cron 쓰기"
-        echo "  L1  SSH 키 측면이동        L2  무인증 API"
+        echo "  E   LDAP 인젝션            M1  ML WAF 우회"
+        echo "  M2  모델 추출              M3  학습 데이터 오염"
+        echo "  P1  sudo NOPASSWD          P2  SUID PATH hijack"
+        echo "  P3  Cron 쓰기              L1  SSH 키 측면이동"
+        echo "  L2  무인증 API"
         exit 1
         ;;
 esac
