@@ -1,0 +1,80 @@
+id: N1
+name: 프로미스큐어스 모드를 이용한 네트워크 스니핑
+stage: initial_access
+host: ubuntu-arena
+difficulty: 2
+attack: [T1040]
+result: { access: network, user: deploy, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena, user: deploy } ]
+  blocked_by: [ harden.N1.no-promisc ]
+  noise: low
+
+learn:
+  plain: >-
+    네트워크 카드(NIC)를 프로미스큐어스 모드로 전환하면, 원래 자기 주소로 오는
+    패킷만 받던 카드가 네트워크를 지나는 모든 패킷을 받아들인다.
+    서비스 간 통신이 평문(HTTP)이면 비밀번호·토큰·API 키가 그대로 노출된다.
+  analogy: >-
+    같은 방에서 다른 사람들이 나누는 대화를 엿듣는 것과 같다.
+    도청 장치가 필요 없이 귀만 열면 되고, 말하는 쪽은 누가 듣는지 모른다.
+  root_cause: >-
+    NIC의 프로미스큐어스 모드 전환 권한이 일반 사용자에게도 허용되어 있고,
+    서비스 간 통신이 평문(HTTP)으로 이루어져 도청하면 내용이 그대로 보인다.
+    암호화 없는 통신은 "엽서"와 같아서 경로 위 누구든 내용을 읽을 수 있다.
+  glossary: [프로미스큐어스 모드, 패킷 스니핑, raw socket, tcpdump, TLS, 평문 통신]
+
+detect:
+  logs:
+    - { source: network, hint: "NIC가 프로미스큐어스 모드로 전환됨 (ip link show에서 PROMISC 플래그 출현)" }
+    - { source: network, hint: "일반 사용자 계정에서 raw socket이 생성됨 — 패킷 캡처 시도 징후" }
+  signals:
+    - "ip link show 출력에 PROMISC 플래그가 나타남"
+    - "deploy 계정에서 tcpdump·scapy 등 패킷 캡처 도구 프로세스가 실행 중"
+    - "비정상적인 AF_PACKET 소켓 생성 시도"
+
+harden:
+  - id: harden.N1.no-promisc
+    plain: "raw socket capability(CAP_NET_RAW)를 제거하여 프로미스큐어스 모드 전환과 패킷 캡처 자체를 차단한다."
+    verify: "deploy 사용자가 raw socket 생성 시 'Operation not permitted' 오류가 발생하고, NIC에 PROMISC 플래그를 설정할 수 없다."
+    breaks_sla: false
+  - id: harden.N1.encrypt-traffic
+    plain: "서비스 간 통신을 TLS로 암호화하여 도청해도 내용을 읽을 수 없게 한다."
+    verify: "패킷 캡처 후 페이로드가 암호화되어 평문 자격증명이 보이지 않는다."
+    breaks_sla: false
+  - id: harden.N1.promisc-monitor
+    plain: "NIC의 프로미스큐어스 모드 전환을 실시간 감시하고, 감지 시 Redis 알림 + 즉시 해제한다."
+    verify: "PROMISC 플래그 설정 시 blue.fence.promisc_detected 이벤트가 Redis에 발행되고, 플래그가 자동 해제된다."
+    breaks_sla: false
+
+respond: [ block_ip ]
+
+linked_decoys: []
+independence: >-
+  N2(ARP 스푸핑)와 같은 네트워크 카테고리지만 N1은 수동적 도청이고
+  N2는 능동적 가로채기다. SSH 접근(A)이 선행 조건이지만
+  웹 취약점(B·C)과는 독립적이다.
+
+seminar:
+  session: 5
+  defense_takeaway: "평문 통신은 엽서와 같다 — 프로미스큐어스 모드 차단 + TLS 암호화로 도청을 무력화한다."
+  quiz:
+    - q: "프로미스큐어스 모드 스니핑이 가능한 근본 원인은?"
+      choices:
+        - "NIC 모드 전환 권한이 제한되지 않고, 서비스 간 통신이 평문이라서"
+        - "서버의 비밀번호가 약해서"
+        - "방화벽 규칙이 없어서"
+        - "DNS 서버가 느려서"
+      answer: 0
+      explain: "raw socket 권한이 열려 있으면 모든 패킷을 볼 수 있고, 평문 통신이면 내용이 그대로 노출된다. 두 조건이 함께 충족되어야 공격이 성립한다."
+    - q: "네트워크 스니핑을 블루팀이 탐지하는 가장 좋은 방법은?"
+      choices:
+        - "NIC에 PROMISC 플래그가 설정되었는지 감시"
+        - "디스크 사용량을 확인"
+        - "웹 서버 응답 시간을 측정"
+        - "CPU 온도를 모니터링"
+      answer: 0
+      explain: "프로미스큐어스 모드는 ip link show에서 PROMISC 플래그로 확인된다. 주기적 감시로 비인가 스니핑을 조기 탐지할 수 있다."
+
+impl: { arena_dir: arena/vulns/N1, playbook: red-team/playbooks/N1.py, hardening: blue-team/hardening/N1.sh }
