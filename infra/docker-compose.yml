@@ -1,0 +1,209 @@
+# 창과 방패 — Phase 2 Full Paths (A ~ N3)
+# 사용법: cd infra && docker-compose up -d redis ubuntu-arena orchestrator dashboard
+#         ../round.sh attack A
+
+networks:
+  arena-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.10.0/24
+  control-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.0.0/24
+  backend-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.20.0/24
+
+services:
+  redis:
+    image: redis:7-alpine
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.10
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 3
+
+  ubuntu-arena:
+    build:
+      context: ../arena/vulns/A
+    hostname: ubuntu-arena
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.20
+      control-net:
+        ipv4_address: 10.66.0.20
+      backend-net:
+        ipv4_address: 10.66.20.20
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+
+  orchestrator:
+    build:
+      context: ../orchestrator
+    hostname: orchestrator
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.2
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    volumes:
+      - ../catalog:/app/catalog:ro
+
+  # --- 스코어보드 대시보드 ---
+
+  dashboard:
+    build:
+      context: ../dashboard
+    hostname: dashboard
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.5
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+
+  # --- 디코이 레이어 ---
+
+  files:
+    build:
+      context: ../deception/honeypots/ssh-honeypot
+    hostname: files
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.31
+    environment:
+      CANARY_RECEIVER_URL: "http://10.66.10.40:8000"
+    profiles:
+      - deception
+
+  canary-receiver:
+    build:
+      context: ../deception/canary-receiver
+    hostname: cdn-assets
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.40
+      control-net:
+        ipv4_address: 10.66.0.40
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
+  # --- 블루팀 자동 대응 ---
+
+  auto-responder:
+    build:
+      context: ../blue-team/auto-respond
+    hostname: auto-responder
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.3
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
+  # --- Path D: Samba 파일 서버 (취약) ---
+
+  files-smb:
+    build:
+      context: ../arena/vulns/D
+    hostname: files-smb
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.33
+    profiles:
+      - path-d
+
+  # --- Path E: Jenkins + LDAP (취약) ---
+
+  jenkins-old:
+    build:
+      context: ../arena/vulns/E
+    hostname: jenkins-old
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.32
+    profiles:
+      - path-e
+
+  # --- Path M2: ML 예측 API (취약) ---
+
+  ml-api:
+    build:
+      context: ../arena/vulns/M2
+    hostname: ml-api
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.34
+    profiles:
+      - path-m2
+
+  # --- Path L1/L2: 내부 서버 (백엔드) ---
+
+  arena-internal:
+    build:
+      context: ../arena/vulns/L2
+    hostname: arena-internal
+    networks:
+      backend-net:
+        ipv4_address: 10.66.20.30
+    profiles:
+      - lateral
+
+  # --- 공격 팀 ---
+
+  red-team:
+    build:
+      context: ../red-team
+    hostname: red-team
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.10
+      control-net:
+        ipv4_address: 10.66.0.11
+      backend-net:
+        ipv4_address: 10.66.20.10
+    depends_on:
+      redis:
+        condition: service_healthy
+      ubuntu-arena:
+        condition: service_started
+    environment:
+      REDIS_HOST: "10.66.0.10"
+      TARGET_HOST: "10.66.10.20"
+      SMB_HOST: "10.66.10.33"
+      LDAP_HOST: "10.66.10.32"
+      LATERAL_HOST: "10.66.20.30"
+      ML_API_HOST: "10.66.10.34"
+    volumes:
+      - ../catalog:/app/catalog:ro
+    profiles:
+      - attack

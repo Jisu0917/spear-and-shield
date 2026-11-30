@@ -1,27 +1,49 @@
 id: HT-11
-name: NFS 공유 카나리 문서 (비콘)
-kind: beacon
+name: NFS 공유 비콘 문서 (내부 파일 서버 분기실적 허니토큰)
+kind: beacon   # 하위 유형: beacon_document — HTML 외부 리소스 참조로 콜백 (HT-08과 같은 방식, NFS 경유)
 planted_on:
-  host: files
-  location: "NFS 공유 /data/internal_report.html (외부 이미지 참조 포함)"
-# 경로 D·측면이동으로 files 공유를 뒤지는 공격자가 문서를 '여는' 순간 걸린다.
+  host: ubuntu-arena
+  location: /mnt/fileshare/분기실적_2026Q3.html   # 내부 NFS 공유를 마운트한 경로에 놓인 비콘 문서
+
+# 셸을 얻은 공격자가 showmount·mount로 내부 NFS 공유를 발견하고 마운트 →
+# '분기실적' 같은 고가치 이름의 HTML을 열람 → 문서 안 외부 이미지 URL이
+# canary-receiver에 HTTP GET → 카나리 발화. 창 쪽에서 코드는 실행되지 않는다.
 trigger:
   kind: http_fetch
-  target: cdn-assets     # 문서 렌더링 시 비콘이 canary-receiver로 콜백
-signal_grade: detection
+  target: cdn-assets   # 이미지 URL = http://cdn-assets/pixel/{token_id}.gif 형태 (canary-receiver)
+
+signal_grade: detection   # 운영과 무관한 분기실적 문서 열람 = "내부 공유를 의도적으로 탐색·열람했다"는 증거
+
 returns:
-  - "canary.triggered: 소스 IP, 시각, 렌더러 UA"
-attack: [T1005, T1083]
-engage: ["Lure", "Detect"]
-red_follow_p: 0.5
-difficulty: 3
+  - "canary.triggered: 소스 IP, 시각, 렌더러 User-Agent, token_id 기록"
+  - "HTTP GET 헤더 전체 보존 (렌더링 환경·도구 식별에 활용)"
+
+attack: [T1005, T1083]   # T1005 로컬 시스템 데이터 수집 / T1083 파일·디렉터리 탐색
+engage: ["Lure", "Expose"]   # Lure = 가치 있어 보이는 문서명으로 유인; Expose = 렌더링 환경·도구 노출
+
+red_follow_p: 0.5   # 내부 NFS 공유에서 '분기실적' 이름 HTML 발견 후 열람 확률 50%
+
+difficulty: 2   # 열람 행동 자체가 트리거 — 의심 없이 열어 보는 경우가 많음; 외부 이미지 URL 확인 시 간파 가능
+
 learn:
   plain: >-
-    NFS 공유에 "내부 보고서"처럼 보이는 HTML 문서를 둔다. 문서 안에 외부 이미지 참조가 있어
-    공격자가 문서를 열어(렌더링해) 보는 순간 비콘이 신호를 보낸다.
-  analogy: 열어 보면 조용히 신호가 가는 '추적 엽서'. 받은 사람이 펼치는 순간 발신자가 안다.
+    NFS는 UNIX·Linux의 표준 파일 공유 방식이다. 공격자는 셸을 얻으면 내부에 마운트된
+    파일 공유를 뒤져 가치 있는 문서를 찾는다. 여기서는 '분기실적' 같은 매력적인 이름의
+    HTML 비콘 문서를 내부 공유에 심어 둔다. 공격자가 이 문서를 열람하면 문서 안의
+    외부 이미지가 카나리 수신기를 호출해, 공격자의 IP와 도구가 기록된다.
+  analogy: >-
+    회사 공용 캐비닛에 "임원 연봉표" 봉투를 넣어 두면 들어온 사람이 열어 보지 않을 수 없다.
+    그 봉투 안에는 위치 추적기가 있어, 열리는 순간 보고된다. 추적기는 내 캐비닛 안에 있다.
   why_it_works: >-
-    공격자는 공유에서 찾은 문서를 내용 확인차 열어 본다. 여는 행위 자체가 탐지 트리거다.
-    HT-08(ubuntu-arena 로컬 문서)과 같은 방식이지만 NFS 공유를 경유한다.
-    (강의 노트 10-19: 파일 메타데이터·열람 흔적)
-tells: ["문서가 외부 이미지를 참조함(오프라인에서 깨짐)", "공유 안 다른 파일과 작성 패턴이 다름"]
+    내부망에 들어온 공격자는 다음 가치를 찾아 파일 공유를 적극적으로 탐색한다.
+    NFS 공유는 접근 권한이 느슨하게 설정된 경우가 많아 자주 노출되고, HTML 문서는
+    텍스트처럼 보이지만 렌더링하면 외부 리소스를 요청한다 — 이 패턴을 콜백으로 쓴다.
+    HT-08(로컬 백업 파일 비콘)과 달리 이 미끼는 "네트워크 파일 공유도 흔적을 남긴다"는
+    점을 가르친다.
+    (강의 노트 11-24: "NFS 공유 디렉터리는 부실한 설정 때문에 민감한 파일이 의도치 않게
+    노출되기도 한다")
+
+tells:
+  - "파일명에 '분기실적', '연봉', '기밀', 'confidential' 같은 과도하게 매력적인 단어가 있음"
+  - "HTML 소스의 이미지 src가 내부 도메인(cdn-assets)이지만 실제 이미지와 무관한 경로 패턴"
+  - "NFS 공유 안에 실제 업무 파일 없이 미끼 문서만 덩그러니 놓여 있음"

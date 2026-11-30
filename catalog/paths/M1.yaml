@@ -1,0 +1,81 @@
+id: M1
+name: ML 기반 WAF 우회 공격
+stage: initial_access
+host: ubuntu-arena
+difficulty: 3
+attack: [T1190]
+result: { access: shell, user: www-data, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: network, to: ubuntu-arena } ]
+  blocked_by: [ harden.M1.strict-waf ]
+  noise: low
+
+learn:
+  plain: >-
+    ML WAF는 패턴 매칭 대신 머신러닝 모델로 악성 요청을 탐지한다. 하지만
+    공격자가 요청의 의미는 유지하면서 형태만 살짝 바꾸는 적대적 입력(adversarial input)을
+    보내면, 모델이 정상 요청으로 오판하여 공격이 통과한다.
+  analogy: >-
+    CCTV가 사람 형태를 인식해서 경보를 울리는데, 특수 무늬 옷을 입으면
+    카메라가 사람으로 인식하지 못해 그대로 통과하는 것과 같다.
+  root_cause: >-
+    ML 모델은 학습 데이터에 포함된 패턴만 탐지할 수 있다. 인코딩 변환(URL 이중 인코딩,
+    유니코드 정규화), 의미 보존 변형(공백·주석 삽입, 대소문자 혼합) 등으로
+    모델의 결정 경계를 넘으면 악성 요청이 정상으로 분류된다.
+    학습 데이터의 다양성이 부족하고, 입력 정규화 단계가 없는 것이 근본 원인이다.
+  glossary: [WAF, 머신러닝, 적대적 입력, 결정 경계, 인코딩 변환, 입력 정규화]
+
+detect:
+  logs:
+    - { source: web_access, hint: "정상 요청과 미묘하게 다른 인코딩·변형 패턴 — URL 이중 인코딩, 유니코드 혼용, 비정상 공백 삽입 등" }
+    - { source: web_access, hint: "짧은 시간 내 같은 엔드포인트에 대해 형태만 조금씩 다른 요청이 반복됨 — 적대적 입력 탐색 징후" }
+  signals:
+    - "동일 IP에서 같은 엔드포인트로 인코딩/변형이 조금씩 다른 요청이 다수 발생"
+    - "WAF가 허용한 요청 중 웹 서버 프로세스가 비정상 자식 프로세스를 생성"
+    - "WAF 로그에 confidence가 낮은(경계 근처) 판정이 반복적으로 기록됨"
+
+harden:
+  - id: harden.M1.strict-waf
+    plain: "WAF에 입력 정규화 단계를 추가하고(URL 디코딩·유니코드 정규화를 먼저 수행), 다중 검증(ML + 규칙 기반)을 적용한다."
+    verify: "기존 적대적 변형 입력이 모두 차단되고, 정상 요청은 통과한다."
+    breaks_sla: false
+  - id: harden.M1.retrain
+    plain: "적대적 변형 샘플을 학습 데이터에 추가하여 모델을 재학습시킨다."
+    verify: "재학습 후 동일 적대적 입력에 대해 WAF가 악성으로 올바르게 분류한다."
+    breaks_sla: false
+  - id: harden.M1.allowlist
+    plain: "허용 목록 기반 필터링을 적용하여 알려진 정상 패턴만 통과시키고 나머지는 거부한다."
+    verify: "허용 목록에 없는 형식의 요청은 거부되고, 정상 형식의 요청만 통과한다."
+    breaks_sla: false
+
+respond: [ block_ip, pause_service ]
+
+linked_decoys: []
+independence: >-
+  B(웹 명령 주입)와 같은 웹 취약점 카테고리이지만, ML WAF 우회라는 별도 단계가 필요하다.
+  B가 막혀도 WAF 우회가 가능하면 이 경로는 독립적으로 성공할 수 있고,
+  반대로 WAF가 강화되면 B와 무관하게 이 경로는 차단된다.
+
+seminar:
+  session: 4
+  defense_takeaway: "ML 모델 하나에 의존하지 말라 — 입력 정규화 + 다중 검증 + 주기적 재학습으로 적대적 입력에 대비한다."
+  quiz:
+    - q: "ML WAF를 우회할 수 있는 근본 원인은?"
+      choices:
+        - "ML 모델이 학습 데이터에 없는 변형 패턴에 취약하기 때문"
+        - "서버의 메모리가 부족해서"
+        - "네트워크 속도가 느려서"
+        - "비밀번호가 약해서"
+      answer: 0
+      explain: "ML 모델은 학습 데이터에 포함된 패턴만 탐지한다. 인코딩 변환 등으로 형태를 바꾸면 결정 경계를 넘어 정상으로 오판된다."
+    - q: "ML WAF 우회를 방어하는 가장 효과적인 조합은?"
+      choices:
+        - "입력 정규화 + 다중 검증(ML + 규칙) + 주기적 모델 재학습"
+        - "서버를 더 빠른 것으로 교체"
+        - "WAF를 비활성화"
+        - "비밀번호를 더 길게 설정"
+      answer: 0
+      explain: "입력 정규화로 변형을 원본으로 되돌리고, ML과 규칙 기반을 함께 쓰며, 새로운 변형을 반영한 재학습이 핵심이다."
+
+impl: { arena_dir: arena/vulns/M1, playbook: red-team/playbooks/M1.py, hardening: blue-team/hardening/M1.sh }

@@ -70,4 +70,20 @@ seminar:
         - "화면 밝기가 바뀜"
       answer: 0
       explain: "웹 서버 계정(www-data)이 명령 해석기를 실행하는 것은 평소에 없는 비정상 행동이라 탐지 포인트가 된다."
+    - q: "access.log에서 명령 주입 시도를 가장 먼저 의심할 수 있는 패턴은?"
+      choices:
+        - "요청 파라미터에 ;, |, ` 같은 셸 메타문자가 포함된 요청"
+        - "404 Not Found 응답이 반복되는 요청"
+        - "용량이 큰 파일을 다운로드하는 요청"
+        - "같은 페이지를 빠르게 반복 조회하는 요청"
+      answer: 0
+      explain: "셸 메타문자(;, |, `, $())가 웹 요청 파라미터에 나타나는 것은 명령 주입 시도의 전형적 징후다."
+    - q: "근본 수정(harden.B.no-shell)과 임시 대응(harden.B.disable-page)의 핵심 차이는?"
+      choices:
+        - "no-shell은 입력과 명령을 분리하여 기능을 유지하면서 주입을 차단한다"
+        - "disable-page가 더 안전하므로 항상 disable-page를 먼저 써야 한다"
+        - "둘 다 근본 수정이다"
+        - "둘 다 임시 대응이다"
+      answer: 0
+      explain: "기능 제거(disable-page)는 빠르지만 정상 운영에 지장을 준다(SLA 위반). 입력과 명령을 분리하는 것이 기능을 유지하면서 취약점을 제거하는 근본 수정이다."
 impl: { arena_dir: arena/vulns/B, playbook: red-team/playbooks/B.py, hardening: blue-team/hardening/B.sh }

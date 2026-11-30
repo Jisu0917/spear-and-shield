@@ -4,11 +4,11 @@ stage: initial_access
 host: jenkins-old
 difficulty: 2
 attack: [T1190, T1078.003]
-result: { access: web_admin, user: admin, host: jenkins-old }
+result: { access: shell, user: admin, host: jenkins-old }
 
 # rules: 코어 규칙. 재현 가능한 익스플로잇은 넣지 않는다.
 rules:
-  requires: [ { access: network, to: jenkins-old }, { service: http, auth: ldap } ]
+  requires: [ { access: network, to: jenkins-old } ]
   blocked_by: [ harden.E.escape-input, harden.E.bind-auth ]
   noise: low   # 로그인 시도 한두 번이라 조용하다
 
@@ -28,21 +28,10 @@ learn:
   example_payload: "아이디 칸에 *)(&)  또는  admin)(&)  형태의 입력을 넣어 필터를 '항상 참'으로 만든다"
   glossary: [LDAP, 디렉터리 서비스, 인젝션, 인증 우회, 입력 이스케이프, 바인드 인증]
 
-attacker_tools:
-  - { name: nmap + NSE, role: "389/636 포트와 LDAP 서비스 식별, 익명 바인드 여부 확인" }
-  - { name: 브라우저 / 프록시(BurpSuite), role: "로그인 폼에 인젝션 입력을 넣어 응답 비교" }
-  - { name: ldapsearch, role: "익명 바인드가 허용되면 디렉터리 구조·계정명 열거" }
-
-attack_flow:
-  - "389 포트 LDAP 확인 → 로그인 페이지가 LDAP 인증을 쓰는지 파악"
-  - "익명 바인드 가능하면 ldapsearch로 계정명·구조 수집"
-  - "로그인 입력칸에 LDAP 메타문자를 섞어 필터를 '항상 참'으로 변형"
-  - "비밀번호 없이 관리자 세션 획득(인증 우회)"
-
 detect:
   logs:
-    - { source: web, hint: "로그인 입력값에 ( ) * & | 같은 LDAP 특수문자 포함" }
-    - { source: ldap, hint: "비정상 필터 문자열을 담은 검색 요청, 익명 바인드 시도" }
+    - { source: web_access, hint: "로그인 입력값에 ( ) * & | 같은 LDAP 특수문자 포함" }
+    - { source: network, hint: "비정상 필터 문자열을 담은 검색 요청, 익명 바인드 시도" }
   signals:
     - "로그인 아이디 필드에 괄호·별표가 들어간 요청"
     - "한 번의 요청으로 실패 없이 관리자 세션 생성"
@@ -64,7 +53,7 @@ independence: >-
   jenkins-old(구 빌드 서버)의 로그인 경로로, ubuntu-arena의 A·B·C와 독립이다.
 
 seminar:
-  session: null   # 11-12, 11-17~18 범위, Phase 1 이후 구현
+  session: 3
   defense_takeaway: >-
     인젝션은 SQL만이 아니다. 사용자 입력을 '명령·질의의 일부'로 그대로 쓰면
     LDAP·명령·SQL 어디서든 같은 방식으로 뚫린다. 공통 해법은 입력 검증과 분리다.
