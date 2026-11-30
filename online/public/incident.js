@@ -33,6 +33,11 @@ const CODEX = {
   enumuser: { nm: '사용자 열거 방지', c: '웹·에러 메시지·직원 목록이 계정을 노출한다. 로그인 실패 메시지를 통일하고 불필요한 정보를 감춘다.' },
   weakpw: { nm: '약한 비밀번호', c: '사전 공격은 흔한 단어 조합을 순식간에 대입한다. 긴·무작위·고유한 비밀번호 + MFA가 방어의 기본.' },
   decoy: { nm: '미끼(허니팟)의 가치', c: '진짜처럼 보이는 가짜 자격증명을 심어두면, 그걸 쓰는 순간 공격자가 드러난다. 공격자는 단서의 출처·용도를 늘 의심해야 한다.' },
+  snmp: { nm: 'SNMP 정보 노출', c: 'SNMP community string이 public이면 시스템 정보·계정·프로세스 목록이 그대로 노출된다. SNMPv3 인증으로 전환하고 community string을 변경하라.' },
+  x11vuln: { nm: 'X11 인증 미설정', c: 'xhost +로 열린 X11 서버는 화면을 도청·캡처당한다. xhost 접근을 제한하고 MIT-MAGIC-COOKIE 인증을 사용하라.' },
+  screencap: { nm: '화면 도청 위험', c: 'X11 접근 권한이 있으면 xwd·xspy로 화면과 키 입력을 실시간 도청할 수 있다. 디스플레이 접근 제어를 강화하라.' },
+  nfsleak: { nm: 'NFS 공유 노출', c: 'no_root_squash 옵션의 NFS 공유는 원격 root가 로컬 root 권한을 그대로 가진다. 공유 범위를 최소화하고 root_squash를 적용하라.' },
+  weakperm: { nm: '느슨한 공유 권한', c: 'NFS·SMB 공유에 민감 파일이 전체 읽기로 열려 있으면 네트워크의 누구나 접근한다. 공유 권한과 파일 권한을 함께 점검하라.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -1934,7 +1939,7 @@ function loseBlue() {
 
 /* ───────── 보상 공통 ───────── */
 function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
-function codexDrop(id) { return { di: '📖', b: '배운 것: ' + CODEX[id].nm, s: CODEX[id].c }; }
+function codexDrop(id) { const e = CODEX[id]; if (!e) return { di: '📖', b: '배운 것', s: '' }; return { di: '📖', b: '배운 것: ' + e.nm, s: e.c }; }
 function checkCrown(drops) { if (Object.keys(G.cleared).length >= (RED.length + BLUE.length) && unlock(G.items, 'crown')) drops.push(dropOf('crown')); }
 function buildAAR() {
   if (!M || !M.hist) return '';
