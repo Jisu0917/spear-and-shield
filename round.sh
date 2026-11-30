@@ -2,7 +2,7 @@
 # round.sh — 창과 방패 라운드 CLI (Phase 2)
 # 사용법:
 #   ./round.sh up              인프라 기동 (redis + ubuntu-arena + orchestrator + deception)
-#   ./round.sh attack <PATH>   공격 실행 (A, B, C, D, E, M1, M2, M3, N1, P1, P2, P3, L1, L2)
+#   ./round.sh attack <PATH>   공격 실행 (A, B, C, D, E, M1, M2, M3, N1, N2, N3, P1, P2, P3, L1, L2)
 #   ./round.sh harden <PATH>   하드닝 적용
 #   ./round.sh replay <PATH>   재공격 (하드닝 검증)
 #   ./round.sh explore         Post-foothold 탐색 (디코이 발동 테스트)
@@ -58,7 +58,7 @@ setup_vuln() {
     fi
 
     case "$path_id" in
-        B|C|M1|M3|N1|P1|P2|P3|L1)
+        B|C|M1|M3|N1|N2|N3|P1|P2|P3|L1)
             echo "--- ubuntu-arena에 Path $path_id 취약점 설치 ---"
             CONTAINER=$($COMPOSE -p "$PROJECT" ps -q ubuntu-arena)
             docker cp "$setup_script" "$CONTAINER:/tmp/setup_${path_id}.sh"
@@ -74,7 +74,7 @@ setup_vuln() {
 harden_target() {
     local path_id="$1"
     case "$path_id" in
-        A|B|C|M1|M3|N1|P1|P2|P3)
+        A|B|C|M1|M3|N1|N2|N3|P1|P2|P3)
             echo "ubuntu-arena"
             ;;
         D)
@@ -98,12 +98,13 @@ harden_target() {
 case "${1:-help}" in
     up)
         echo "=== 아레나 기동 ==="
-        $COMPOSE -p "$PROJECT" up -d redis ubuntu-arena orchestrator
-        echo "redis, ubuntu-arena, orchestrator 시작됨"
+        $COMPOSE -p "$PROJECT" up -d redis ubuntu-arena orchestrator dashboard
+        echo "redis, ubuntu-arena, orchestrator, dashboard 시작됨"
 
         echo "디코이 레이어 기동..."
         $COMPOSE -p "$PROJECT" --profile deception up -d files canary-receiver auto-responder
         echo "files(SSH honeypot), canary-receiver, auto-responder 시작됨"
+        echo "대시보드: http://localhost:8080"
 
         echo "서비스 준비 대기..."
         sleep 3
@@ -232,8 +233,8 @@ case "${1:-help}" in
         echo "사용법: $0 {up|attack|harden|replay|setup|explore|status|down} [PATH_ID]"
         echo ""
         echo "  up              인프라 기동 (core + deception)"
-        echo "  setup  <PATH>   취약점 셋업 (B, C, M1, M3, N1, P1, P2, P3, L1)"
-        echo "  attack <PATH>   공격 실행 (A~E, M1~M3, N1, P1~P3, L1, L2)"
+        echo "  setup  <PATH>   취약점 셋업 (B, C, M1, M3, N1~N3, P1~P3, L1)"
+        echo "  attack <PATH>   공격 실행 (A~E, M1~M3, N1~N3, P1~P3, L1, L2)"
         echo "  harden <PATH>   하드닝 적용"
         echo "  replay <PATH>   재공격 (하드닝 검증)"
         echo "  explore         Post-foothold 탐색 (디코이 발동)"
@@ -245,7 +246,8 @@ case "${1:-help}" in
         echo "  C   설정 파일 노출          D   SambaCry"
         echo "  E   LDAP 인젝션            M1  ML WAF 우회"
         echo "  M2  모델 추출              M3  학습 데이터 오염"
-        echo "  N1  Promiscuous 스니핑"
+        echo "  N1  Promiscuous 스니핑      N2  ARP 스푸핑"
+        echo "  N3  DNS 포이즈닝"
         echo "  P1  sudo NOPASSWD          P2  SUID PATH hijack"
         echo "  P3  Cron 쓰기              L1  SSH 키 측면이동"
         echo "  L2  무인증 API"
