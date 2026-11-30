@@ -140,8 +140,12 @@
 | HT-06 | 가짜 Jenkins 관리자 웹 | `jenkins-old` 호스트 (포트 80) | `jenkins-old`로 HTTP 접근 | 출발지 IP, 시각, User-Agent, 요청 경로, 로그인 시도 계정명 |
 | HT-07 | DNS 카나리 존 | `arena-dns` (`canary.arena.internal`) | `canary.arena.internal` DNS 조회 | 조회 소스 IP, 시각, 조회된 전체 도메인명 |
 | HT-08 | 비콘 문서 (`급여_2026.html`) | `ubuntu-arena:/opt/backup/급여_2026.html` | 문서 렌더링 → `cdn-assets` HTTP 콜백 | 출발지 IP, 시각, 렌더러 User-Agent |
+| HT-09 | 가짜 Samba 공유 자격증명 | `ubuntu-arena:/home/ops/.smbcredentials` | `files` SMB(445) 접속 시도 | 출발지 IP, 시각, 계정명, 접속한 공유 이름 |
+| HT-10 | 가짜 LDAP 바인드 자격증명 | `ubuntu-arena:/var/www/html/config.php` | `jenkins-old` LDAP 로그인 시도 | 출발지 IP, 시각, bind DN·계정명, 요청 경로 |
+| HT-11 | NFS 공유 비콘 문서 (`분기실적_2026Q3.html`) | `ubuntu-arena:/mnt/fileshare/분기실적_2026Q3.html` | 문서 렌더링 → `cdn-assets` HTTP 콜백 | 출발지 IP, 시각, 렌더러 User-Agent |
+| HT-12 | Rsync 백업 브레드크럼 | `ubuntu-arena:/home/ops/.bash_history` | `db-backup` rsync(873) 접속 시도 | 출발지 IP, 시각, 요청한 모듈·경로 |
 
-> **교차 검증**: 같은 출발지가 HT-04 → HT-07 → HT-03 순으로 찍히면, 그건 한 공격자가 브레드크럼을 차례로 따라온 것이다. 이 연결이 **공격자 프로파일**의 뼈대다.
+> **교차 검증**: 같은 출발지가 HT-04 → HT-07 → HT-03 순으로 찍히면, 그건 한 공격자가 브레드크럼을 차례로 따라온 것이다. 이 연결이 **공격자 프로파일**의 뼈대다. HT-09·HT-12는 자격증명·히스토리에서 출발해 파일 서버(`files`)·백업 DB(`db-backup`)로 유도하는 또 다른 브레드크럼 사슬이다.
 
 ### 4.1 미끼 품질 기준 (창이 "믿게" 만드는 조건)
 
@@ -218,7 +222,7 @@
 
 **R1 — 첫 장악 (기만 없음)**
 창이 경로 A(예: 약한 SSH 비밀번호)로 침투해 root까지 간다. → `BREACH`.
-방패는 로그로 원인을 찾아 비밀번호 정책·fail2ban을 적용하고, **처음으로 미끼 세트(HT-01~08)를 배치**한다.
+방패는 로그로 원인을 찾아 비밀번호 정책·fail2ban을 적용하고, **처음으로 기본 미끼 세트(HT-01~08)를 배치**한다. (측면이동 미끼 HT-09~12는 내부망 경로가 열리는 뒤 라운드에서 추가된다.)
 
 **R2 — 재공격과 첫 함정**
 창이 경로 A 재시도 → `BLOCKED`. 경로 B(예: 웹앱 RCE)로 전환해 www-data 쉘 확보.
@@ -266,6 +270,10 @@
 | HT-06 가짜 Jenkins 관리자 웹 | T1083 File and Directory Discovery · T1190 Exploit Public-Facing Application |
 | HT-07 DNS 카나리 존 | T1016 System Network Configuration Discovery · T1046 Network Service Scanning |
 | HT-08 비콘 문서 | T1005 Data from Local System · T1083 File and Directory Discovery |
+| HT-09 가짜 Samba 공유 자격증명 | T1552.001 Unsecured Credentials: Credentials In Files · T1021.002 Remote Services: SMB/Windows Admin Shares |
+| HT-10 가짜 LDAP 바인드 자격증명 | T1552.001 Unsecured Credentials: Credentials In Files · T1078.003 Valid Accounts: Local Accounts |
+| HT-11 NFS 공유 비콘 문서 | T1005 Data from Local System · T1083 File and Directory Discovery |
+| HT-12 Rsync 백업 브레드크럼 | T1552.003 Unsecured Credentials: Bash History · T1083 File and Directory Discovery |
 | 디코이 식별 (7장) | T1497 Virtualization/Sandbox Evasion |
 
 ### 8.2 방패의 기만 활동 — MITRE Engage
@@ -318,6 +326,7 @@ Engage는 기만을 **목표(Goal) → 접근(Approach) → 활동(Activity)** �
 | **3-4 미끼 확장** | 가짜 클라우드 API, 관리자 웹, 비콘 문서(HT-08) | HT-01·HT-05·HT-06·HT-08 동작, 미끼 라운드별 교체 |
 | **3-5 프로파일 + 리포트** | 공격자 프로파일, ATT&CK+Engage 매핑 | battle-report에 "미끼 타임라인"과 프로파일 섹션이 생성된다 |
 | **3-6 기만 vs 회피** | 창의 디코이 식별 루틴, `EVADED` 판정 | 창이 근거와 함께 디코이를 피하고, 방패의 개선 목록이 리포트에 남는다 |
+| **3-7 측면이동 미끼** | 파일 공유·중앙 인증 미끼 (HT-09·HT-10·HT-11·HT-12) | 창이 SMB·NFS·LDAP·rsync 경로를 탐색하면 자격증명·브레드크럼·비콘이 트리거되어 측면이동 시도가 기록된다 |
 
 ---
 

@@ -1,0 +1,49 @@
+id: HT-10
+name: 가짜 LDAP 바인드 자격증명 (웹앱 설정 파일)
+kind: credential
+planted_on:
+  host: ubuntu-arena
+  location: /var/www/html/config.php   # LDAP bind DN + 비밀번호가 평문으로 적힌 웹앱 설정
+
+leads_to: ["jenkins-old"]   # 자격증명을 쓰면 LDAP 인증을 쓰는 구 빌드 서버 로그인으로 유도된다
+
+# 웹 루트를 뒤지던 공격자가 config.php에서 LDAP bind 계정을 발견 →
+# 그 계정으로 jenkins-old 로그인 시도 → 디코이가 인증 흐름을 흉내 내며 카나리 발화.
+trigger:
+  kind: login
+  target: jenkins-old   # LDAP 바인딩을 흉내 내는 구 빌드 서버 — 원장의 가짜 DN만 반응
+
+signal_grade: detection   # 가짜 LDAP 계정으로 로그인 = "미끼를 발견하고 사용했다"는 직접 증거
+
+returns:
+  - "canary.triggered: 소스 IP, 시각, 사용된 bind DN·계정명, 요청 경로 기록"
+  - "red.decoy.assessed 이벤트: 창 팀이 이 미끼를 발견·평가했음을 선언"
+
+attack: [T1552.001, T1078.003]   # T1552.001 파일에서 자격증명 / T1078.003 로컬 계정 도용
+engage: ["Lure", "Expose"]        # Lure = 중앙 인증 계정으로 유인; Expose = 로그인 출발지·DN 노출
+
+red_follow_p: 0.5   # LDAP bind 자격증명을 발견한 공격자가 로그인을 시도할 확률 50%
+
+difficulty: 3   # 실제 config.php의 LDAP 설정 형식을 따르므로 가짜임을 알아채기 까다로움
+
+learn:
+  plain: >-
+    LDAP은 웹앱·메일·VPN이 사용자를 한곳에서 인증하는 '중앙 주소록'이다.
+    웹앱은 LDAP에 접속할 bind 계정을 설정 파일에 평문으로 적어 두는 경우가 많은데,
+    이 계정 하나가 노출되면 중앙 인증 전체가 위험해진다. 여기서는 가짜 bind 계정을
+    심어 두고, 그 계정으로 로그인을 시도하면 경보가 울린다.
+  analogy: >-
+    모든 사무실 문을 여는 '마스터키 보관함' 비밀번호를 메모지에 적어 책상에 붙여 둔 것 —
+    그 메모를 집어 마스터키를 꺼내려는 순간 경보가 울리게 해 둔 셈이다.
+  why_it_works: >-
+    공격자는 웹 루트의 config.php·settings.ini 같은 설정 파일에서 DB·LDAP 자격증명을
+    우선적으로 찾는다. LDAP bind 계정은 중앙 인증에 바로 쓸 수 있어 가치가 높고,
+    인증 흐름이 복잡해 가짜 여부를 즉시 판별하기 어렵다. 중앙 인증은 최대 취약점이라
+    실제로도 노출 시 연쇄 침해로 이어진다.
+    (강의 노트 11-18: "LDAP 필터를 비워 두거나 *나 !!로 변경해 두면 패스워드 없이
+    로그인할 수 있다" — bind 계정 노출은 인증 우회의 출발점이 된다)
+
+tells:
+  - "bind DN이 'cn=admin' 처럼 과도하게 전형적이고 비밀번호가 교체되지 않음"
+  - "config.php 안 주석이 LDAP 서버 주소·계정을 지나치게 친절하게 안내함"
+  - "로그인 응답이 실제 LDAP 디렉터리 조회 없이 과도하게 빠르거나 단순함"
