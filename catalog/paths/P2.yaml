@@ -1,0 +1,78 @@
+id: P2
+name: SUID 프로그램의 외부 명령 호출을 이용한 루트 획득
+stage: privesc
+host: ubuntu-arena
+difficulty: 3
+attack: [T1548.001, T1574.007]   # T1548.001 SUID/SGID 악용 / T1574.007 PATH 변수 가로채기
+result: { access: root, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena } ]
+  blocked_by: [ harden.P2.remove-suid ]
+  noise: low   # 정상적인 프로그램 실행처럼 보여 로그만으로 구분하기 어렵다
+
+learn:
+  plain: >-
+    SUID(Set User ID)는 "이 프로그램을 실행하면 파일 소유자의 권한으로 동작하라"는
+    표시다. root가 소유한 SUID 프로그램을 실행하면 누구든 root 권한으로 동작한다.
+    이 프로그램이 내부에서 다른 명령(예: tar, gzip)을 이름만으로 호출하면,
+    공격자가 PATH 환경 변수를 조작해 같은 이름의 가짜 프로그램을 먼저 실행시킬 수 있다.
+  analogy: >-
+    사장님의 직인이 찍힌 양식이 있다. 양식에 "담당자에게 넘겨라"라고만 적혀 있고
+    담당자의 이름은 없다. 접수대 직원이 호명부를 바꿔치기하면,
+    사장님 도장이 찍힌 양식이 엉뚱한 사람에게 넘어간다.
+    PATH 조작이 바로 그 "호명부 바꿔치기"다.
+  root_cause: >-
+    SUID 프로그램이 외부 명령을 호출할 때 절대 경로를 쓰지 않고 이름만 쓴다.
+    이 경우 셸의 PATH 탐색 순서에 따라 공격자가 만든 가짜 바이너리가 먼저 실행된다.
+    근본 원인은 (1) 불필요한 SUID 비트 설정과 (2) 프로그램 내 비안전 명령 호출이다.
+    (강의 노트 11-15: "SUID가 설정된 프로그램의 취약점을 이용해 root 셸을 획득할 수 있다")
+  glossary: [SUID, SGID, PATH 변수, 절대 경로, 권한 비트, capabilities]
+
+detect:
+  logs:
+    - { source: exec, hint: "SUID 프로그램의 자식 프로세스로 셸(bash, sh)이 생성됨 — 정상 동작이 아닌 경우" }
+    - { source: fs_diff, hint: "일반 사용자 디렉터리에 시스템 명령과 같은 이름의 실행 파일이 새로 생성됨" }
+  signals:
+    - "SUID root 프로세스의 자식으로 대화형 셸이 생성"
+    - "사용자 홈·/tmp에 tar, gzip 등 시스템 명령과 같은 이름의 파일 생성 후 실행"
+
+harden:
+  - id: harden.P2.remove-suid
+    plain: "불필요한 SUID 비트를 제거한다. 꼭 필요하면 Linux capabilities로 대체하여 필요한 권한만 부여한다."
+    verify: "find / -perm -4000 목록에서 불필요한 SUID 프로그램이 사라짐. 해당 기능은 정상 동작."
+    breaks_sla: false
+  - id: harden.P2.absolute-path
+    plain: "SUID 프로그램이 외부 명령을 호출할 때 반드시 절대 경로(/usr/bin/tar 등)를 사용하도록 코드를 수정한다."
+    verify: "PATH를 비우고 SUID 프로그램을 실행해도 내부 명령이 정상 동작."
+    breaks_sla: false
+
+respond: [kill_session, block_ip]
+
+linked_decoys: [HT-05]
+independence: >-
+  P1(sudo)과 독립적이다. P1이 막혀도 SUID 바이너리가 남아 있으면 이 경로가 열려 있다.
+  두 경로를 모두 막아야 ubuntu-arena에서의 권한상승을 차단할 수 있다.
+
+seminar:
+  session: 4
+  defense_takeaway: "SUID는 '이 프로그램을 root로 실행하라'는 뜻 — 꼭 필요한 것만 남기고 제거하라."
+  quiz:
+    - q: "SUID 프로그램이 위험해지는 핵심 조건은?"
+      choices:
+        - "프로그램이 외부 명령을 이름만으로(절대 경로 없이) 호출할 때"
+        - "프로그램 파일 크기가 클 때"
+        - "프로그램 이름이 길 때"
+        - "프로그램이 오래됐을 때"
+      answer: 0
+      explain: "절대 경로 없이 명령을 호출하면 공격자가 PATH를 조작해 가짜 명령을 끼워 넣을 수 있다."
+    - q: "SUID 비트를 제거하면서도 필요한 권한을 유지하는 방법은?"
+      choices:
+        - "Linux capabilities로 필요한 권한만 부여"
+        - "파일을 숨김 파일로 변경"
+        - "파일 이름을 바꿈"
+        - "파일을 압축"
+      answer: 0
+      explain: "capabilities는 root의 전체 권한 대신 필요한 조각(예: 네트워크 바인딩)만 줄 수 있어 최소 권한에 부합한다."
+
+impl: { arena_dir: arena/vulns/P2, playbook: red-team/playbooks/P2.py, hardening: blue-team/hardening/P2.sh }

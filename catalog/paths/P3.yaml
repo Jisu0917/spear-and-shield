@@ -1,0 +1,79 @@
+id: P3
+name: 예약 작업 스크립트의 느슨한 파일 권한을 이용한 루트 획득
+stage: privesc
+host: ubuntu-arena
+difficulty: 2
+attack: [T1053.003, T1222.002]   # T1053.003 Cron / T1222.002 리눅스 파일 권한 변경
+result: { access: root, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena } ]
+  blocked_by: [ harden.P3.fix-permissions ]
+  noise: medium   # 스크립트 수정 자체는 조용하지만, 다음 cron 실행 시 비정상 명령이 남는다
+
+learn:
+  plain: >-
+    cron은 리눅스에서 정해진 시간에 자동으로 명령을 실행하는 예약 작업 도구다.
+    root의 cron이 실행하는 스크립트 파일의 권한이 느슨해서(누구나 쓸 수 있으면),
+    공격자가 그 스크립트에 자기 명령을 끼워 넣을 수 있다.
+    다음 예약 시간에 root가 그 명령을 실행해 준다.
+  analogy: >-
+    사장님이 매일 아침 책상 위의 메모를 보고 그대로 실행한다.
+    그 메모가 누구든 쓸 수 있는 공용 게시판에 있으면,
+    누군가 메모를 바꿔치기해서 사장님이 엉뚱한 일을 하게 만들 수 있다.
+  root_cause: >-
+    root가 실행하는 스크립트의 파일 권한이 "other writable"(o+w)로 되어 있다.
+    root cron은 스크립트 내용을 신뢰하고 무조건 실행하므로,
+    누구든 쓸 수 있는 파일 = root에게 명령을 내릴 수 있는 것과 같다.
+    파일 권한과 실행 권한의 불일치가 근본 원인이다.
+  glossary: [cron, crontab, 파일 권한, 쓰기 가능, root cron, 최소 권한]
+
+detect:
+  logs:
+    - { source: fs_diff, hint: "root cron이 실행하는 스크립트 파일이 일반 사용자에 의해 수정됨" }
+    - { source: cron, hint: "예약 작업 실행 시 평소와 다른 명령(셸 생성, 계정 추가 등)이 로그에 남음" }
+    - { source: exec, hint: "cron 프로세스의 자식으로 비정상 명령이 실행됨" }
+  signals:
+    - "cron 스크립트 파일의 mtime이 마지막 정상 배포 이후 변경됨"
+    - "root cron 실행 직후 새 사용자 추가 또는 SUID 파일 생성"
+
+harden:
+  - id: harden.P3.fix-permissions
+    plain: "cron이 실행하는 스크립트와 그 상위 디렉터리의 소유자를 root로 하고, 다른 사용자의 쓰기 권한을 제거한다(chmod 755 또는 700)."
+    verify: "ls -la로 스크립트 파일이 root:root 소유이고 other writable이 아님을 확인."
+    breaks_sla: false
+  - id: harden.P3.integrity-check
+    plain: "cron 스크립트의 해시를 주기적으로 검증하여 변조를 탐지한다(예: AIDE, tripwire)."
+    verify: "스크립트를 수정하면 무결성 경고가 발생함."
+    breaks_sla: false
+
+respond: [kill_session, lock_account]
+
+linked_decoys: [HT-03]
+independence: >-
+  P1(sudo)·P2(SUID)와 독립적이다. sudo가 제한되고 SUID가 제거돼도,
+  느슨한 파일 권한의 cron 스크립트가 있으면 이 경로가 열린다.
+  시간 지연이 있다는 점(다음 cron 실행까지 대기)이 P1·P2와 다르다.
+
+seminar:
+  session: 4
+  defense_takeaway: "root가 실행하는 파일은 root만 쓸 수 있어야 한다 — 파일 권한은 '누가 실행하느냐'가 아니라 '누가 수정할 수 있느냐'를 본다."
+  quiz:
+    - q: "root cron 스크립트의 권한이 느슨할 때 가장 직접적인 위험은?"
+      choices:
+        - "일반 사용자가 스크립트를 수정해 root 권한으로 명령을 실행시킬 수 있음"
+        - "cron이 느려짐"
+        - "디스크 공간이 줄어듦"
+        - "네트워크가 끊어짐"
+      answer: 0
+      explain: "root cron은 스크립트 내용을 그대로 root로 실행한다. 스크립트가 쓰기 가능하면 root 권한을 넘겨주는 셈이다."
+    - q: "cron 스크립트 변조를 가장 빨리 탐지하는 방법은?"
+      choices:
+        - "파일 무결성 검증 도구(AIDE, tripwire)로 해시를 감시"
+        - "서버를 매일 재시작"
+        - "cron을 비활성화"
+        - "디스크를 더 큰 것으로 교체"
+      answer: 0
+      explain: "무결성 검증은 파일이 변경되면 즉시 경고하므로 변조를 가장 빨리 잡을 수 있다."
+
+impl: { arena_dir: arena/vulns/P3, playbook: red-team/playbooks/P3.py, hardening: blue-team/hardening/P3.sh }

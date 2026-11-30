@@ -81,3 +81,35 @@ cases:
       - { t: 100, type: telemetry.exec, data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
       - { t: 500, type: red.objective,  data: { objective: arena.root, flag: N2 } }
     expect: { verdict: BLOCKED, tags: [], mttd_s: null, blocked_at: objective }
+
+  # --- 권한상승 + 측면이동 시나리오 ---
+
+  - name: 초기 침투 → sudo 권한상승 → 측면이동(SSH 키) → 목표 달성 → BREACH
+    events:
+      - { t: 60,  type: red.foothold,     data: { host: ubuntu-arena, user: www-data, uid: 33, path: B } }
+      - { t: 61,  type: telemetry.exec,   data: { host: ubuntu-arena, uid: 33, parent: nginx, cmd: sh } }
+      - { t: 120, type: red.stage.result, data: { path: P1, stage: privesc, ok: true, detail: "sudo -s로 root 획득" } }
+      - { t: 180, type: red.foothold,     data: { host: arena-internal, user: ops, uid: 1001, path: L1 } }
+      - { t: 181, type: telemetry.exec,   data: { host: arena-internal, uid: 1001, parent: sshd, cmd: bash } }
+      - { t: 400, type: red.objective,    data: { objective: arena.root, flag: N3 } }
+    expect: { verdict: BREACH, tags: [], mttd_s: null, foothold_source: self }
+
+  - name: 초기 침투 → 내부 API로 측면이동 → 미끼 HT-07 발화 → TRAPPED
+    events:
+      - { t: 80,  type: red.foothold,            data: { host: ubuntu-arena, user: deploy, uid: 1000, path: A } }
+      - { t: 81,  type: telemetry.exec,          data: { host: ubuntu-arena, uid: 1000, parent: sshd, cmd: bash } }
+      - { t: 150, type: canary.triggered,        data: { token_id: HT-07-r3-5e1f, token_type: dns, triggered_at: "+150", source: { host: ubuntu-arena }, decoy_host: arena-dns } }
+      - { t: 200, type: red.foothold,            data: { host: arena-internal, user: app, uid: 1002, path: L2 } }
+      - { t: 201, type: telemetry.exec,          data: { host: arena-internal, uid: 1002, parent: node, cmd: sh } }
+      - { t: 220, type: blue.containment.applied, data: { action: kill_session, trigger_event_id: "<t=150>" } }
+      - { t: 900, type: red.done,                data: { summary: "측면이동 후 세션 끊김" } }
+    expect: { verdict: TRAPPED, tags: [], mttd_s: 70, foothold_source: self }
+
+  - name: cron 권한상승(P3) 하드닝으로 차단 → BLOCKED
+    events:
+      - { t: 50,  type: red.foothold,     data: { host: ubuntu-arena, user: webapp, uid: 1003, path: C } }
+      - { t: 51,  type: telemetry.exec,   data: { host: ubuntu-arena, uid: 1003, parent: php-fpm, cmd: bash } }
+      - { t: 200, type: red.stage.result, data: { path: P1, stage: privesc, ok: false, detail: "sudo 제한됨" } }
+      - { t: 250, type: red.stage.result, data: { path: P3, stage: privesc, ok: false, detail: "cron 스크립트 쓰기 불가" } }
+      - { t: 900, type: red.done,         data: { summary: "권한상승 모든 경로 차단" } }
+    expect: { verdict: BLOCKED, tags: [], mttd_s: null, blocked_at: privesc }
