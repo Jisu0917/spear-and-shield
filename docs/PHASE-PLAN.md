@@ -5,7 +5,7 @@
 >
 > **Tier**: T1 = 사용자 직접 작성, T2 = Claude 초안 → 사용자 검토, T3 = Claude 구현
 >
-> **현재 상태** (2026-11-30): Phase 0 완료, Phase 1 구현 스레드 생성됨, BUILD-ARENA.md 가이드 준비됨
+> **현재 상태** (2026-11-30): Phase 0 완료, Phase 1 구현 스레드 생성됨, BUILD-ARENA.md 가이드 준비됨, 게임→아레나 방어 동기화 반영됨
 
 ---
 
@@ -112,8 +112,10 @@ curl -sf http://localhost:8080/ | grep -q "Network Diagnostics"
 |---|---|---|---|
 | 2-3a | shield CLI 프레임워크 | `blue-team/shield/` (신규) | `shield defend --round`, `shield respond --round` |
 | 2-3b | 하드닝 스크립트 표준화 | `blue-team/hardening/*.sh` | 현재: 기본 스크립트 있음 → `--check`/`--apply` 플래그 추가, 멱등성 보장 |
-| 2-3c | Containment 스크립트 | `blue-team/containment/*.sh` (신규) | kill_session, lock_account, block_ip, pause_service |
-| 2-3d | 액션 카탈로그 연동 | `blue-team/shield/actions.py` | orchestrator의 `/v1/actions/catalog`에서 허용 액션 조회 → 선택 → `/v1/actions` POST |
+| 2-3c | Containment 기본 4종 | `blue-team/containment/*.sh` (신규) | `kill_session.sh`, `lock_account.sh`, `block_ip.sh`, `pause_service.sh` |
+| 2-3d | Containment 확장 4종 | `blue-team/containment/*.sh` (신규) | `rate_limit.sh`(G-27 DoS), `socket_lock.sh`(G-28 docker.sock), `cron_audit.sh`(G-25 백도어), `key_revoke.sh`(G-25 SSH 키) |
+| 2-3e | Containment 고급 2종 | `blue-team/containment/*.sh` (신규) | `segment_isolate.sh`(횡이동 차단), `privesc_fix.sh`(권한상승 취약점별 수정 — sudo 회수, SUID 제거, docker 그룹 제거 등) |
+| 2-3f | 액션 카탈로그 연동 | `blue-team/shield/actions.py` | orchestrator의 `/v1/actions/catalog`에서 허용 액션 조회 → 선택 → `/v1/actions` POST |
 
 ### 2-4. 캠페인 파일 & round.sh 연동
 
@@ -130,6 +132,7 @@ curl -sf http://localhost:8080/ | grep -q "Network Diagnostics"
 - [ ] Preflight 7가지 검사 모두 실행 (인터넷 차단, docker.sock 독점, 등)
 - [ ] `red-out/r*.jsonl`에 이벤트 기록, verdict-cases.yaml 테스트 벡터 통과
 - [ ] SLA 검사가 서비스 파괴형 하드닝을 거부
+- [ ] containment 10종 스크립트 구현 (`blue-team/containment/`): 기본 4 + 확장 4 + 고급 2
 
 ---
 
@@ -163,14 +166,28 @@ curl -sf http://localhost:8080/ | grep -q "Network Diagnostics"
 | 3-3b | db-backup 카나리 | `arena/vulns/db-backup/` | Phase 1에서 만든 fake MySQL에 연결 시 canary-receiver로 POST |
 | 3-3c | Web 디코이 (선택) | `deception/honeypots/web/` (신규) | 가짜 관리 페이지 — 접속만 해도 카나리 발동 |
 
-### 3-4. Verdict 엔진 확장
+### 3-4. 관제 콘솔 Analysis 모듈 (게임 연동)
+
+> 게임(G-15, G-25)의 로그 판정 메커니즘을 아레나에 도입.
+> 방패가 실시간 로그를 분석하고 판정 유형을 제출하면, orchestrator가 보너스/페널티를 부여한다.
 
 | 단계 | 작업 | 파일 | 설명 |
 |---|---|---|---|
-| 3-4a | TRAPPED 판정 | `orchestrator/lib/verdict.py` | 카나리 발동 + 긴급 대응 성공 → 목표 실패 = TRAPPED |
-| 3-4b | BREACH+DETECTED | `orchestrator/lib/verdict.py` | 카나리 발동(탐지급) but 목표 달성 = BREACH+DETECTED |
-| 3-4c | MTTD 계산 | `orchestrator/lib/verdict.py` | 최초 foothold 시각 ~ 최초 탐지급 카나리 시각 차이 |
-| 3-4d | 미끼 추적 확률 | `red-team/config/follow.yaml` | 미끼별 red_follow_p → 창 행동 결정 |
+| 3-4a | judge_log 엔진 | `blue-team/analysis/judge.py` (신규) | 로그 판정 9유형: `normal`, `scan`, `brute`, `inject`, `privesc`, `dos`, `mitm`, `backdoor`, `docker` |
+| 3-4b | NOISE_POOL 생성 | `blue-team/analysis/noise_pool.py` (신규) | 오탐 테스트용 정상 로그 삽입 (cron 작업, apt 업데이트, health check, SNMP 모니터링) |
+| 3-4c | 로그 중계 SSE | `orchestrator/api.py` | `/v1/stream` 엔드포인트에 arena 로그 실시간 중계 추가 |
+| 3-4d | 판정 보너스/페널티 | `orchestrator/lib/analysis.py` (신규) | 성공: 출발지 IP 10초 공개 + 하드닝 50% 가속, 실패: 4초 쿨다운 |
+| 3-4e | 과잉 대응 검증 | `orchestrator/lib/analysis.py` | 단계 맞춤 대응 검증 — 정찰에 계정 잠금 = 오탐, 횡이동에 비밀번호 회전 = 무효 |
+| 3-4f | auto-responder 확장 | `blue-team/auto-respond/responder.py` | 현재 1가지 → 5+가지 이벤트-대응 매핑 (canary, dos, docker, cron, authkey) |
+
+### 3-5. Verdict 엔진 확장
+
+| 단계 | 작업 | 파일 | 설명 |
+|---|---|---|---|
+| 3-5a | TRAPPED 판정 | `orchestrator/lib/verdict.py` | 카나리 발동 + 긴급 대응 성공 → 목표 실패 = TRAPPED |
+| 3-5b | BREACH+DETECTED | `orchestrator/lib/verdict.py` | 카나리 발동(탐지급) but 목표 달성 = BREACH+DETECTED |
+| 3-5c | MTTD 계산 | `orchestrator/lib/verdict.py` | 최초 foothold 시각 ~ 최초 탐지급 카나리 시각 차이 |
+| 3-5d | 미끼 추적 확률 | `red-team/config/follow.yaml` | 미끼별 red_follow_p → 창 행동 결정 |
 
 ### Phase 3 완료 조건
 
@@ -179,6 +196,10 @@ curl -sf http://localhost:8080/ | grep -q "Network Diagnostics"
 - [ ] BREACH+DETECTED 판정: 카나리 발동 but 목표 달성
 - [ ] MTTD 자동 산출 (초 단위)
 - [ ] 원장 대조: 미등록 토큰 무시, 등록 토큰만 판정에 반영
+- [ ] `judge_log` 9유형 판정 작동: 정답 → IP 공개 + 하드닝 가속, 오답 → 쿨다운
+- [ ] NOISE_POOL 로그가 arena 로그에 섞여 오탐 테스트 가능
+- [ ] 과잉 대응 검증: 단계에 안 맞는 containment → 오답 처리
+- [ ] auto-responder 5+ 이벤트-대응 매핑 작동
 
 ---
 
