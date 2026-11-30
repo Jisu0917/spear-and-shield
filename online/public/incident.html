@@ -44,6 +44,7 @@
 <div class="dock" id="dock" hidden>
   <button class="tool" id="openFiles" type="button"><span>📁</span>파일</button>
   <button class="tool" id="openTerm" type="button"><span>💻</span>터미널</button>
+  <button class="tool" id="openNet" type="button"><span>🗺️</span>네트워크</button>
   <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
 </div>
 
@@ -62,6 +63,13 @@
   <pre id="tout"></pre>
   <div class="chips" id="chips" aria-label="자주 쓰는 명령"></div>
   <form id="tform"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></form>
+</section>
+
+<!-- 네트워크 맵 -->
+<section class="win net" id="winNet" hidden aria-label="네트워크 토폴로지">
+  <header><span>🗺️ 네트워크 토폴로지</span><button class="x" data-close="winNet" type="button" aria-label="닫기">✕</button></header>
+  <svg class="netsvg" id="netsvg" viewBox="0 0 600 200" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="ninfo" id="ninfo"></div>
 </section>
 
 <!-- 관제탑 -->

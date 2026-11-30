@@ -50,12 +50,13 @@ const ATTACK = {
   bruteforce: { id: 'T1110',     nm: '무차별 대입',            ds: '사전/패턴으로 비밀번호를 대입 공격한다. 방어: 계정 잠금, MFA, 로그인 속도 제한.' },
   webdisco:   { id: 'T1083',     nm: '파일·디렉터리 탐색',     ds: '웹 서버의 숨겨진 경로(.env, backup)를 탐색한다. 방어: 불필요 파일 제거, 디렉터리 인덱싱 차단.' },
   initacc:    { id: 'T1078.001', nm: '기본/유출 계정',         ds: '공개된 기본 비밀번호나 유출된 자격증명으로 접속한다. 방어: 기본 비번 변경, 유출 감시.' },
+  lateral:    { id: 'T1021.004', nm: '횡이동 (SSH)',           ds: '이미 침투한 호스트에서 내부 서버로 SSH 접속한다. 방어: 내부 세그먼트 격리, SSH 모니터링.' },
 };
 const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', docker: 'docker' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
   return shuf([correct, ...shuf(pool).slice(0, 2)]);
 }
 function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
@@ -298,28 +299,28 @@ function seedRng(str) { // 문자열 → 결정적 난수
 }
 // 회사 테마 — 이름·사람·말투·잡동사니 파일/정상 신호만 다르다(풀이 구조는 같음)
 const THEMES = [
-  { key: 'shop', ic: '🛒', orgs: ['모아마켓', '달빛상점', '오늘장터'], dir: 'shop', svc: '주문 서버', words: ['Sale', 'Cart', 'Coupon', 'Parcel', 'Deal'],
+  { key: 'shop', ic: '🛒', orgs: ['모아마켓', '달빛상점', '오늘장터'], dir: 'shop', svc: '주문 서버', pivotHost: 'int-db', words: ['Sale', 'Cart', 'Coupon', 'Parcel', 'Deal'],
     foot: [{ u: 'cs', who: '고객센터 한지우 사원' }, { u: 'md', who: '상품기획 오세린 MD' }, { u: 'store', who: '운영팀 김도윤 대리' }],
     targets: [{ u: 'backup', who: '백업 담당 박과장' }, { u: 'deploy', who: '배포 담당 이선임' }, { u: 'batch', who: '정산 담당 최주임' }],
     todo: ['주말 특가 배너 교체', '반품 문의 12건 답장', '택배사 송장 오류 확인'],
     filler: { 'returns.txt': '반품 접수\n#4412 운동화 사이즈 교환\n#4413 머그컵 파손 — 사진 요청함', 'banner.md': '# 배너 시안\n- 블랙프라이데이: 빨강 말고 남색으로\n- 문구 "오늘만 이 가격" 과장 아닌지 법무 확인' },
     web: '<h1>오늘의 특가</h1>', log: 'order-api[812]: 주문 #88213 결제 완료\ncoupon[733]: WELCOME10 사용',
     noise: ['order-api[812]: 주문 #88213 결제 완료 (200)', 'HTTP 200 /static/app.css', 'coupon[733]: 쿠폰 WELCOME10 정상 사용', 'cron[705]: 야간 정산 배치 시작(승인됨)'] },
-  { key: 'hosp', ic: '🏥', orgs: ['새봄병원', '한빛의원', '푸른숲병원'], dir: 'his', svc: '원무 서버', words: ['Ward', 'Chart', 'Nurse', 'Clinic', 'Round'],
+  { key: 'hosp', ic: '🏥', orgs: ['새봄병원', '한빛의원', '푸른숲병원'], dir: 'his', svc: '원무 서버', pivotHost: 'int-his', words: ['Ward', 'Chart', 'Nurse', 'Clinic', 'Round'],
     foot: [{ u: 'desk', who: '원무과 정하늘 사원' }, { u: 'nurse', who: '7병동 윤서아 간호사' }, { u: 'recept', who: '접수창구 강민재 주임' }],
     targets: [{ u: 'backup', who: '전산실 백업 담당 홍계장' }, { u: 'report', who: '통계 담당 문선생' }, { u: 'deploy', who: '외주 유지보수 송기사' }],
     todo: ['야간 접수 마감 확인', '진료비 영수증 재발행 3건', '프린터 토너 신청'],
     filler: { 'shift.txt': '이번 주 당직\n월 정하늘 / 화 윤서아 / 수 강민재\n※ 야간엔 전산실 내선 4401', 'notice.md': '# 공지\n- 금요일 02시 서버 점검\n- 점검 중 접수는 수기 대장으로' },
     web: '<h1>진료 예약</h1>', log: 'his-web[640]: 예약 화면 응답 200\nprinter[221]: 영수증 출력 완료',
     noise: ['his-web[640]: 예약 화면 응답 200', 'printer[221]: 영수증 출력 완료', 'HTTP 200 /health', 'cron[702]: 야간 통계 집계(승인됨)'] },
-  { key: 'game', ic: '🎮', orgs: ['픽셀고래', '달토끼게임즈', '붉은여우스튜디오'], dir: 'game', svc: '빌드 서버', words: ['Patch', 'Boss', 'Quest', 'Loot', 'Raid'],
+  { key: 'game', ic: '🎮', orgs: ['픽셀고래', '달토끼게임즈', '붉은여우스튜디오'], dir: 'game', svc: '빌드 서버', pivotHost: 'int-build', words: ['Patch', 'Boss', 'Quest', 'Loot', 'Raid'],
     foot: [{ u: 'qa', who: 'QA 서지호 테스터' }, { u: 'art', who: '아트팀 민가온 디자이너' }, { u: 'client', who: '클라이언트 개발 조하람' }],
     targets: [{ u: 'build', who: '빌드 담당 남팀장' }, { u: 'deploy', who: '라이브 배포 담당 유선임' }, { u: 'backup', who: '인프라 백업 담당 차과장' }],
     todo: ['보스방 충돌 버그 재현', '패치노트 초안', '점심 회식 인원 취합'],
     filler: { 'bugs.txt': '재현된 버그\n- 3스테이지 벽 뚫림 (10번 중 2번)\n- 상점 가격 0원 표시 → 급함!', 'patchnote.md': '# 1.4.2\n- 보스 체력 10% 하향\n- 고양이 펫 추가' },
     web: '<h1>패치 다운로드</h1>', log: 'build[1190]: 1.4.2-rc3 빌드 성공\nupload[1201]: 패치 파일 업로드 완료',
     noise: ['build[1190]: 1.4.2-rc3 빌드 성공', 'upload[1201]: 패치 파일 업로드 완료', 'HTTP 200 /launcher/version', 'cron[709]: 야간 에셋 백업(승인됨)'] },
-  { key: 'lab', ic: '🔬', orgs: ['한울대 연구실', '바다생명 연구소', '별빛천문 연구실'], dir: 'lab', svc: '실험 데이터 서버', words: ['Sample', 'Thesis', 'Probe', 'Lab', 'Data'],
+  { key: 'lab', ic: '🔬', orgs: ['한울대 연구실', '바다생명 연구소', '별빛천문 연구실'], dir: 'lab', svc: '실험 데이터 서버', pivotHost: 'int-data', words: ['Sample', 'Thesis', 'Probe', 'Lab', 'Data'],
     foot: [{ u: 'intern', who: '학부 인턴 배수아' }, { u: 'grad', who: '석사과정 임도현' }, { u: 'ta', who: '조교 권나래' }],
     targets: [{ u: 'backup', who: '서버 관리 황선배' }, { u: 'batch', who: '분석 작업 담당 노박사' }, { u: 'deploy', who: '랩 홈페이지 담당 표선배' }],
     todo: ['시료 37번 재측정', '랩미팅 발표자료', '냉장고 청소 당번'],
@@ -413,9 +414,14 @@ function caseCore(seed, opt) {
   const dw1 = pick(th.words), dw2 = pick(th.words.filter(w => w !== dw1)), dpw = `${dw1}_${dw2}${10 + Math.floor(rng() * 89)}`;
   const hpUser = pick(['svc-audit', 'monitor', 'test-acc', 'old-admin']);
   const daily = !!(opt && opt.daily), caseNo = daily ? seed.slice(5, 7) + '/' + seed.slice(7, 9) : seed;
+  const pivot = !(opt && opt.cfg) && rng() < 0.4;
+  const pivotHost = pivot ? th.pivotHost : null;
+  const pivotIp = pivot ? '10.66.10.' + (1 + Math.floor(rng() * 254)) : null;
+  const pw3 = pick(th.words), pw4 = pick(th.words.filter(w => w !== pw3));
+  const pivotPw = pivot ? `${pw3.toLowerCase()}-${pw4.toLowerCase()}${10 + Math.floor(rng() * 89)}` : null;
   return { seed, daily, caseNo, th, org, foot, tgt, other, spotK, flawK, flaw: FLAWS[flawK], pw, dpw, hpUser,
     home: '/home/' + foot.u, memoFile: pick(['notes.txt', 'todo.txt', 'handover.txt']), confPath: `/etc/${th.dir}/db.conf`, scriptPath: `/opt/${th.dir}/backup.sh`,
-    noise: () => pick(th.noise), pick };
+    noise: () => pick(th.noise), pick, pivot, pivotHost, pivotIp, pivotPw };
 }
 
 /* ── 창(공격) ── */
@@ -488,17 +494,26 @@ function genCase(seed, opt) {
   }[flawK];
   const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
+  const pivotData = ext && c.pivot ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
+    arenaFsExtra: () => ({
+      home: D({ [foot.u]: { t: 'd', own: foot.u, children: { 'handover.txt': F(foot.u, 'all', `내부 서버 접속 정보\n호스트: ${c.pivotHost} (${c.pivotIp})\n계정: ${foot.u}\n비번: ${c.pivotPw}\n\n※ ubuntu-arena는 경유지입니다. 위 서버로 이동하세요.`) } } }),
+      etc: D({ hostname: F('root', 'all', 'ubuntu-arena'), passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash`) }),
+      tmp: D({}),
+    })
+  } : null;
   const extHints = ext ? ext.hints : {};
-  const allHints = ext ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 5: flaw2 }
-    : { 0: spot0, 1: [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }], 2: flaw2 };
-  const fullChain = ext ? [...ext.chain, SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]] : [SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]];
+  const suHints = [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }];
+  const pivotHints = pivotData ? [{ d: '🔎 ubuntu-arena에 접속했어요! 하지만 여기는 경유지예요. 홈 디렉터리에 내부 서버 접속 정보가 없는지 살펴보세요.' }, { d: `${home}/handover.txt 에 내부 서버(${c.pivotHost}) SSH 접속 정보가 적혀 있어요.` }, { d: `이 명령으로 내부 서버에 접속하세요.`, cmd: `ssh ${foot.u}@${c.pivotHost}` }] : null;
+  const allHints = ext ? (pivotData ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: pivotHints, 4: spot0, 5: suHints, 6: flaw2 } : { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: suHints, 5: flaw2 })
+    : { 0: spot0, 1: suHints, 2: flaw2 };
+  const fullChain = ext ? [...ext.chain, ...(pivotData ? ['lateral'] : []), SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]] : [SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]];
   const fullCodexes = ext ? [...ext.codexes, ...codexes] : codexes;
   return {
     id: 'rx', random: true, daily: c.daily, challenge: !!cfg, code: opt && opt.code, seed, caseNo: c.caseNo, org, side: 'red', lvl: 2, lvlName: cfg ? '도전장' : c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
-    extPhase: ext, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
-    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser+'@ssh' : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser },
+    extPhase: ext, pivotData, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
+    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData },
   };
 }
 
@@ -562,21 +577,36 @@ function genBlueCase(seed, opt) {
     ...stage2noise,
   ];
   const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = FLAW_TECH[flawK] || 'sudo';
+  const latNoise = c.pivot ? mkNoise(noiseN) : [];
+  const stageLat = c.pivot ? [
+    { src: 'suricata', k: 'attack', sev: 'high', ts: T(0), t: `[**] ET POLICY Internal SSH Session [**] [Priority: 2] {TCP} ${tgtIp} → ${c.pivotIp}:22`, ioc: [{ type: 'ip', val: c.pivotIp }] },
+    ...latNoise.slice(0, Math.ceil(latNoise.length / 2)),
+    { src: 'wazuh', k: 'attack', sev: 'critical', ts: T(4), t: `** Alert ${datePre(T(0))} — ${foot.u}가 내부 서버(${c.pivotHost})로 SSH 횡이동 감지`, ioc: [{ type: 'user', val: foot.u }, { type: 'ip', val: c.pivotIp }] },
+    ...latNoise.slice(Math.ceil(latNoise.length / 2)),
+  ] : null;
   const stages = [
     { name: '정찰', tech: 'recon', sig: stage0, q: '지금은 무슨 단계인가요?',
       acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: `${foot.u} 계정 즉시 잠금`, ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: '출발지를 확보했어요. 다음 신호를 주시하세요.' },
     { name: '자격증명 접근', tech: CRED_TECH, sig: stage1, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
       acts: [{ v: 'rotate', t: sp.act(c), ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요 — 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 내부 세션 — IP 차단으론 못 막아요.' }], pass: sp.pass(c) },
+    ...(c.pivot ? [{ name: '횡이동', tech: 'lateral', sig: stageLat, q: '내부 서버로 이동하고 있어요. 어떻게 막을까요?',
+      acts: [{ v: 'segment', t: '내부 네트워크 세그먼트 격리 + SSH 세션 종료', ok: true }, { v: 'rotate', t: '비번 회전', ok: false, why: '이미 내부에서 새 세션을 열었어요 — 비번 회전으론 안 돼요.' }, { v: 'watch', t: '관찰', ok: false, why: '지금 권한상승 직전이에요 — 세그먼트를 끊어야 해요.' }], pass: '내부 네트워크를 격리하고 SSH 세션을 끊었어요.' }] : []),
     { name: '권한 상승', tech: FLW_TECH, sig: stage2, q: 'root가 되기 직전이에요. 마지막 방어는?',
       acts: [{ v: 'fix', t: fl.act(c), ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 세션 안 — 문제는 권한 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람 — 지금 끊어야 해요.' }], pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
   ];
-  const hints = { 0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
+  const latHints = c.pivot ? [{ d: `내부 SSH 세션(${c.pivotHost})이 감지됐어요. 세그먼트를 격리해서 횡이동을 차단하세요.` }, { d: '내부 네트워크 세그먼트 격리 + SSH 세션 종료 — 이 대응을 고르세요.' }] : null;
+  const hints = c.pivot ? {
+    0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
+    1: [{ d: sp.h0(c) + ' 정상 신호(결제·영수증·배포 등)는 건드리지 말고 이 신호만 짚어요.' }, { d: sp.act(c) + ' — 이 대응을 고르세요.' }],
+    2: latHints,
+    3: [{ d: fl.h0(c) + ' 다음이 flag 열람이에요.' }, { d: fl.act(c) + ' — 이 대응으로 끊으세요.' }],
+  } : { 0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
     1: [{ d: sp.h0(c) + ' 정상 신호(결제·영수증·배포 등)는 건드리지 말고 이 신호만 짚어요.' }, { d: sp.act(c) + ' — 이 대응을 고르세요.' }],
     2: [{ d: fl.h0(c) + ' 다음이 flag 열람이에요.' }, { d: fl.act(c) + ' — 이 대응으로 끊으세요.' }] };
   return {
     id: 'bx', random: true, daily: c.daily, seed, caseNo: c.caseNo, org, side: 'blue', lvl: 2, lvlName: c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 관제 당번이에요. 창이 ${foot.u} 계정으로 들어왔어요. 정상 신호 사이에서 공격만 짚어 단계마다 올바른 방어로 막으세요.`,
-    rise: 2, stages, hints, codexes: ['detect', 'respond'], chain: ['recon', { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`, sol: { spot: spotK, flaw: flawK },
+    rise: 2, stages, hints, codexes: ['detect', 'respond'], chain: ['recon', { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], ...(c.pivot ? ['lateral'] : []), flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: c.pivot ? `${SPOTS[spotK]} 노출 차단 → 횡이동 격리 → ${FLAWS[flawK].nm} 제거` : `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`, pivotInfo: c.pivot ? { host: c.pivotHost, ip: c.pivotIp } : null, sol: { spot: spotK, flaw: flawK, pivot: c.pivot },
   };
 }
 
@@ -799,7 +829,7 @@ const HOW = {
   blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
-function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); }
+function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ubuntu-arena'; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -849,32 +879,118 @@ function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60
 
 /* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
 const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취'];
-function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
+function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
 const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
-const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'linpeas', 'linenum', 'getfacl'];
+const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'ps aux', 'crontab -l', 'env', 'docker ', 'linpeas', 'help'];
+function buildNet(m) {
+  const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
+  const pd = m.pivotData, pi = m.pivotInfo;
+  const tgtIp = ext && m.extPhase ? m.extPhase.ip : '10.66.1.50';
+  const nodes = [
+    { id: 'kali', lbl: blue ? 'attacker' : 'kali', ic: blue ? '💀' : '💻', ip: '10.66.0.9', x: 60, y: 100, dsc: 0, cmp: 0, own: 0 },
+    { id: 'fw', lbl: '방화벽', ic: '🧱', ip: '10.66.0.1', x: 200, y: 100, dsc: blue ? 0 : 1, cmp: -1, own: -1 },
+    { id: 'arena', lbl: 'ubuntu-arena', ic: '🖥️', ip: tgtIp, x: pv ? 340 : 380, y: 100, dsc: blue ? 0 : 1, cmp: blue ? 1 : (ext ? 3 : 0), own: pv ? -1 : 99 },
+  ];
+  const edges = [{ from: 'kali', to: 'fw' }, { from: 'fw', to: 'arena' }];
+  if (pv) {
+    const pvH = pd ? pd.host : (pi ? pi.host : 'int-srv');
+    const pvIp = pd ? pd.ip : (pi ? pi.ip : '10.66.10.?');
+    nodes.push({ id: 'pivot', lbl: pvH, ic: '🗄️', ip: pvIp, x: 500, y: 100, dsc: blue ? 1 : 3, cmp: blue ? 2 : 4, own: 99 });
+    edges.push({ from: 'arena', to: 'pivot' });
+  }
+  return { nodes, edges };
+}
+function renderNet(net) {
+  const svg = byId('netsvg'), W = net.nodes.length > 3 ? 600 : 460;
+  svg.setAttribute('viewBox', `0 0 ${W} 200`);
+  let html = '';
+  net.edges.forEach(e => {
+    const a = net.nodes.find(n => n.id === e.from), b = net.nodes.find(n => n.id === e.to);
+    html += `<line class="nedge" data-from="${e.from}" data-to="${e.to}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+  });
+  net.nodes.forEach(n => {
+    html += `<g class="nnode" data-id="${n.id}" transform="translate(${n.x},${n.y})"><circle r="30"/><text class="nic" text-anchor="middle" dy="-2">${n.ic}</text><text class="nlbl" text-anchor="middle" dy="20">${esc(n.lbl)}</text><text class="nip" text-anchor="middle" dy="34">${esc(n.ip)}</text></g>`;
+  });
+  svg.innerHTML = html;
+  svg.querySelectorAll('.nnode').forEach(g => g.addEventListener('click', () => {
+    const nd = net.nodes.find(n => n.id === g.dataset.id);
+    if (nd) byId('ninfo').textContent = `${nd.ic} ${nd.lbl} (${nd.ip})`;
+  }));
+}
+function updateNet() {
+  if (!M || !M.net) return;
+  const progress = M.def.side === 'red' ? (M.goal || 0) : (M.stageI || 0);
+  M.net.nodes.forEach(nd => {
+    const g = byId('netsvg').querySelector(`[data-id="${nd.id}"]`);
+    if (!g) return;
+    const disc = nd.dsc >= 0 && progress >= nd.dsc;
+    const comp = nd.cmp >= 0 && progress >= nd.cmp;
+    const own = nd.own === 99 ? M.won : (nd.own >= 0 && progress >= nd.own);
+    g.classList.toggle('discovered', disc && !comp && !own);
+    g.classList.toggle('compromised', comp && !own);
+    g.classList.toggle('owned', own);
+  });
+  M.net.edges.forEach(e => {
+    const ln = byId('netsvg').querySelector(`[data-from="${e.from}"][data-to="${e.to}"]`);
+    if (!ln) return;
+    const src = M.net.nodes.find(n => n.id === e.from);
+    const dst = M.net.nodes.find(n => n.id === e.to);
+    const srcUp = src && ((src.cmp >= 0 && progress >= src.cmp) || (src.own === 99 ? M.won : (src.own >= 0 && progress >= src.own)));
+    const dstDisc = dst && dst.dsc >= 0 && progress >= dst.dsc;
+    const dstComp = dst && dst.cmp >= 0 && progress >= dst.cmp;
+    ln.classList.toggle('active', srcUp && dstDisc && !dstComp);
+    ln.classList.toggle('breached', dstComp);
+  });
+}
+function enterPivot() {
+  const m = M.def, pd = m.pivotData;
+  M.hostname = pd.host; M.onArena = false;
+  M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
+  if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
+  M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
+  CMDS = CMDS_INT;
+  byId('chips').innerHTML = CHIPS_INT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  byId('winFiles').querySelector('header span').textContent = '📁 파일 · ' + pd.host;
+  byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ' + pd.host;
+  byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@${pd.host} 에 들어왔어요.`, 'g');
+  byId('tout').innerHTML += line(`${pd.host} 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.`, 'g');
+  setPrompt(); renderFiles(M.pwd);
+  if (innerWidth > 760) openWin('winFiles');
+  toast('🔓 내부 서버 접속! 이제 root까지의 길을 찾으세요');
+  redGoal(3); updateNet();
+}
 function enterInternal(m) {
-  M.phase = 'int'; M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.phase = 'int'; M.hostname = 'ubuntu-arena'; M.onArena = !!M.pivot;
+  const fsExtra = M.pivot && m.pivotData ? m.pivotData.arenaFsExtra() : m.fsExtra();
+  M.fs = { t: 'd', own: 'root', children: baseFS(fsExtra) };
   M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
   if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
   M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
   CMDS = CMDS_INT;
   byId('openFiles').hidden = false;
-  byId('chips').innerHTML = CHIPS_INT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  byId('chips').innerHTML = (M.pivot ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT).map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@ubuntu-arena 에 들어왔어요.`, 'g');
-  byId('tout').innerHTML += line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
+  if (M.pivot) byId('tout').innerHTML += line('ubuntu-arena는 경유 서버예요. 내부 서버로 이동할 단서를 찾으세요. help 로 명령 확인.', 'g');
+  else byId('tout').innerHTML += line('ubuntu-arena 훈련 셸. help 로 명령을 확인하세요. 목표: root가 되어 /root/flag.txt 를 cat.', 'g');
   setPrompt(); renderFiles(M.pwd);
   if (innerWidth > 760) openWin('winFiles');
-  toast('🔓 서버 접속 완료! 이제 root까지의 길을 찾으세요');
+  updateNet();
+  toast(M.pivot ? '🔓 경유 서버 접속! 내부 서버로의 단서를 찾으세요' : '🔓 서버 접속 완료! 이제 root까지의 길을 찾으세요');
 }
 function startRed(m) {
   M.hist = []; M.hi = 0; M.won = false; M.lost = false;
   M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK;
+  M.pivot = !!m.pivotData;
   byId('openSoc').hidden = true; byId('openTerm').hidden = false;
+  if (m.extPhase) {
+    M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
+  } else { M.net = null; byId('openNet').hidden = true; }
   byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(0); renderGoals(redGoals(), 0); setRings(goalN()); ringTint(0xf2b33d); updateGuide();
   byId('tin').type = 'text'; byId('tin').value = '';
   if (m.extPhase) {
@@ -904,6 +1020,7 @@ function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs
 function redGoal(i) {
   if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal); M.trace = Math.max(0, M.trace - 5); SFX.brk();
   if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
+  if (M.net) updateNet();
 }
 function resolve(path) { // 절대경로 노드 반환
   const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
@@ -921,7 +1038,7 @@ function canWrite(dp, dn) { return M.user === 'root' || dn.own === M.user || dp 
 function onRead(path, node, asRoot) { // 파일을 실제로 읽었을 때: 목표 진행 판정
   if (!M || M.won || M.lost || (!asRoot && !canRead(node))) return;
   if (path === '/root/flag.txt' || path === '/tmp/flag.txt') { M.won = true; winRed(); return; }
-  const credGoal = M.def.extPhase ? 3 : 0;
+  const credGoal = M.def.extPhase ? (M.pivot ? 4 : 3) : 0;
   if (M.goal <= credGoal && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(credGoal);
 }
 // 파일 탐색기
@@ -952,7 +1069,7 @@ byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmd
 function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
 // 터미널
 function line(s, cls) { return `<span class="${cls || ''}">${s}</span>\n`; }
-function setPrompt() { if (M.phase === 'ext') { byId('tprompt').textContent = 'kali@attacker:~$ '; return; } const tag = M.user === 'root' ? '#' : '$'; byId('tprompt').textContent = `${M.user}@ubuntu-arena:${M.pwd}${tag}`; }
+function setPrompt() { if (M.phase === 'ext') { byId('tprompt').textContent = 'kali@attacker:~$ '; return; } const tag = M.user === 'root' ? '#' : '$'; const hn = M.hostname || 'ubuntu-arena'; byId('tprompt').textContent = `${M.user}@${hn}:${M.pwd}${tag}`; }
 function tprint(s, cls) { const o = byId('tout'); o.innerHTML += (cls ? line(esc(s), cls) : esc(s) + '\n'); o.scrollTop = o.scrollHeight; }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
@@ -1255,14 +1372,15 @@ function exec(cmd) {
   else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
   else if (c === 'rm') { const a = rest.filter(x => !x.startsWith('-')).join(' '), rec = rest.some(x => /^-.*r/i.test(x)); if (!a) return out('rm: 지울 것을 적어주세요', 'e'); const p = abspath(a), [dp, nm] = parentOf(p), dn = resolve(dp), n = resolve(p); if (!n || !dn) out(`rm: ${a}: 그런 파일이 없습니다`, 'e'); else if (!n.mine) out(`rm: ${a}: 훈련 보호 — 원래 있던 파일은 지울 수 없어요`, 'w'); else if (n.t === 'd' && !rec) out(`rm: ${a}: 디렉터리입니다 (rm -r 로 지워요)`, 'e'); else { delete dn.children[nm]; if (M.pwd === p || M.pwd.startsWith(p + '/')) { M.pwd = dp; setPrompt(); } refreshFiles(); } }
   else if (c === 'exit') { if (M.ustack.length) { M.user = M.ustack.pop(); setPrompt(); refreshFiles(); out(`${M.user} 계정으로 돌아왔어요.`, 'g'); } else out('exit: 훈련 셸은 닫히지 않아요. 나가려면 왼쪽의 임무 포기.', 'w'); }
-  else if (c === 'su') { const u = arg.trim() || 'root'; const def = M.def.users[u];
+  else if (c === 'su') { if (M.onArena) { out('su: 경유 서버에서는 su가 필요 없어요. 내부 서버로 이동할 단서를 찾으세요.', 'w'); return; } const u = arg.trim() || 'root'; const def = M.def.users[u];
     if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
     if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => {
       if (pw === def.pw && def.trap) { M.trapped = true; out('🍯 미끼(허니팟) 계정이에요! 이 계정은 방패가 감시 중 — 접속하자마자 경보가 울렸어요. 추적도가 크게 올랐어요.\n→ 진짜 단서는 "임시로 넘겨받은" 계정이에요. 파일의 주인·용도를 다시 보세요.', 'e'); noise(24); return; }
-      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); const g0 = M.def.extPhase ? 3 : 0; redGoal(g0); redGoal(g0 + 1); return; }
+      if (pw === def.pw) { M.ustack.push(M.user); M.user = u; setPrompt(); refreshFiles(); out(`${u} 계정으로 전환했어요.`, 'g'); const g0 = M.def.extPhase ? (M.pivot ? 4 : 3) : 0; redGoal(g0); redGoal(g0 + 1); return; }
       if (M.decoys && M.decoys.has(pw)) { M.trapped = true; out('🍯 미끼에 걸렸어요! 방패가 심어 둔 가짜 비번이에요 — 쓰는 순간 경보가 울리고 추적도가 크게 올랐어요.\n→ 찾은 비번이 진짜인지(파일의 주인·위치·용도) 늘 의심하세요.', 'e'); noise(22); return; }
       out('su: 인증 실패', 'e'); noise(7); }); }
   else if (c === 'sudo') {
+    if (M.onArena) { out('sudo: 경유 서버에서는 필요 없어요. 먼저 내부 서버로 이동하세요.', 'w'); return; }
     if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
     const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
     if (!sub) return out('sudo: 사용법 — sudo -l 또는 sudo <명령>', 'e');
@@ -1277,8 +1395,8 @@ function exec(cmd) {
   else if (c === 'netstat' || c === 'ss') { out('State   Recv-Q  Send-Q  Local Address:Port  Peer Address:Port\nLISTEN  0       128     0.0.0.0:22           0.0.0.0:*\nLISTEN  0       128     0.0.0.0:80           0.0.0.0:*\nESTAB   0       0       10.0.0.5:22          10.0.0.1:48210'); }
   else if (c === 'env') { out('HOME=/home/' + M.user + '\nUSER=' + M.user + '\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nTERM=xterm-256color\nLANG=ko_KR.UTF-8'); }
   else if (c === 'crontab') { if (rest[0] === '-l') { const sp = resolve('/var/spool/cron/crontabs/' + M.user); if (sp) out(sp.content); else { const rsp = resolve('/var/spool/cron/crontabs/root'); out(M.user === 'root' && rsp ? rsp.content : 'no crontab for ' + M.user); } } else out('crontab: 사용법 — crontab -l (현재 사용자의 cron 보기)', 'e'); }
-  else if (c === 'uname') out('Linux ubuntu-arena 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux');
-  else if (c === 'hostname') out('ubuntu-arena');
+  else if (c === 'uname') out('Linux ' + (M.hostname || 'ubuntu-arena') + ' 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux');
+  else if (c === 'hostname') out(M.hostname || 'ubuntu-arena');
   else if (c === 'df') out('Filesystem     Size  Used Avail Use% Mounted on\n/dev/sda1       40G   12G   26G  32% /\ntmpfs          2.0G     0  2.0G   0% /tmp');
   else if (c === 'mount') out('/dev/sda1 on / type ext4 (rw,relatime)\ntmpfs on /tmp type tmpfs (rw,nosuid,nodev)' + (resolve('/var/run/docker.sock') ? '\n/var/run/docker.sock on /var/run/docker.sock type socket' : ''));
   else if (c === 'last') out(M.user + '  pts/0  10.0.0.1  ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + '  still logged in\nroot     pts/1  10.0.0.1  ' + new Date(Date.now() - 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' - ' + new Date(Date.now() - 1800000).toISOString().slice(0, 13).replace('T', ':') + '\nreboot   system boot  5.15.0-91-generic');
@@ -1288,9 +1406,10 @@ function exec(cmd) {
   else if (c === 'strings') { if (!arg) return out('strings: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`strings: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('strings: 허가 거부', 'e'); noise(4); } else { out(n.content.split('\n').filter(l => l.length >= 4).join('\n')); onRead(p, n); } }
   else if (c === 'base64') { if (!arg) return out('base64: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`base64: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('base64: 허가 거부', 'e'); noise(4); } else { try { out(btoa(n.content)); } catch (_) { out(btoa(unescape(encodeURIComponent(n.content)))); } onRead(p, n); } }
   else if (c === 'getfacl') { if (!arg) return out('getfacl: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`getfacl: ${arg}: 그런 파일이 없습니다`, 'e'); else { const o = n.own || 'root'; out(`# file: ${p}\n# owner: ${o}\n# group: ${o}\nuser::rw-\ngroup::r--\nother::${n.read === 'all' ? 'r--' : '---'}`); } }
+  else if (c === 'ssh') { if (!M.pivot || !M.def.pivotData) return out('ssh: 명령을 찾을 수 없습니다. help 를 보세요.', 'e'); const mt = arg.match(/^(\S+)@(\S+)/); if (!mt) return out('ssh: 사용법 — ssh <user>@<host>', 'e'); const su = mt[1], sh = mt[2], pd = M.def.pivotData; if (sh !== pd.host && sh !== pd.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e'); if (su !== M.def.start.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey,password)`, 'e'); askPw(`${su}@${sh}'s password: `, pw => { if (pw === pd.sshPw) { enterPivot(); } else { out('Permission denied, please try again.', 'e'); noise(5); } }); }
   else if (c === 'docker') { if (!M.def.users[M.user] || !M.def.users[M.user].docker) { out('docker: 허가 거부 — docker 그룹에 속해 있지 않습니다', 'e'); noise(3); } else if (rest[0] === 'ps') out('CONTAINER ID  IMAGE   COMMAND  STATUS\n(실행 중인 컨테이너 없음)'); else if (rest[0] === 'images') out('REPOSITORY  TAG     IMAGE ID      SIZE\nalpine      latest  a24bb4013296  5.57MB'); else if (rest[0] === 'run' && arg.includes('-v') && arg.includes('/root')) { const catM = arg.match(/cat\s+([^\s]+)/); if (catM) { const mp = arg.match(/-v\s+(\S+):(\S+)/); if (mp) { const hostPath = mp[1], contPath = mp[2], target = (catM[1] || '').replace(contPath, hostPath); const n = resolve(target); if (n && n.t === 'f') { out(n.content); onRead(target, n, true); } else out(`cat: ${catM[1]}: No such file or directory`, 'e'); } else out('docker: 잘못된 볼륨 마운트 형식', 'e'); } else out('docker: run 에 실행할 명령을 적어주세요', 'e'); } else out('docker: 사용법 — docker ps · docker images · docker run -v <호스트경로>:<컨테이너경로> <이미지> <명령>', 'e'); }
   else if (c === 'viewer' || cmd.startsWith('/usr/local/bin/viewer')) { const viewArg = c === 'viewer' ? arg : rest.slice(rest.indexOf('viewer') + 1).join(' '); if (!viewArg) return out('viewer: 파일을 적어주세요', 'e'); const vn = resolve('/usr/local/bin/viewer'); if (!vn || !vn.suid) { out('viewer: 명령을 찾을 수 없습니다', 'e'); return; } const p = abspath(viewArg), n = resolve(p); if (!n || n.t !== 'f') out(`viewer: ${viewArg}: 그런 파일이 없습니다`, 'e'); else { out(n.content); onRead(p, n, true); } }
-  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ubuntu-arena', '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScript = cronRoot.content.match(/\S+\.sh/); if (cronScript) { const sn = resolve(cronScript[0]); if (sn && sn.writable) lines.push('  ⚠ ' + cronScript[0] + ' — 쓰기 가능!'); } lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } out(lines.join('\n'), 'w'); }
+  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScript = cronRoot.content.match(/\S+\.sh/); if (cronScript) { const sn = resolve(cronScript[0]); if (sn && sn.writable) lines.push('  ⚠ ' + cronScript[0] + ' — 쓰기 가능!'); } lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } out(lines.join('\n'), 'w'); }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경로
@@ -1363,6 +1482,9 @@ function startBlue(m) {
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   M.iocs = []; M.corrBonus = false;
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
+  if (m.sol && m.sol.pivot) {
+    M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
+  } else { M.net = null; byId('openNet').hidden = true; }
   byId('meterLbl').textContent = '침투도'; setMeter(0); setRings(3); ringTint(0x4fb3e8);
   byId('slog').innerHTML = ''; byId('sioc').hidden = true; byId('siocList').innerHTML = '';
   byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
@@ -1376,6 +1498,7 @@ function enterStage(i) {
   M.stageI = i; M.answered = false; M.arrived = false; M.flagged = 0; M.need = st.sig.filter(s => s.k === 'attack').length;
   M.corrBonus = false;
   renderGoals(m.stages.map(s => s.name), i); updateGuide(); byId('hintBox').hidden = true;
+  if (M.net) updateNet();
   byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
   byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
   const log = byId('slog'); log.querySelectorAll('.sline').forEach(el => el.classList.add('old'));
@@ -1513,7 +1636,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -1528,10 +1651,11 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
+byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.blip(); if (w.hidden) { openWin('winNet'); if (M && M.net) { renderNet(M.net); updateNet(); } } else { w.hidden = true; syncDock(); } });
 
 /* ───────── 전리품 ───────── */
 function renderTrophy() {
@@ -1564,6 +1688,6 @@ function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
-  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
+  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
