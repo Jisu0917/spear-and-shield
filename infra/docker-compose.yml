@@ -57,6 +57,39 @@ services:
     volumes:
       - ../catalog:/app/catalog:ro
 
+  # --- 디코이 레이어 ---
+
+  files:
+    build:
+      context: ../deception/honeypots/ssh-honeypot
+    hostname: files
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.31
+    environment:
+      CANARY_RECEIVER_URL: "http://10.66.10.40:8000"
+    profiles:
+      - deception
+
+  canary-receiver:
+    build:
+      context: ../deception/canary-receiver
+    hostname: cdn-assets
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.40
+      control-net:
+        ipv4_address: 10.66.0.40
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
+  # --- 공격 팀 ---
+
   red-team:
     build:
       context: ../red-team

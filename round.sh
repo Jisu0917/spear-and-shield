@@ -5,6 +5,7 @@
 #   ./round.sh attack A        Path A 공격 실행
 #   ./round.sh harden A        Path A 하드닝 적용
 #   ./round.sh replay A        Path A 재공격 (하드닝 검증)
+#   ./round.sh explore         Post-foothold 탐색 (디코이 발동 테스트)
 #   ./round.sh status          현재 라운드 상태
 #   ./round.sh down            인프라 종료
 set -euo pipefail
@@ -23,7 +24,12 @@ case "${1:-help}" in
         echo "=== 아레나 기동 ==="
         $COMPOSE -p "$PROJECT" up -d redis ubuntu-arena orchestrator
         echo "redis, ubuntu-arena, orchestrator 시작됨"
-        echo "ubuntu-arena SSH 준비 대기..."
+
+        echo "디코이 레이어 기동..."
+        $COMPOSE -p "$PROJECT" --profile deception up -d files canary-receiver
+        echo "files(SSH honeypot), canary-receiver 시작됨"
+
+        echo "서비스 준비 대기..."
         sleep 3
         echo "ready."
         ;;
@@ -94,6 +100,21 @@ case "${1:-help}" in
         echo "=== 재공격 완료 ==="
         ;;
 
+    explore)
+        CAMPAIGN=$($REDIS_CMD GET sas:current_campaign 2>/dev/null | tr -d '"' || echo "unknown")
+        ROUND=$($REDIS_CMD GET sas:current_round 2>/dev/null | tr -d '"' || echo "0")
+
+        echo "=== Post-foothold 탐색 (디코이 발동 테스트) ==="
+        $COMPOSE -p "$PROJECT" run --rm \
+            -e "CAMPAIGN_ID=$CAMPAIGN" \
+            -e "ROUND_NUM=$ROUND" \
+            --entrypoint "python -m playbooks.explore" \
+            red-team || true
+
+        echo "=== 탐색 완료 — verdict 확인 ==="
+        ctrl_publish "{\"cmd\":\"round.verdict\",\"campaign\":\"$CAMPAIGN\",\"round\":$ROUND}"
+        ;;
+
     status)
         echo "=== 아레나 상태 ==="
         $COMPOSE -p "$PROJECT" ps
@@ -116,6 +137,7 @@ case "${1:-help}" in
         echo "  attack <PATH>   공격 실행 (예: attack A)"
         echo "  harden <PATH>   하드닝 적용 (예: harden A)"
         echo "  replay <PATH>   재공격 (하드닝 검증)"
+        echo "  explore         Post-foothold 탐색 (디코이 발동)"
         echo "  status          현재 상태"
         echo "  down            인프라 종료"
         exit 1
