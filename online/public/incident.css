@@ -97,7 +97,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nedge.breached{stroke:var(--red);stroke-dasharray:none;stroke-width:2.5;animation:none}
 @keyframes edgepulse{0%,100%{opacity:1}50%{opacity:.4}}
 .ninfo{padding:8px 12px;font-size:12px;color:var(--muted);min-height:28px;border-top:1px solid var(--line)}
-
 .sfilter{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;flex:none}
 .sfilter::-webkit-scrollbar{display:none}
 .sfilter button{flex:none;border:1px solid var(--line);background:none;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
