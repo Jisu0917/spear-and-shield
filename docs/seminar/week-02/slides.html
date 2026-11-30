@@ -537,7 +537,10 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
         <p style="color:var(--fg-dim); font-size:0.9rem">웹 서버 계정(<code>www-data</code>)이 셸이나 스크립트 해석기를 <strong>자식 프로세스</strong>로 띄우는 것 — 평소에는 일어나지 않는 일</p>
       </div>
     </div>
-    <div class="gap" style="margin-top:0.5rem">⏳ 세부 설계 스레드에서 샘플 로그 스니펫 형식 확정 대기 중</div>
+    <div class="card" style="margin-top:0.5rem; background:var(--code-bg); font-family:var(--font-mono); font-size:0.72rem; line-height:1.6; overflow-x:auto; white-space:pre; padding:1rem">GET /status?ip=10.66.0.10        → <span class="success">정상</span>
+GET /status?ip=8.8.8.8<span class="danger">;id</span>        → <span class="danger">세미콜론 — 명령 구분자</span>
+GET /status?ip=127.0.0.1<span class="danger">|cat+/etc/passwd</span> → <span class="danger">파이프 — 출력 리다이렉트</span>
+GET /status?ip=<span class="danger">$(whoami)</span>        → <span class="danger">명령 치환</span></div>
     <div class="instructor-note">
       detect.logs 기반. 시연에서 발생한 로그를 함께 읽으며 토론.
       "www-data가 /bin/sh를 실행한 기록이 보이면 무슨 뜻인가?"
@@ -643,20 +646,85 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 15: [GAP] 경보 JSON 예시 -->
+  <!-- SLIDE 15: 경보 JSON 예시 — HT-02 -->
   <div class="slide" data-slide="15">
     <div>
       <h2>경보는 어떻게 생겼나?</h2>
+      <p class="subtitle">HT-02 발화 — 가짜 DB 자격증명 사용</p>
     </div>
-    <div class="gap">⏳ 세부 설계 스레드에서 HT-02/HT-04 카나리 경보 JSON 예시 대기 중</div>
+    <div class="two-col">
+      <div class="card" style="background:var(--code-bg); font-family:var(--font-mono); font-size:0.7rem; line-height:1.5; overflow-x:auto; white-space:pre; padding:0.75rem">{
+  "event": "<span class="danger">canary.triggered</span>",
+  "token_id": "HT-02-r2-a1b2",
+  "token_type": "<span class="accent">credential</span>",
+  "triggered_at": "09:05:17Z",
+  "source.ip": "10.66.10.10",
+  "decoy_host": "db-backup",
+  "detail": {
+    "protocol": "mysql",
+    "username": "<span class="danger">webapp_prod</span>"
+  }
+}</div>
+      <div style="display:flex; flex-direction:column; gap:0.5rem">
+        <div class="card" style="font-size:0.85rem">
+          <span class="signal-tag signal-detection" style="margin-bottom:0.4rem">detection</span>
+          <p style="margin-top:0.4rem"><strong>token_type: credential</strong><br>공격자가 자격증명을 발견하고 <em>사용했다</em></p>
+        </div>
+        <div class="card" style="font-size:0.85rem">
+          <p><strong>username: webapp_prod</strong><br>.env에 심어 둔 가짜 계정을 그대로 씀</p>
+        </div>
+        <div class="card" style="font-size:0.85rem">
+          <p><strong>셸 획득 후 5분 17초</strong> 만에 .env를 뒤짐</p>
+        </div>
+      </div>
+    </div>
     <div class="instructor-note">
-      canary-receiver 이벤트 스키마가 확정되면 여기에 샘플 JSON을 넣는다.
-      학생들이 "실제 경보가 어떻게 생겼는지" 볼 수 있게.
+      catalog/samples/B-alerts.yaml 기반.
+      "블루팀이 이 경보를 받으면 무엇을 알 수 있나?" 토론 유도.
+      MTTD 측정 기준점: planted_at → triggered_at.
     </div>
   </div>
 
-  <!-- SLIDE 16: 활동 — 토론 -->
+  <!-- SLIDE 16: 경보 JSON 예시 — HT-04 -->
   <div class="slide" data-slide="16">
+    <div>
+      <p class="subtitle">HT-04 발화 — 히스토리 브레드크럼</p>
+    </div>
+    <div class="two-col">
+      <div class="card" style="background:var(--code-bg); font-family:var(--font-mono); font-size:0.7rem; line-height:1.5; overflow-x:auto; white-space:pre; padding:0.75rem">{
+  "event": "<span class="danger">canary.triggered</span>",
+  "token_id": "HT-04-r2-c3d4",
+  "token_type": "<span class="accent">breadcrumb</span>",
+  "triggered_at": "09:06:42Z",
+  "source.ip": "10.66.10.10",
+  "decoy_host": "arena-dns",
+  "detail": {
+    "query_type": "A",
+    "queried_domain": "<span class="danger">files.arena.internal</span>"
+  }
+}</div>
+      <div style="display:flex; flex-direction:column; gap:0.5rem">
+        <div class="card" style="font-size:0.85rem">
+          <span class="signal-tag signal-observation" style="margin-bottom:0.4rem">observation</span>
+          <p style="margin-top:0.4rem"><strong>token_type: breadcrumb</strong><br>공격자가 히스토리를 뒤지고 <em>탐색 중</em></p>
+        </div>
+        <div class="card" style="font-size:0.85rem">
+          <p><strong>files.arena.internal</strong><br>내부 파일 서버로 이동하려는 측면이동 징후</p>
+        </div>
+        <div class="card" style="font-size:0.85rem">
+          <p>HT-02 → HT-04 간격: <strong>1분 25초</strong><br>같은 공격자가 체계적으로 정찰 중</p>
+        </div>
+      </div>
+    </div>
+    <div class="instructor-note">
+      HT-02(09:05:17) → HT-04(09:06:42) 시간순 비교.
+      "두 경보를 조합하면 공격자의 행동 패턴을 어떻게 재구성할 수 있나?"
+      다음 예상: files 호스트 SSH 시도 → HT-03 발화 가능 (5회차 측면이동 주제 예고).
+    </div>
+  </div>
+
+  <!-- SLIDE 17: 활동 — 토론 -->
+  <div class="slide" data-slide="17">
     <div>
       <p class="subtitle">⑤ 활동 · 15분</p>
       <h2>토론: 방어자라면?</h2>
@@ -679,8 +747,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 17: 사후 퀴즈 -->
-  <div class="slide" data-slide="17">
+  <!-- SLIDE 18: 사후 퀴즈 -->
+  <div class="slide" data-slide="18">
     <div>
       <p class="subtitle">⑥ 사후 퀴즈 · 5분</p>
       <h2>다시 한 번, 같은 문제</h2>
@@ -692,8 +760,8 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
     </div>
   </div>
 
-  <!-- SLIDE 18: 정리 -->
-  <div class="slide" data-slide="18">
+  <!-- SLIDE 19: 정리 -->
+  <div class="slide" data-slide="19">
     <div>
       <h2>오늘의 한 줄</h2>
     </div>
@@ -720,7 +788,7 @@ ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4re
 <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
 <div class="nav">
   <button id="prevBtn" aria-label="이전 슬라이드">‹</button>
-  <span id="slideNum">1 / 19</span>
+  <span id="slideNum">1 / 20</span>
   <button id="nextBtn" aria-label="다음 슬라이드">›</button>
 </div>
 <div class="key-hint"><kbd>←</kbd> <kbd>→</kbd> 이동 · <kbd>S</kbd> 강의자 노트</div>
