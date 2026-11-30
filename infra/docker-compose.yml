@@ -1,5 +1,5 @@
-# 창과 방패 — Phase 2 Full Paths (A ~ L2)
-# 사용법: cd infra && docker-compose up -d redis ubuntu-arena orchestrator
+# 창과 방패 — Phase 2 Full Paths (A ~ N3)
+# 사용법: cd infra && docker-compose up -d redis ubuntu-arena orchestrator dashboard
 #         ../round.sh attack A
 
 networks:
@@ -64,6 +64,23 @@ services:
       REDIS_HOST: "10.66.0.10"
     volumes:
       - ../catalog:/app/catalog:ro
+
+  # --- 스코어보드 대시보드 ---
+
+  dashboard:
+    build:
+      context: ../dashboard
+    hostname: dashboard
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.5
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
 
   # --- 디코이 레이어 ---
 
