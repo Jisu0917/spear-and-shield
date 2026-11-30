@@ -163,8 +163,8 @@ const RED = [
         'http://ubuntu-arena': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
         'http://10.66.2.55/': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
         'http://10.66.2.55': { body: '<h1>빌드 서버</h1><p>운영: ops팀 / deploy 담당</p><footer>관리자: ops, deploy</footer>', reveals: true },
-        'http://ubuntu-arena/.env': { body: 'DB_HOST=10.66.10.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
-        'http://10.66.2.55/.env': { body: 'DB_HOST=10.66.10.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
+        'http://ubuntu-arena/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
+        'http://10.66.2.55/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
       },
     },
     start: { user: 'ops', pwd: '/home/ops' },
@@ -174,7 +174,7 @@ const RED = [
         ops: { t: 'd', own: 'ops', children: { 'readme.txt': F('ops', 'all', 'db 접속은 /etc/arena/db.conf 참고. 배포는 deploy 계정이 함.') } },
         deploy: { t: 'd', own: 'deploy', children: { 'deploy.sh': F('deploy', 'all', '#!/bin/sh\n# 배포 스크립트\nmysql -u app -p"$DB_PASS" < schema.sql') } },
       }),
-      etc: D({ arena: D({ 'db.conf': F('root', 'all', '[database]\nuser = deploy\n# 공용 계정 비번(임시): Deploy#arena91\nhost = 10.66.10.34') }) }),
+      etc: D({ arena: D({ 'db.conf': F('root', 'all', '[database]\nuser = deploy\n# 공용 계정 비번(임시): Deploy#arena91\nhost = 10.66.50.34') }) }),
       root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', ['root'], 'arena{broad_sudo_is_root}  🏴  — 보석 획득!') } },
     }),
     hints: {
@@ -340,7 +340,7 @@ const FLAWS = {
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
 // 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 4종
-const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum'];
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount'];
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
   const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
@@ -354,7 +354,7 @@ function genExtPhase(c) {
   // 경로별 추가 웹 자원
   let niktoFinds = null, gobusterFinds = null;
   if (attackPath === 'web_vuln') {
-    const envBody = '# ' + org + ' config\nDB_HOST=10.66.10.34\nSSH_USER=' + sshUser + '\nSSH_PASS=' + sshPw + '\n# TODO: vault로 옮기기';
+    const envBody = '# ' + org + ' config\nDB_HOST=' + ip + '\nSSH_USER=' + sshUser + '\nSSH_PASS=' + sshPw + '\n# TODO: vault로 옮기기';
     webPages['http://ubuntu-arena/.env'] = webPages['http://' + ip + '/.env'] = { body: envBody, reveals: true };
     niktoFinds = ['+ OSVDB-3092: /.env: 환경 설정 파일이 외부에 노출되어 있습니다', '+ OSVDB-3268: /icons/: 디렉터리 인덱싱이 활성화되어 있습니다', '+ /: HTTP TRACE 메서드가 활성화되어 있습니다'];
   } else if (attackPath === 'dir_enum') {
@@ -365,6 +365,25 @@ function genExtPhase(c) {
       '/icons               (Status: 403) [Size: 277]',
       '/server-status       (Status: 403) [Size: 277]'];
   }
+  // ── 신규 경로: SNMP 열거, X11 첩보, NFS 마운트 ──
+  let snmpCommunity = null, nfsExport = null, nfsCredFile = null;
+  if (attackPath === 'snmp_enum') {
+    snmpCommunity = rng() > .5 ? 'public' : (['monitor', 'admin123', 'snmp_ro'])[Math.floor(rng() * 3)];
+  } else if (attackPath === 'x11_spy') {
+    // x11_spy: 타겟이 주기적으로 비밀번호를 입력하는 시나리오
+  } else if (attackPath === 'nfs_mount') {
+    nfsExport = '/srv/shared';
+    nfsCredFile = '.ssh_creds.bak';
+  }
+  // ── 토끼굴(rabbit hole): 미끼 서비스 ──
+  let rabbitHoles = null;
+  if (rng() > .5) {
+    const rh = [];
+    if (rng() > .4) rh.push({ port: 3128, svc: 'squid-http', trap: 'proxy-auth' });
+    if (rng() > .5) rh.push({ port: 8443, svc: 'https-alt', trap: 'self-signed' });
+    if (rng() > .6) rh.push({ port: 9090, svc: 'zeus-admin', trap: 'fake-panel' });
+    if (rh.length) rabbitHoles = rh;
+  }
   const ports = [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }];
   if (rng() > .5) ports.push({ port: 3306, state: 'open', svc: 'mysql' });
   if (rng() > .6) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' });
@@ -374,14 +393,17 @@ function genExtPhase(c) {
   if (rng() > .6) ports.push({ port: 139, state: 'open', svc: 'netbios-ssn' });
   if (rng() > .7) ports.push({ port: 111, state: 'open', svc: 'rpcbind' });
   if (rng() > .7) ports.push({ port: 2049, state: 'open', svc: 'nfs' });
-  if (rng() > .7) ports.push({ port: 161, state: 'open', svc: 'snmp' });
-  if (rng() > .7) ports.push({ port: 6000, state: 'open', svc: 'X11' });
-  ports.sort((a, b) => a.port - b.port);
+  if (rng() > .7 || attackPath === 'snmp_enum') ports.push({ port: 161, state: 'open', svc: 'snmp' });
+  if (rng() > .7 || attackPath === 'x11_spy') ports.push({ port: 6000, state: 'open', svc: 'X11' });
+  if (rng() > .7 || attackPath === 'nfs_mount') { ports.push({ port: 2049, state: 'open', svc: 'nfs' }); if (!ports.some(p => p.port === 111)) ports.push({ port: 111, state: 'open', svc: 'rpcbind' }); }
+  if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
+  const seen = new Set(); const uniqPorts = ports.filter(p => seen.has(p.port) ? false : (seen.add(p.port), true));
+  uniqPorts.sort((a, b) => a.port - b.port);
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
-  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색' };
-  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요' };
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색' };
+  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
@@ -391,14 +413,20 @@ function genExtPhase(c) {
     ? [{ d: '🔎 사용자 이름은 웹에서 알 수 있어요. 비밀번호는? hydra로 사전 공격을 시도해 보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 약한 비밀번호를 찾을 수 있어요.' }, { d: '이 명령으로 비밀번호를 크랙해요.', cmd: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena' }]
     : attackPath === 'web_vuln'
     ? [{ d: '🔎 웹 서버에 취약점이 없나요? nikto -h ubuntu-arena 로 스캔해 보세요.' }, { d: 'nikto 결과에 /.env 파일이 노출되었다고 나와요. curl http://ubuntu-arena/.env 로 확인해 보세요.' }, { d: '이 명령으로 노출된 설정 파일을 확인해요.', cmd: 'curl http://ubuntu-arena/.env' }]
+    : attackPath === 'snmp_enum'
+    ? [{ d: '🔎 SNMP(161/udp) 포트가 열려 있어요. snmp-check로 시스템 정보를 수집해 보세요.' }, { d: 'snmp-check ubuntu-arena 결과에 사용자 계정 목록이 나와요.' }, { d: '이 명령으로 SNMP 열거를 해요.', cmd: 'snmp-check ubuntu-arena' }]
+    : attackPath === 'x11_spy'
+    ? [{ d: '🔎 X11(6000/tcp) 포트가 열려 있어요. nmap --script=x11-access로 접근 가능 여부를 확인해 보세요.' }, { d: 'xhost+가 걸려 있으면 xwd로 화면을 캡처하거나 xspy로 키입력을 엿볼 수 있어요.' }, { d: '이 명령으로 X11 접근을 확인해요.', cmd: 'nmap --script=x11-access -p 6000 ubuntu-arena' }]
+    : attackPath === 'nfs_mount'
+    ? [{ d: '🔎 NFS(2049/tcp) 포트가 열려 있어요. showmount로 공유 디렉터리를 확인해 보세요.' }, { d: 'showmount -e ubuntu-arena 결과에 공유 경로가 나와요. mount로 마운트한 뒤 파일을 탐색하세요.' }, { d: '이 명령으로 NFS 공유를 확인해요.', cmd: 'showmount -e ubuntu-arena' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
-  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'] };
-  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'] };
-  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup' };
-  return { ip, ports, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
-    hashFile, crackedHash,
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'] };
+  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색' };
+  return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
+    hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -438,8 +466,9 @@ function genCase(seed, opt) {
   const handNote = `- ${tgt.who}님이 자리 비우면서 ${tgt.u} 계정을 맡김`;
   const memoBody = `할 일 메모 (${foot.who})\n${todo}\n${handNote}` + (sM ? `\n  임시 비번: ${sM}  (돌아오면 바꾼다고 함!)` : '') + '\n- flag는 /root 에 있다던데…';
   const histBody = `ls\ncd ${home}\ncat ${memoFile}` + (sH ? `\nmysql -u ${tgt.u} -p${sH} -e "select 1"  # ${tgt.who}가 알려준 접속` : '');
-  const confBody = `[database]\nuser = ${tgt.u}\n` + (sC ? `# 공용 계정 비번(임시): ${sC}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = 10.66.10.34';
-  const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (sS ? `PASS="${sS}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@10.66.10.9:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
+  const dbIp = '10.66.50.34', bkIp = '10.66.50.9';
+  const confBody = `[database]\nuser = ${tgt.u}\n` + (sC ? `# 공용 계정 비번(임시): ${sC}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = ' + dbIp;
+  const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (sS ? `PASS="${sS}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@${bkIp}:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
   const fsExtra = () => {
     const hard = cfg ? false : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 글로벌 허니팟은 무한/오늘의 사건 전용(도전장은 자리별 미끼)
     const mineKids = { [memoFile]: F(foot.u, 'all', memoBody), [fill[0][0]]: F(foot.u, 'all', fill[0][1]), [fill[1][0]]: F(foot.u, 'all', fill[1][1]), '.bash_history': F(foot.u, [foot.u], histBody) };
@@ -838,7 +867,7 @@ const HOW = {
   blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
-function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ubuntu-arena'; }
+function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -892,10 +921,10 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'ps aux', 'crontab -l', 'env', 'docker ', 'linpeas', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
@@ -1009,6 +1038,8 @@ function startRed(m) {
     M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports; M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
     M.attackPath = m.extPhase.attackPath || 'web_recon'; M.niktoFinds = m.extPhase.niktoFinds; M.gobusterFinds = m.extPhase.gobusterFinds; M.niktoDone = false; M.gobusterDone = false;
     M.hashFile = m.extPhase.hashFile; M.crackedHash = m.extPhase.crackedHash;
+    M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
+    M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
     if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3) p.state = 'filtered'; });
     else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port)) p.state = 'filtered'; });
@@ -1029,8 +1060,10 @@ function startRed(m) {
 function redTick() { if (!M || M.won || M.lost) return; const r = PVP.on ? M.rate * .05 : M.rate * .1; M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
 function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
 function redGoal(i) {
-  if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal); M.trace = Math.max(0, M.trace - 5); SFX.brk();
-  if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
+  if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal);
+  const prev = M.trace; M.trace = Math.max(0, M.trace - 5); setMeter(M.trace); SFX.brk();
+  const fill = byId('meterFill'); fill.classList.add('flash-down'); setTimeout(() => fill.classList.remove('flash-down'), 600);
+  if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 추적도 -' + Math.round(prev - M.trace) + '%'); updateGuide(); byId('hintBox').hidden = true;
   if (M.net) updateNet();
   if (PVP.on && PVP.side === 'red') pvpSend({ t: 'pvp', k: 'goal', g: i });
 }
@@ -1242,14 +1275,27 @@ function execExt(cmd) {
   }
   else if (c === 'ls') {
     const p = abspath(arg || '.'), n = resolve(p);
-    if (!n || n.t !== 'd') return out(`ls: ${arg || '.'}: 그런 디렉터리가 없습니다`, 'e');
-    const names = Object.entries(n.children).map(([k, v]) => v.t === 'd' ? k + '/' : k);
-    out(names.join('  ') || '(빈 디렉터리)');
+    if (M.nfsMounted && M.mountedFiles && p === M.mountedFiles.path) {
+      out(M.mountedFiles.files.join('  '), 'g');
+    } else if (!n || n.t !== 'd') return out(`ls: ${arg || '.'}: 그런 디렉터리가 없습니다`, 'e');
+    else { const names = Object.entries(n.children).map(([k, v]) => v.t === 'd' ? k + '/' : k); out(names.join('  ') || '(빈 디렉터리)'); }
   }
   else if (c === 'cat') {
     if (!arg) return out('cat: 읽을 파일을 적어주세요 (예: cat mission.txt)', 'e');
     const p = abspath(arg), n = resolve(p);
-    if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e');
+    if (M.nfsMounted && M.mountedFiles && p.startsWith(M.mountedFiles.path + '/')) {
+      const fname = p.split('/').pop();
+      const credFile = M.nfsCredFile || '.ssh_creds.bak';
+      if (fname === credFile) {
+        out(`# SSH Credentials Backup\n# Last updated: 2024-11-15\nuser=${M.sshUser}\npass=${M.sshPw}\nhost=ubuntu-arena\nport=22`, 'g');
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      } else if (fname === 'config.bak') out('# Apache config backup\nServerName ubuntu-arena\nDocumentRoot /var/www/html\nListen 80');
+      else if (fname === 'db_dump.sql') out('-- MySQL dump\nCREATE DATABASE arena;\nUSE arena;\nCREATE TABLE users (id INT, name VARCHAR(64), role VARCHAR(16));');
+      else if (fname === 'README.md') out('# Shared Storage\nBackup files for ubuntu-arena server.\nDo NOT store credentials here.');
+      else if (M.mountedFiles.files.includes(fname)) out('(파일 내용 없음)');
+      else out(`cat: ${arg}: 그런 파일이 없습니다`, 'e');
+    }
+    else if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e');
     else if (n.t !== 'f') out(`cat: ${arg}: 디렉터리입니다`, 'e');
     else out(n.content);
   }
@@ -1320,8 +1366,25 @@ function execExt(cmd) {
     const t = arg.replace(/-e\s*/, '').trim();
     if (!t) return out('showmount: 사용법 — showmount -e <대상>', 'e');
     const hasNFS = M.targetPorts.some(p => p.port === 2049 || p.port === 111);
-    if (hasNFS) out(`Export list for ${t}:\n/srv/backup  *\n/home        10.66.0.0/16`, 'g');
-    else out(`showmount: ${t} — NFS 서비스를 찾을 수 없습니다.\nrpcinfo로 RPC 서비스를 먼저 확인하세요.`, 'w');
+    if (hasNFS) {
+      const exp = M.nfsExport || '/srv/backup';
+      out(`Export list for ${t}:\n${exp}  *\n/home        10.66.0.0/16` + edu('\n\n💡 showmount -e 는 NFS 서버의 공유 디렉터리 목록을 보여줘요.\n   * 는 모든 호스트에 공개를 의미 — 인증 없이 마운트 가능!\n   mount -t nfs <IP>:<경로> /mnt 로 마운트해 보세요.'), 'g');
+    } else out(`showmount: ${t} — NFS 서비스를 찾을 수 없습니다.\nrpcinfo로 RPC 서비스를 먼저 확인하세요.`, 'w');
+  }
+  else if (c === 'mount') {
+    const nfsM = arg.match(/(\S+):(\S+)\s+(\S+)/);
+    if (!nfsM) return out('mount: 사용법 — mount -t nfs <IP>:<경로> <마운트포인트>\n  예: mount -t nfs 10.66.1.100:/srv/shared /mnt', 'e');
+    const mHost = nfsM[1], mPath = nfsM[2], mPoint = nfsM[3];
+    const hasNFS = M.targetPorts.some(p => p.port === 2049);
+    if (!hasNFS) return out(`mount.nfs: ${mHost} — NFS 서비스에 연결할 수 없습니다`, 'e');
+    if (mHost !== 'ubuntu-arena' && mHost !== M.targetIP) return out(`mount.nfs: ${mHost} — 호스트에 연결할 수 없습니다`, 'e');
+    const exp = M.nfsExport || '/srv/backup';
+    if (mPath !== exp && mPath !== '/home') return out(`mount.nfs: access denied by server (${mPath} 공유 없음).\nshowmount -e ${mHost} 로 공유 목록을 확인하세요.`, 'w');
+    const credFile = M.nfsCredFile || '.ssh_creds.bak';
+    M.nfsMounted = true;
+    M.mountedFiles = { path: mPoint, files: ['config.bak', 'db_dump.sql', credFile, 'README.md'] };
+    out(`mount: ${mHost}:${mPath} on ${mPoint} type nfs (rw,vers=3,addr=${M.targetIP})` + edu('\n\n💡 NFS(Network File System)는 네트워크 파일 공유 프로토콜이에요.\n   exports 설정이 * (모든 호스트) + no_root_squash면\n   원격에서 root 권한으로 모든 파일에 접근할 수 있습니다!\n   ls ' + mPoint + ' 으로 파일 목록을 확인하세요.'), 'g');
+    if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'snmpwalk') {
     const t = arg.replace(/-v\s*\S+\s*/, '').replace(/-c\s*\S+\s*/, '').trim();
@@ -1339,6 +1402,7 @@ function execExt(cmd) {
     if (hasSNMP) {
       const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  ${p.port}  ${p.svc}`).join('\n');
       out(`snmp-check v1.9 - SNMP enumerator\nCopyright (c) 2005-2015 Matteo Cantoni\n\n[+] Try to connect to ${t}:161 using SNMPv${ver} and community '${community}'\n\n[*] System information:\n  Host IP address           : ${M.targetIP}\n  Hostname                  : ubuntu-arena\n  Description               : Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  Uptime                    : 15 days, 03:42:11\n  OID: .1.3.6.1.2.1.1.1 (sysDescr)  — 시스템 설명\n  OID: .1.3.6.1.2.1.1.5 (sysName)   — 호스트 이름\n\n[*] User accounts:\n  ${M.sshUser}\n  nobody\n  www-data\n  OID: .1.3.6.1.4.1.77.1.2.25 — 사용자 계정 목록\n\n[*] Network interfaces:\n  eth0  ${M.targetIP}  255.255.0.0\n  OID: .1.3.6.1.2.1.4.20 (ipAddrTable) — IP 주소 테이블\n\n[*] Listening TCP ports:\n${ports}\n  OID: .1.3.6.1.2.1.6.13 (tcpConnTable) — TCP 연결 테이블` + edu('\n\n💡 OID(Object Identifier)란?\n   SNMP에서 모든 정보에 붙는 고유 번호표예요.\n   돌고래에 바코드 태그를 달아 추적하듯, 네트워크 장비의\n   모든 항목(CPU·메모리·포트…)에 OID를 붙여 모니터링합니다.'), 'g');
+      M.snmpDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
     } else out(`snmp-check: ${t} — Timeout (SNMP 161/udp 닫힘)`, 'w');
   }
   else if (c === 'onesixtyone') {
@@ -1356,6 +1420,7 @@ function execExt(cmd) {
     if (hasSNMP) {
       const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  PID ${800 + p.port}  ${p.svc} (:${p.port})`).join('\n');
       out(`[*] EWOK v2.1 — NSA/TAO SNMP Exploitation Toolkit\n[*] Target: ${t} (${M.targetIP}:161)\n[*] Community: '${community}' — SNMPv1 read access confirmed\n\n[+] Phase 1 — OID Tree Walk\n  .1.3.6.1.2.1.1.1.0 (sysDescr)   = Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  .1.3.6.1.2.1.1.3.0 (sysUpTime)  = 15d 03:42:11\n  .1.3.6.1.2.1.1.5.0 (sysName)    = ubuntu-arena\n  .1.3.6.1.2.1.1.6.0 (sysLocation)= Server Room B2\n\n[+] Phase 2 — User Account Extraction\n  .1.3.6.1.4.1.77.1.2.25 (userTable)\n  → ${M.sshUser}\n  → www-data\n  → nobody\n  → sshd\n\n[+] Phase 3 — Process Table (hrSWRunName)\n${ports}\n  PID 1    /sbin/init (systemd)\n  PID 891  /usr/sbin/snmpd -c /etc/snmp/snmpd.conf\n\n[+] Phase 4 — Interface & ARP\n  ifIndex.1: eth0 ${M.targetIP}/16 → gw 10.66.0.1\n  MAC: 02:42:0a:42:01:64\n\n[+] Phase 5 — Write OID Check\n  .1.3.6.1.2.1.1.6.0 (sysLocation) — WRITABLE ⚠\n  community 'private' — no response (read-only 환경)` + edu('\n\n💡 EWOK은 NSA TAO(Tailored Access Operations)가 개발한 SNMP 악용 도구예요.\n   2017년 Shadow Brokers가 유출한 Equation Group 도구 중 하나로,\n   SNMP OID 트리를 체계적으로 순회하며 사용자·프로세스·네트워크 정보를\n   추출합니다. 쓰기 가능 OID가 있으면 원격 설정 변조도 가능해요.\n   SNMP v1/v2c의 community string은 평문 — 스니핑 한 번이면 끝.\n   대책: SNMPv3(인증+암호화) 전환, ACL로 모니터링 서버만 허용.'), 'g');
+      M.snmpDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
       if (M.diff.key === 'hard') { out('⚠ SNMP 대량 요청이 IDS에 기록되었습니다 (trace +2)', 'w'); noise(2); }
     } else out(`ewok: ${t} — SNMP 서비스 없음 (161/udp 닫힘).\nonesixtyone으로 community string을 먼저 탐색하거나, nmap -sU로 UDP 포트를 확인하세요.`, 'w');
   }
@@ -1485,8 +1550,12 @@ function execExt(cmd) {
     if (!host) return out('telnet: 사용법 — telnet <대상> [포트]', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`telnet: ${host}: Name or service not known`, 'e');
     const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
-    const banner = port === 22 ? 'SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6' : port === 80 ? 'HTTP/1.1 400 Bad Request' : port === 21 ? '220 ProFTPD Server' : '';
-    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}` + edu('\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.'), 'g');
+    const rh = M.rabbitHoles && M.rabbitHoles.find(r => r.port === port);
+    const banner = rh ? (rh.trap === 'proxy-auth' ? 'HTTP/1.1 407 Proxy Authentication Required\nProxy-Authenticate: Basic realm="Squid proxy-caching web server"\n\n(프록시 인증 필요 — 유효한 자격증명 없이는 진행 불가)'
+      : rh.trap === 'self-signed' ? 'HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><body><h1>Certificate Error</h1><p>self-signed certificate — 브라우저가 차단합니다</p></body></html>'
+      : rh.trap === 'fake-panel' ? '220 Zeus Admin Panel v3.0\nLogin: admin\nPassword: ****\nAccess Denied. (허니팟 — 실제 서비스 아님)'
+      : '') : port === 22 ? 'SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6' : port === 80 ? 'HTTP/1.1 400 Bad Request' : port === 21 ? '220 ProFTPD Server' : '';
+    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}` + (rh ? edu('\n\n💡 이 포트는 디코이(미끼) 서비스입니다!\n   실제 공격에서도 허니팟이나 미끼 서비스가 있어요.\n   시간을 낭비하지 말고 nmap 결과에서 핵심 서비스를 집중 공략하세요.') : '') + edu('\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.'), 'g');
     else out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)` + edu('\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.'), 'w');
   }
   else if (c === 'crackmapexec' || c === 'cme') {
@@ -1549,6 +1618,7 @@ function execExt(cmd) {
       return `[+${delay}s] ${txt}`;
     }).join('\n');
     out(`xspy: sniffing keystrokes on ${M.targetIP}:0 ...\n\n${lines}\n[+12.4s] (idle — waiting for input)\n... (Ctrl+C 로 종료)` + edu('\n\n💡 xspy는 X11 전용 키스트로크 스니퍼예요.\n   xev와 달리 키 입력만 추출해서 읽기 쉽게 출력합니다.\n   타겟이 타이핑하는 비밀번호·명령어가 실시간으로 노출돼요!\n\n   🗡️ 위험: 패스워드, SSH 명령어 등 모든 키 입력이 평문으로 캡처됨\n   🛡️ 대책: xhost - (필수), X11 → Wayland 전환, XSecurity 확장 활성화\n   📌 xspy는 비밀번호를 입력하는 순간 가장 위험 — su, sudo, ssh 등'), 'g');
+    M.x11Spied = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'convert') {
     const parts = arg.split(/\s+/).filter(Boolean);
@@ -1709,7 +1779,8 @@ function askRootCause(me, drops, finish) { // "왜 root가 됐나?" — 행동�
 function loseRed() {
   M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
   if (PVP.on) { pvpEnd(); finishMission('🚨', '발각!', '상대 방패에게 발각됐어요!', [], null, true, redStats()); return; }
-  finishMission('🚨', '발각!', '추적도가 가득 찼어요. 더 조용하고 빠르게 다시 도전!', [], M.def.hints[0], true, redStats(), '다음엔');
+  const h0 = M.def.hints && M.def.hints[0]; const loseHint = Array.isArray(h0) && h0[0] ? h0[0].d : (typeof h0 === 'string' ? h0 : null);
+  finishMission('🚨', '발각!', '추적도가 가득 찼어요. 더 조용하고 빠르게 다시 도전!', [], loseHint, true, redStats(), '다음엔');
 }
 
 /* ───────── 방패(守) : 관제탑 실시간 대응 ───────── */
@@ -1892,7 +1963,7 @@ function buildAAR() {
 function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel) {
   stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
-  byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
+  byId('rLesson').innerHTML = (lesson && typeof lesson === 'string') ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
   const aar = buildAAR(); byId('aarBody').innerHTML = aar; byId('rAAR').hidden = !aar;
   const def = M.def, wasPvp = PVP.on || (!PVP.on && PVP.seed), chain = !wasPvp && !lost && def.random && !def.daily && !def.challenge;
   byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain || wasPvp;
