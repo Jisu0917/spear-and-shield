@@ -821,9 +821,9 @@ function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(
 
 /* ───────── 난이도 ───────── */
 const DIFFS = {
-  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '추적도 없음 · 실패해도 감점 없음 · 화면이 다음 할 일을 계속 알려줘요', traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
-  normal: { key: 'normal', label: '😐 보통',   hint: '추적도가 천천히 차올라요 · 실패는 조금씩 흔적이 돼요',             traceK: .5,  noiseK: .6, riseK: .7 },
-  hard:   { key: 'hard',   label: '😈 어려움', hint: '추적도가 빠르게 · 실패가 크게 쌓여요 · 힌트를 쓰면 보너스 감점',   traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
+  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '칩·힌트·가이드 제공 · 교육 메시지 표시 · 추적도 없음',             traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
+  normal: { key: 'normal', label: '😐 보통',   hint: '칩·힌트 없음 · 직접 명령어 입력 · 추적도 천천히',                 traceK: .5,  noiseK: .6, riseK: .7 },
+  hard:   { key: 'hard',   label: '😈 어려움', hint: '직접 입력 · IDS/WAF 감지 · 추적 빠름 · 미끼 서비스',               traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
 };
 function renderDiffSel() {
   byId('dOpts').innerHTML = Object.values(DIFFS).map(d => `<button type="button" data-d="${d.key}" class="${G.diff === d.key ? 'on' : ''}">${d.label}</button>`).join('');
@@ -851,6 +851,7 @@ function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'
 function beginMission() {
   const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
   M = { def: m, hintI: 0, usedHint: false, hintGoal: -1, hintStage: 0, diff: DIFFS[G.diff] || DIFFS.normal, t0: Date.now(), errs: 0 };
+  syncChips();
   byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + (m.random ? '' : ` · LV.${m.lvl}`);
   byId('mhud').hidden = false; byId('dock').hidden = false; resetWins(); SFX.go();
   if (m.side === 'red') startRed(m); else startBlue(m);
@@ -1079,13 +1080,30 @@ function tip(path, cmd) { // 탐색기에서 한 일을 터미널 명령으로 �
 byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmdlink'); if (b) typeCmd(b.dataset.c); });
 function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
 // 터미널
+function edu(msg) { return M && M.diff && M.diff.guide ? msg : ''; }
+function syncChips() { const show = M && M.diff && M.diff.guide; byId('chips').classList.toggle('hide', !show); byId('hintBtn').hidden = !show; }
 function line(s, cls) { return `<span class="${cls || ''}">${s}</span>\n`; }
-function setPrompt() { if (M.phase === 'ext') { byId('tprompt').textContent = 'kali@attacker:~$ '; return; } const tag = M.user === 'root' ? '#' : '$'; const hn = M.hostname || 'ubuntu-arena'; byId('tprompt').textContent = `${M.user}@${hn}:${M.pwd}${tag}`; }
+function kaliPath(user, pwd) { if (user === 'root' && pwd === '/root') return '~'; if (pwd === '/home/' + user) return '~'; return pwd; }
+function setPrompt() {
+  if (M.phase === 'ext') {
+    const top = '<span class="pg">┌──(</span><span class="pb b">kali㉿kali</span><span class="pg">)-[</span><span class="b">~</span><span class="pg">]</span>';
+    const bot = '<span class="pg">└─</span><span class="pb b">$</span> ';
+    byId('tpromptTop').innerHTML = top; byId('tprompt').innerHTML = bot;
+    byId('termTitle').textContent = 'kali: ~'; return;
+  }
+  const tag = M.user === 'root' ? '#' : '$'; const hn = M.hostname || 'ubuntu-arena';
+  const p = kaliPath(M.user, M.pwd);
+  const top = `<span class="pg">┌──(</span><span class="pb b">${esc(M.user)}㉿${esc(hn)}</span><span class="pg">)-[</span><span class="b">${esc(p)}</span><span class="pg">]</span>`;
+  const bot = `<span class="pg">└─</span><span class="${M.user === 'root' ? 'pr' : 'pb'} b">${tag}</span> `;
+  byId('tpromptTop').innerHTML = top; byId('tprompt').innerHTML = bot;
+  byId('termTitle').textContent = `${M.user}@${hn}: ${p}`;
+}
+function promptHtml() { return (byId('tpromptTop').innerHTML || '') + '\n' + (byId('tprompt').innerHTML || '<span class="p">$ </span>'); }
 function tprint(s, cls) { const o = byId('tout'); o.innerHTML += (cls ? line(esc(s), cls) : esc(s) + '\n'); o.scrollTop = o.scrollHeight; }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
-  byId('tout').innerHTML += `<span class="p">${esc(byId('tprompt').textContent)}</span> ${esc(cmd)}\n`;
+  byId('tout').innerHTML += promptHtml() + ' ' + esc(cmd) + '\n';
   if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
 }
 function makeNode(c, arg, dir) { // touch / mkdir
@@ -1132,9 +1150,9 @@ function execExt(cmd) {
         const hasX11 = M.targetPorts.some(p => p.port === 6000 && p.state === 'open');
         if (hasX11) {
           M.x11Open = true;
-          out(`Starting Nmap ( https://nmap.org ) NSE scan of ${t} (${M.targetIP})\nPORT     STATE SERVICE\n6000/tcp open  X11\n\nHost script results:\n|_x11-access: X server access is granted (xhost +)\n\n💡 X11(6000/tcp)은 그래픽 디스플레이 서버 프로토콜이에요.\n   xhost+로 접근제한이 해제된 상태 → 원격에서 화면 캡처·키입력 가능!\n   공격 흐름: xwd(캡처) → convert(변환) → feh(보기) | xdotool(키입력)\n   대책: xhost - 로 접근 제한, SSH X forwarding 사용.`, 'g');
+          out(`Starting Nmap ( https://nmap.org ) NSE scan of ${t} (${M.targetIP})\nPORT     STATE SERVICE\n6000/tcp open  X11\n\nHost script results:\n|_x11-access: X server access is granted (xhost +)` + edu('\n\n💡 X11(6000/tcp)은 그래픽 디스플레이 서버 프로토콜이에요.\n   xhost+로 접근제한이 해제된 상태 → 원격에서 화면 캡처·키입력 가능!\n   공격 흐름: xwd(캡처) → convert(변환) → feh(보기) | xdotool(키입력)\n   대책: xhost - 로 접근 제한, SSH X forwarding 사용.'), 'g');
         } else {
-          out(`Starting Nmap NSE scan of ${t} (${M.targetIP})\nPORT     STATE    SERVICE\n6000/tcp filtered X11\n\n💡 X11 서비스가 열려있지 않습니다. 다른 공격 벡터를 시도하세요.`, 'w');
+          out(`Starting Nmap NSE scan of ${t} (${M.targetIP})\nPORT     STATE    SERVICE\n6000/tcp filtered X11` + edu('\n\n💡 X11 서비스가 열려있지 않습니다. 다른 공격 벡터를 시도하세요.'), 'w');
         }
         M.nmapDone = true; redGoal(0);
         return;
@@ -1260,11 +1278,11 @@ function execExt(cmd) {
     const port = pm ? parseInt(pm[1]) : 80;
     const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
     const fl = isOpen ? 'SA' : 'RA', w = isOpen ? '65160' : '0';
-    out(`HPING ${t} (eth0 ${M.targetIP}): S set, 40 headers + 0 data bytes\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=0 win=${w} rtt=0.4 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=1 win=${w} rtt=0.3 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=2 win=${w} rtt=0.5 ms\n--- ${t} hping statistic ---\n3 packets transmitted, 3 packets received, 0% packet loss\n\n💡 hping3은 TCP/UDP/ICMP 패킷을 직접 조작하는 고급 도구예요.\n   ${isOpen ? `flags=SA → 포트 ${port} 열림 (SYN+ACK)` : `flags=RA → 포트 ${port} 닫힘 (RST+ACK)`}\n   방화벽 우회·OS 핑거프린팅·커스텀 패킷 전송에 사용합니다.\n   일반 ping이 막혀도 hping3 -S로 TCP 핑이 가능해요.`, isOpen ? 'g' : 'w');
+    out(`HPING ${t} (eth0 ${M.targetIP}): S set, 40 headers + 0 data bytes\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=0 win=${w} rtt=0.4 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=1 win=${w} rtt=0.3 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=2 win=${w} rtt=0.5 ms\n--- ${t} hping statistic ---\n3 packets transmitted, 3 packets received, 0% packet loss` + edu(`\n\n💡 hping3은 TCP/UDP/ICMP 패킷을 직접 조작하는 고급 도구예요.\n   ${isOpen ? `flags=SA → 포트 ${port} 열림 (SYN+ACK)` : `flags=RA → 포트 ${port} 닫힘 (RST+ACK)`}\n   방화벽 우회·OS 핑거프린팅·커스텀 패킷 전송에 사용합니다.\n   일반 ping이 막혀도 hping3 -S로 TCP 핑이 가능해요.`), isOpen ? 'g' : 'w');
   }
   else if (c === 'netdiscover') {
     const rm = arg.match(/-r\s+(\S+)/), range = rm ? rm[1] : '10.66.0.0/16';
-    out(`Currently scanning: ${range}   |   Screen View: Unique Hosts\n\n   IP            At MAC Address     Count  Len   Vendor\n -------------------------------------------------------------\n   10.66.0.1     02:42:0a:42:00:01    3    180   (gateway)\n   ${M.targetIP}  02:42:0a:42:01:64    2    120   (ubuntu-arena)\n   10.66.0.5     02:42:0a:42:00:05    1     60   (monitoring)\n\n💡 netdiscover는 ARP 요청으로 같은 서브넷의 호스트를 발견하는 도구예요.\n   nmap처럼 포트를 스캔하지 않아 IDS에 잘 걸리지 않고,\n   -p (passive) 모드면 ARP 수신만으로 완전 무소음 정찰이 됩니다.`, 'g');
+    out(`Currently scanning: ${range}   |   Screen View: Unique Hosts\n\n   IP            At MAC Address     Count  Len   Vendor\n -------------------------------------------------------------\n   10.66.0.1     02:42:0a:42:00:01    3    180   (gateway)\n   ${M.targetIP}  02:42:0a:42:01:64    2    120   (ubuntu-arena)\n   10.66.0.5     02:42:0a:42:00:05    1     60   (monitoring)` + edu('\n\n💡 netdiscover는 ARP 요청으로 같은 서브넷의 호스트를 발견하는 도구예요.\n   nmap처럼 포트를 스캔하지 않아 IDS에 잘 걸리지 않고,\n   -p (passive) 모드면 ARP 수신만으로 완전 무소음 정찰이 됩니다.'), 'g');
   }
   else if (c === 'masscan') {
     const t = arg.replace(/-p\S*\s*/, '').replace(/--rate\s*\d+\s*/, '').trim();
@@ -1320,14 +1338,14 @@ function execExt(cmd) {
     const hasSNMP = M.targetPorts.some(p => p.port === 161);
     if (hasSNMP) {
       const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  ${p.port}  ${p.svc}`).join('\n');
-      out(`snmp-check v1.9 - SNMP enumerator\nCopyright (c) 2005-2015 Matteo Cantoni\n\n[+] Try to connect to ${t}:161 using SNMPv${ver} and community '${community}'\n\n[*] System information:\n  Host IP address           : ${M.targetIP}\n  Hostname                  : ubuntu-arena\n  Description               : Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  Uptime                    : 15 days, 03:42:11\n  OID: .1.3.6.1.2.1.1.1 (sysDescr)  — 시스템 설명\n  OID: .1.3.6.1.2.1.1.5 (sysName)   — 호스트 이름\n\n[*] User accounts:\n  ${M.sshUser}\n  nobody\n  www-data\n  OID: .1.3.6.1.4.1.77.1.2.25 — 사용자 계정 목록\n\n[*] Network interfaces:\n  eth0  ${M.targetIP}  255.255.0.0\n  OID: .1.3.6.1.2.1.4.20 (ipAddrTable) — IP 주소 테이블\n\n[*] Listening TCP ports:\n${ports}\n  OID: .1.3.6.1.2.1.6.13 (tcpConnTable) — TCP 연결 테이블\n\n💡 OID(Object Identifier)란?\n   SNMP에서 모든 정보에 붙는 고유 번호표예요.\n   돌고래에 바코드 태그를 달아 추적하듯, 네트워크 장비의\n   모든 항목(CPU·메모리·포트…)에 OID를 붙여 모니터링합니다.`, 'g');
+      out(`snmp-check v1.9 - SNMP enumerator\nCopyright (c) 2005-2015 Matteo Cantoni\n\n[+] Try to connect to ${t}:161 using SNMPv${ver} and community '${community}'\n\n[*] System information:\n  Host IP address           : ${M.targetIP}\n  Hostname                  : ubuntu-arena\n  Description               : Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  Uptime                    : 15 days, 03:42:11\n  OID: .1.3.6.1.2.1.1.1 (sysDescr)  — 시스템 설명\n  OID: .1.3.6.1.2.1.1.5 (sysName)   — 호스트 이름\n\n[*] User accounts:\n  ${M.sshUser}\n  nobody\n  www-data\n  OID: .1.3.6.1.4.1.77.1.2.25 — 사용자 계정 목록\n\n[*] Network interfaces:\n  eth0  ${M.targetIP}  255.255.0.0\n  OID: .1.3.6.1.2.1.4.20 (ipAddrTable) — IP 주소 테이블\n\n[*] Listening TCP ports:\n${ports}\n  OID: .1.3.6.1.2.1.6.13 (tcpConnTable) — TCP 연결 테이블` + edu('\n\n💡 OID(Object Identifier)란?\n   SNMP에서 모든 정보에 붙는 고유 번호표예요.\n   돌고래에 바코드 태그를 달아 추적하듯, 네트워크 장비의\n   모든 항목(CPU·메모리·포트…)에 OID를 붙여 모니터링합니다.'), 'g');
     } else out(`snmp-check: ${t} — Timeout (SNMP 161/udp 닫힘)`, 'w');
   }
   else if (c === 'onesixtyone') {
     const t = arg.replace(/-c\s+\S+\s*/g, '').trim() || 'ubuntu-arena';
     if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`onesixtyone: ${t} — 연결 실패`, 'e');
     const hasSNMP = M.targetPorts.some(p => p.port === 161);
-    if (hasSNMP) out(`onesixtyone 0.3.3 — SNMP community string scanner\nScanning 1 hosts, 3 communities\n${M.targetIP} [public] Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n${M.targetIP} [private] <no response>\n${M.targetIP} [manager] <no response>\n\n1 host scanned, 1 community found\n\n💡 SNMP community string은 장비 접근 "비밀번호"예요.\n   public(읽기)·private(쓰기)가 기본값인데, 바꾸지 않으면\n   누구나 장비 정보를 읽거나 설정을 변경할 수 있습니다.`, 'g');
+    if (hasSNMP) out(`onesixtyone 0.3.3 — SNMP community string scanner\nScanning 1 hosts, 3 communities\n${M.targetIP} [public] Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n${M.targetIP} [private] <no response>\n${M.targetIP} [manager] <no response>\n\n1 host scanned, 1 community found` + edu('\n\n💡 SNMP community string은 장비 접근 "비밀번호"예요.\n   public(읽기)·private(쓰기)가 기본값인데, 바꾸지 않으면\n   누구나 장비 정보를 읽거나 설정을 변경할 수 있습니다.'), 'g');
     else out(`onesixtyone: ${t} — 응답 없음 (161/udp 닫힘)`, 'w');
   }
   else if (c === 'ewok') {
@@ -1337,7 +1355,7 @@ function execExt(cmd) {
     const hasSNMP = M.targetPorts.some(p => p.port === 161);
     if (hasSNMP) {
       const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  PID ${800 + p.port}  ${p.svc} (:${p.port})`).join('\n');
-      out(`[*] EWOK v2.1 — NSA/TAO SNMP Exploitation Toolkit\n[*] Target: ${t} (${M.targetIP}:161)\n[*] Community: '${community}' — SNMPv1 read access confirmed\n\n[+] Phase 1 — OID Tree Walk\n  .1.3.6.1.2.1.1.1.0 (sysDescr)   = Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  .1.3.6.1.2.1.1.3.0 (sysUpTime)  = 15d 03:42:11\n  .1.3.6.1.2.1.1.5.0 (sysName)    = ubuntu-arena\n  .1.3.6.1.2.1.1.6.0 (sysLocation)= Server Room B2\n\n[+] Phase 2 — User Account Extraction\n  .1.3.6.1.4.1.77.1.2.25 (userTable)\n  → ${M.sshUser}\n  → www-data\n  → nobody\n  → sshd\n\n[+] Phase 3 — Process Table (hrSWRunName)\n${ports}\n  PID 1    /sbin/init (systemd)\n  PID 891  /usr/sbin/snmpd -c /etc/snmp/snmpd.conf\n\n[+] Phase 4 — Interface & ARP\n  ifIndex.1: eth0 ${M.targetIP}/16 → gw 10.66.0.1\n  MAC: 02:42:0a:42:01:64\n\n[+] Phase 5 — Write OID Check\n  .1.3.6.1.2.1.1.6.0 (sysLocation) — WRITABLE ⚠\n  community 'private' — no response (read-only 환경)\n\n💡 EWOK은 NSA TAO(Tailored Access Operations)가 개발한 SNMP 악용 도구예요.\n   2017년 Shadow Brokers가 유출한 Equation Group 도구 중 하나로,\n   SNMP OID 트리를 체계적으로 순회하며 사용자·프로세스·네트워크 정보를\n   추출합니다. 쓰기 가능 OID가 있으면 원격 설정 변조도 가능해요.\n   SNMP v1/v2c의 community string은 평문 — 스니핑 한 번이면 끝.\n   대책: SNMPv3(인증+암호화) 전환, ACL로 모니터링 서버만 허용.`, 'g');
+      out(`[*] EWOK v2.1 — NSA/TAO SNMP Exploitation Toolkit\n[*] Target: ${t} (${M.targetIP}:161)\n[*] Community: '${community}' — SNMPv1 read access confirmed\n\n[+] Phase 1 — OID Tree Walk\n  .1.3.6.1.2.1.1.1.0 (sysDescr)   = Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  .1.3.6.1.2.1.1.3.0 (sysUpTime)  = 15d 03:42:11\n  .1.3.6.1.2.1.1.5.0 (sysName)    = ubuntu-arena\n  .1.3.6.1.2.1.1.6.0 (sysLocation)= Server Room B2\n\n[+] Phase 2 — User Account Extraction\n  .1.3.6.1.4.1.77.1.2.25 (userTable)\n  → ${M.sshUser}\n  → www-data\n  → nobody\n  → sshd\n\n[+] Phase 3 — Process Table (hrSWRunName)\n${ports}\n  PID 1    /sbin/init (systemd)\n  PID 891  /usr/sbin/snmpd -c /etc/snmp/snmpd.conf\n\n[+] Phase 4 — Interface & ARP\n  ifIndex.1: eth0 ${M.targetIP}/16 → gw 10.66.0.1\n  MAC: 02:42:0a:42:01:64\n\n[+] Phase 5 — Write OID Check\n  .1.3.6.1.2.1.1.6.0 (sysLocation) — WRITABLE ⚠\n  community 'private' — no response (read-only 환경)` + edu('\n\n💡 EWOK은 NSA TAO(Tailored Access Operations)가 개발한 SNMP 악용 도구예요.\n   2017년 Shadow Brokers가 유출한 Equation Group 도구 중 하나로,\n   SNMP OID 트리를 체계적으로 순회하며 사용자·프로세스·네트워크 정보를\n   추출합니다. 쓰기 가능 OID가 있으면 원격 설정 변조도 가능해요.\n   SNMP v1/v2c의 community string은 평문 — 스니핑 한 번이면 끝.\n   대책: SNMPv3(인증+암호화) 전환, ACL로 모니터링 서버만 허용.'), 'g');
       if (M.diff.key === 'hard') { out('⚠ SNMP 대량 요청이 IDS에 기록되었습니다 (trace +2)', 'w'); noise(2); }
     } else out(`ewok: ${t} — SNMP 서비스 없음 (161/udp 닫힘).\nonesixtyone으로 community string을 먼저 탐색하거나, nmap -sU로 UDP 포트를 확인하세요.`, 'w');
   }
@@ -1346,17 +1364,17 @@ function execExt(cmd) {
     if (!t) return out('finger: 사용법 — finger @<대상> 또는 finger <사용자>@<대상>', 'e');
     const m = t.match(/@(\S+)/), host = m ? m[1] : t;
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`finger: ${host}: No route to host`, 'e');
-    out(`[${host}]\nLogin     Name       Tty   Idle  Login Time   Office\n${M.sshUser || 'ops'}  .         pts/0       Nov 29 09:12\nroot      root       tty1  3d    Nov 26 14:30\n\n💡 finger(79/tcp)는 원격 사용자 정보를 조회하는 프로토콜이에요.\n   로그인 이름·실명·셸·최종 접속 시간 등이 노출되어\n   사용자 열거(User Enumeration)에 악용됩니다.\n   Morris Worm(1988)이 finger를 이용해 전파된 역사적 사례가 있어요.`, 'w');
+    out(`[${host}]\nLogin     Name       Tty   Idle  Login Time   Office\n${M.sshUser || 'ops'}  .         pts/0       Nov 29 09:12\nroot      root       tty1  3d    Nov 26 14:30` + edu('\n\n💡 finger(79/tcp)는 원격 사용자 정보를 조회하는 프로토콜이에요.\n   로그인 이름·실명·셸·최종 접속 시간 등이 노출되어\n   사용자 열거(User Enumeration)에 악용됩니다.\n   Morris Worm(1988)이 finger를 이용해 전파된 역사적 사례가 있어요.'), 'w');
   }
   else if (c === 'rwho') {
-    out(`${M.targetIP}  ${M.sshUser || 'ops'}    console  Nov 29 09:15  :00\n${M.targetIP}  root       tty1     Nov 26 14:30  3:12\n\n💡 rwho는 LAN 내 로그인 사용자를 조회하는 r-service예요.\n   rwhod 데몬이 주기적으로 브로드캐스트하므로\n   인증 없이 누가 어디에 로그인했는지 알 수 있습니다.\n   rusers와 함께 내부 정찰에 사용됩니다.`, 'g');
+    out(`${M.targetIP}  ${M.sshUser || 'ops'}    console  Nov 29 09:15  :00\n${M.targetIP}  root       tty1     Nov 26 14:30  3:12` + edu('\n\n💡 rwho는 LAN 내 로그인 사용자를 조회하는 r-service예요.\n   rwhod 데몬이 주기적으로 브로드캐스트하므로\n   인증 없이 누가 어디에 로그인했는지 알 수 있습니다.\n   rusers와 함께 내부 정찰에 사용됩니다.'), 'g');
   }
   else if (c === 'nbtscan') {
     const t = arg.replace(/-r\s*/, '').trim();
     if (!t) return out('nbtscan: 사용법 — nbtscan <대상/범위> (예: nbtscan 10.66.1.0/24)', 'e');
     const hasSMB = M.targetPorts.some(p => p.port === 445 || p.port === 139);
-    if (hasSMB) out(`Doing NBT name scan for addresses in ${t}\n\nIP address       NetBIOS Name     Server    User             MAC address\n------------------------------------------------------------------------------\n${M.targetIP}   UBUNTU-ARENA     <server>  <unknown>        02:42:0a:42:01:64\n\n💡 nbtscan은 NetBIOS(137/udp)를 이용한 호스트 발견 도구예요.\n   Windows 네트워크에서 호스트명·워크그룹·MAC을 빠르게 수집합니다.`, 'g');
-    else out(`Doing NBT name scan for addresses in ${t}\n\n(no results — NetBIOS 비활성화)\n\n💡 NetBIOS가 꺼져 있으면 nbtscan이 작동하지 않아요.\n   nmap -sU로 UDP 서비스를 확인하세요.`, 'w');
+    if (hasSMB) out(`Doing NBT name scan for addresses in ${t}\n\nIP address       NetBIOS Name     Server    User             MAC address\n------------------------------------------------------------------------------\n${M.targetIP}   UBUNTU-ARENA     <server>  <unknown>        02:42:0a:42:01:64` + edu('\n\n💡 nbtscan은 NetBIOS(137/udp)를 이용한 호스트 발견 도구예요.\n   Windows 네트워크에서 호스트명·워크그룹·MAC을 빠르게 수집합니다.'), 'g');
+    else out(`Doing NBT name scan for addresses in ${t}\n\n(no results — NetBIOS 비활성화)` + edu('\n\n💡 NetBIOS가 꺼져 있으면 nbtscan이 작동하지 않아요.\n   nmap -sU로 UDP 서비스를 확인하세요.'), 'w');
   }
   // ── 추가 웹 도구 ──
   else if (c === 'whatweb') {
@@ -1440,27 +1458,27 @@ function execExt(cmd) {
     const parts = arg.split(/\s+/), host = parts[0], rcmd = parts.slice(1).join(' ');
     if (!host) return out('rsh: 사용법 — rsh <대상> <명령> (예: rsh ubuntu-arena id)', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rsh: ${host}: No route to host`, 'e');
-    out(`rsh: connect to ${host} (514/tcp): Connection refused\n\n💡 rsh(Remote Shell)는 1980년대 유닉스 원격 명령 프로토콜이에요.\n   인증·암호화 없이 명령을 실행할 수 있어, 오늘날엔 SSH로 대체되었지만\n   레거시 시스템에 남아있으면 무인증 원격 실행의 심각한 취약점이 됩니다.\n   .rhosts 파일에 + +가 있으면 모든 호스트에서 접속 허용!`, 'w');
+    out(`rsh: connect to ${host} (514/tcp): Connection refused` + edu('\n\n💡 rsh(Remote Shell)는 1980년대 유닉스 원격 명령 프로토콜이에요.\n   인증·암호화 없이 명령을 실행할 수 있어, 오늘날엔 SSH로 대체되었지만\n   레거시 시스템에 남아있으면 무인증 원격 실행의 심각한 취약점이 됩니다.\n   .rhosts 파일에 + +가 있으면 모든 호스트에서 접속 허용!'), 'w');
   }
   else if (c === 'rlogin') {
     const lm = arg.match(/-l\s+(\S+)/), host = arg.replace(/-l\s+\S+\s*/, '').trim();
     if (!host) return out('rlogin: 사용법 — rlogin -l <사용자> <대상>', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rlogin: ${host}: No route to host`, 'e');
     const user = lm ? lm[1] : 'kali';
-    out(`Trying ${M.targetIP}...\nrlogin: connect to ${host} (513/tcp): Connection refused\n\n💡 rlogin(Remote Login)은 rsh 계열 원격 접속 프로토콜이에요.\n   .rhosts 파일로 신뢰 호스트를 설정하면 비밀번호 없이 로그인 가능하여\n   IP 스푸핑 공격에 취약합니다. 현재는 SSH가 완전히 대체합니다.`, 'w');
+    out(`Trying ${M.targetIP}...\nrlogin: connect to ${host} (513/tcp): Connection refused` + edu('\n\n💡 rlogin(Remote Login)은 rsh 계열 원격 접속 프로토콜이에요.\n   .rhosts 파일로 신뢰 호스트를 설정하면 비밀번호 없이 로그인 가능하여\n   IP 스푸핑 공격에 취약합니다. 현재는 SSH가 완전히 대체합니다.'), 'w');
   }
   else if (c === 'rexec') {
     const parts = arg.split(/\s+/), host = parts[0], rcmd = parts.slice(1).join(' ');
     if (!host) return out('rexec: 사용법 — rexec <대상> <명령> (예: rexec ubuntu-arena id)', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rexec: ${host}: No route to host`, 'e');
-    out(`rexec: connect to ${host} (512/tcp): Connection refused\n\n💡 rexec(Remote Execution)는 512/tcp를 사용하는 원격 명령 프로토콜이에요.\n   rsh와 달리 사용자명+비밀번호 인증이 필요하지만, 자격증명이 평문으로\n   전송되어 네트워크 스니핑에 취약합니다.\n   tcpdump 한 줄이면 계정 정보가 그대로 노출돼요.\n   대책: inetd/xinetd에서 비활성화, SSH로 완전 대체.`, 'w');
+    out(`rexec: connect to ${host} (512/tcp): Connection refused` + edu('\n\n💡 rexec(Remote Execution)는 512/tcp를 사용하는 원격 명령 프로토콜이에요.\n   rsh와 달리 사용자명+비밀번호 인증이 필요하지만, 자격증명이 평문으로\n   전송되어 네트워크 스니핑에 취약합니다.\n   tcpdump 한 줄이면 계정 정보가 그대로 노출돼요.\n   대책: inetd/xinetd에서 비활성화, SSH로 완전 대체.'), 'w');
   }
   else if (c === 'rshx') {
     const t = arg.trim() || 'ubuntu-arena';
     if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`rshx: ${t}: No route to host`, 'e');
     const ports = [[512, 'rexec'], [513, 'rlogin'], [514, 'rsh']];
     const lines = ports.map(([p, s]) => `  ${p}/tcp (${s.padEnd(6)}) — ${M.targetPorts.some(pp => pp.port === p) ? 'open ⚠' : 'closed'}`).join('\n');
-    out(`[*] rshx v1.2 — r-services trust exploitation scanner\n[*] Target: ${t} (${M.targetIP})\n\n[*] Service Scan:\n${lines}\n\n[*] Trust Relationship Check:\n  /etc/hosts.equiv   — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n  ~/.rhosts           — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n\n[-] r-services 모두 비활성화 상태\n\n💡 rshx는 r-services(rsh/rlogin/rexec)의 신뢰 관계를 일괄 탐색하는 도구예요.\n   .rhosts에 '+ +'가 있으면 → 모든 호스트에서 무인증 원격 실행 허용\n   hosts.equiv에 '+'가 있으면 → 같은 사용자명의 모든 외부 접속 허용\n   이런 레거시 신뢰 모델은 ARP 스푸핑이나 DNS 위조로 쉽게 우회됩니다.\n   대책: r-service 완전 제거, .rhosts·hosts.equiv 파일 삭제, SSH 키 인증 전환.`, 'w');
+    out(`[*] rshx v1.2 — r-services trust exploitation scanner\n[*] Target: ${t} (${M.targetIP})\n\n[*] Service Scan:\n${lines}\n\n[*] Trust Relationship Check:\n  /etc/hosts.equiv   — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n  ~/.rhosts           — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n\n[-] r-services 모두 비활성화 상태` + edu(`\n\n💡 rshx는 r-services(rsh/rlogin/rexec)의 신뢰 관계를 일괄 탐색하는 도구예요.\n   .rhosts에 '+ +'가 있으면 → 모든 호스트에서 무인증 원격 실행 허용\n   hosts.equiv에 '+'가 있으면 → 같은 사용자명의 모든 외부 접속 허용\n   이런 레거시 신뢰 모델은 ARP 스푸핑이나 DNS 위조로 쉽게 우회됩니다.\n   대책: r-service 완전 제거, .rhosts·hosts.equiv 파일 삭제, SSH 키 인증 전환.`), 'w');
   }
   else if (c === 'telnet') {
     const parts = arg.split(/\s+/), host = parts[0], port = parseInt(parts[1] || '23');
@@ -1468,8 +1486,8 @@ function execExt(cmd) {
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`telnet: ${host}: Name or service not known`, 'e');
     const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
     const banner = port === 22 ? 'SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6' : port === 80 ? 'HTTP/1.1 400 Bad Request' : port === 21 ? '220 ProFTPD Server' : '';
-    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.`, 'g');
-    else out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.`, 'w');
+    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}` + edu('\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.'), 'g');
+    else out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)` + edu('\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.'), 'w');
   }
   else if (c === 'crackmapexec' || c === 'cme') {
     const proto = rest[0] || '', t = rest[1] || '';
@@ -1477,11 +1495,11 @@ function execExt(cmd) {
     if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`crackmapexec: ${t}: Connection failed`, 'e');
     if (proto === 'smb') {
       const ok = M.targetPorts.some(p => p.port === 445 || p.port === 139);
-      if (ok) out(`SMB   ${M.targetIP}  445  UBUNTU-ARENA  [*] Linux (name:UBUNTU-ARENA) (signing:False) (SMBv1:True)\nSMB   ${M.targetIP}  445  UBUNTU-ARENA  [-] \\\\:  STATUS_ACCESS_DENIED\n\n💡 CrackMapExec(CME)는 AD·SMB 환경의 횡이동 자동화 도구예요.\n   • Pass-the-Hash: NTLM 해시만으로 인증\n   • smbexec/wmiexec으로 원격 코드 실행\n   • 비밀번호 스프레이: 여러 계정에 같은 비번 시도\n   대책: SMB 서명 강제, LAPS, 횡이동 모니터링.`, 'g');
-      else out(`SMB   ${M.targetIP}  [*] 연결 실패 — SMB(445/139) 닫힘.\n\n💡 crackmapexec smb는 445/139 포트가 열려 있어야 합니다.`, 'w');
+      if (ok) out(`SMB   ${M.targetIP}  445  UBUNTU-ARENA  [*] Linux (name:UBUNTU-ARENA) (signing:False) (SMBv1:True)\nSMB   ${M.targetIP}  445  UBUNTU-ARENA  [-] \\\\:  STATUS_ACCESS_DENIED` + edu('\n\n💡 CrackMapExec(CME)는 AD·SMB 환경의 횡이동 자동화 도구예요.\n   • Pass-the-Hash: NTLM 해시만으로 인증\n   • smbexec/wmiexec으로 원격 코드 실행\n   • 비밀번호 스프레이: 여러 계정에 같은 비번 시도\n   대책: SMB 서명 강제, LAPS, 횡이동 모니터링.'), 'g');
+      else out(`SMB   ${M.targetIP}  [*] 연결 실패 — SMB(445/139) 닫힘.` + edu('\n\n💡 crackmapexec smb는 445/139 포트가 열려 있어야 합니다.'), 'w');
     } else if (proto === 'ssh') {
       const ok = M.targetPorts.some(p => p.port === 22), um = arg.match(/-u\s+(\S+)/), pm = arg.match(/-p\s+(\S+)/);
-      if (ok) out(`SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] SSH-2.0-OpenSSH_8.9p1\n${um && pm ? `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [-] ${um[1]}:${pm[1]} Authentication failed.` : `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] -u <사용자> -p <비밀번호> 필요`}\n\n💡 cme ssh는 SSH 비밀번호 스프레이에 사용돼요.\n   hydra보다 느리지만 여러 프로토콜을 하나의 도구로 커버합니다.`, 'g');
+      if (ok) out(`SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] SSH-2.0-OpenSSH_8.9p1\n${um && pm ? `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [-] ${um[1]}:${pm[1]} Authentication failed.` : `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] -u <사용자> -p <비밀번호> 필요`}` + edu('\n\n💡 cme ssh는 SSH 비밀번호 스프레이에 사용돼요.\n   hydra보다 느리지만 여러 프로토콜을 하나의 도구로 커버합니다.'), 'g');
       else out(`SSH   ${M.targetIP}  [*] 연결 실패 — SSH(22) 닫힘.`, 'w');
     } else out(`crackmapexec: 지원 프로토콜 — smb, ssh\n  예: cme smb ${M.targetIP}`, 'e');
   }
@@ -1492,7 +1510,7 @@ function execExt(cmd) {
     const im = arg.match(/-i\s+(\S+)/), iface = im ? im[1] : 'eth0';
     const ts = new Date().toTimeString().slice(0, 8);
     const sp = 50000 + Math.floor(Math.random() * 15000);
-    out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel\n\n💡 tcpdump는 네트워크 패킷 캡처의 기본 도구예요.\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.`, 'g');
+    out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel` + edu('\n\n💡 tcpdump는 네트워크 패킷 캡처의 기본 도구예요.\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.'), 'g');
   }
   // ── X11 공격 체인 ──
   else if (c === 'xwd') {
@@ -1500,52 +1518,52 @@ function execExt(cmd) {
     if (!dm) return out('xwd: 사용법 — xwd -root -screen -silent -display <대상>:0 -out <파일>\n  예: xwd -root -screen -silent -display ubuntu-arena:0 -out screenshot.xwd', 'e');
     const display = dm[1], host = display.split(':')[0];
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`xwd: unable to open display "${display}"`, 'e');
-    if (!M.x11Open) return out(`xwd: unable to open display "${display}" — Connection refused\n\n💡 X11 접근이 거부되었습니다.\n   먼저 nmap --script=x11-access -p 6000 ${host} 로 X11 접근 가능 여부를 확인하세요.`, 'w');
+    if (!M.x11Open) return out(`xwd: unable to open display "${display}" — Connection refused` + edu(`\n\n💡 X11 접근이 거부되었습니다.\n   먼저 nmap --script=x11-access -p 6000 ${host} 로 X11 접근 가능 여부를 확인하세요.`), 'w');
     const fname = om ? om[1] : 'screenshot.xwd';
     M.x11Captured = fname;
-    out(`xwd: getting image from display ${display}\nxwd: window name: "root" (root window)\nxwd: image saved → ${fname} (1920×1080, 24-bit depth, 6.2MB)\n\n💡 xwd(X Window Dump)는 X 서버의 화면을 캡처하는 도구예요.\n   -root: 전체 화면 캡처  -screen: 화면 전체  -silent: 경고 없이\n   캡처한 .xwd 파일은 convert로 jpg/png 변환 후 feh로 볼 수 있어요.\n   ⚠ Morris Worm(1988)도 X11 취약점을 이용했어요!`, 'g');
+    out(`xwd: getting image from display ${display}\nxwd: window name: "root" (root window)\nxwd: image saved → ${fname} (1920×1080, 24-bit depth, 6.2MB)` + edu('\n\n💡 xwd(X Window Dump)는 X 서버의 화면을 캡처하는 도구예요.\n   -root: 전체 화면 캡처  -screen: 화면 전체  -silent: 경고 없이\n   캡처한 .xwd 파일은 convert로 jpg/png 변환 후 feh로 볼 수 있어요.\n   ⚠ Morris Worm(1988)도 X11 취약점을 이용했어요!'), 'g');
   }
   else if (c === 'xdotool') {
     if (!rest[0] || rest[0] !== 'key') return out('xdotool: 사용법 — DISPLAY=<대상>:0 xdotool key <키입력...>\n  예: DISPLAY=ubuntu-arena:0 xdotool key alt+Tab c a t space slash e t c slash p a s s w d KP_Enter', 'e');
-    if (!M.x11Open) return out('xdotool: cannot open display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    if (!M.x11Open) return out('xdotool: cannot open display — X11 접근 권한 없음' + edu('\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.'), 'w');
     const keys = rest.slice(1);
     if (!keys.length) return out('xdotool: key 뒤에 보낼 키입력을 적어주세요.\n  예: xdotool key c a t space slash e t c slash p a s s w d KP_Enter', 'e');
     const keyMap = { space: ' ', slash: '/', KP_Enter: '↵', Return: '↵', BackSpace: '⌫', Tab: '⇥', Escape: 'Esc' };
     const keyStr = keys.map(k => keyMap[k] || (k.includes('+') ? `[${k}]` : k)).join('');
     M.x11KeysSent = (M.x11KeysSent || '') + keyStr + '\n';
     M.x11Captured = null; M.x11Converted = null;
-    out(`xdotool: sending ${keys.length} key events to ${M.targetIP}:0\n  → ${keyStr}\n\n💡 xdotool은 X11 서버에 가상 키입력/마우스 이벤트를 보내는 도구예요.\n   DISPLAY=<대상>:0 환경변수로 대상 디스플레이를 지정합니다.\n   타겟 화면에서 명령이 실행되었어요!\n   결과 확인: xwd → convert → feh 순서로 화면을 다시 캡처하세요.\n\n   🗡️ 응용: cat /etc/passwd 입력 후 캡처 → 사용자 목록 획득\n   🛡️ 대책: xhost - (접근 제한), X11 대신 Wayland 사용`, 'g');
+    out(`xdotool: sending ${keys.length} key events to ${M.targetIP}:0\n  → ${keyStr}` + edu('\n\n💡 xdotool은 X11 서버에 가상 키입력/마우스 이벤트를 보내는 도구예요.\n   DISPLAY=<대상>:0 환경변수로 대상 디스플레이를 지정합니다.\n   타겟 화면에서 명령이 실행되었어요!\n   결과 확인: xwd → convert → feh 순서로 화면을 다시 캡처하세요.\n\n   🗡️ 응용: cat /etc/passwd 입력 후 캡처 → 사용자 목록 획득\n   🛡️ 대책: xhost - (접근 제한), X11 대신 Wayland 사용'), 'g');
   }
   else if (c === 'xev') {
-    if (!M.x11Open) return out('xev: unable to open display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    if (!M.x11Open) return out('xev: unable to open display — X11 접근 권한 없음' + edu('\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.'), 'w');
     const user = M.sshUser || 'ops';
     const ts = new Date().toTimeString().slice(0, 8);
-    out(`xev: monitoring X11 events on ${M.targetIP}:0 ...\n\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a), same_screen YES\nKeyRelease event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a)\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 56 (keysym 0x62, b), same_screen YES\nMotionNotify event, serial 28, synthetic NO, window 0x3200001\n  root 0x1e3, event 0x3200001, (340,220), root:(345,248)\nButtonPress event, serial 28, synthetic NO, window 0x3200001\n  button 1, state 0x0, (340,220)\nFocusIn event, serial 29, synthetic NO, window 0x3200001\n  mode NotifyNormal, detail NotifyPointer\n... (Ctrl+C 로 종료)\n\n💡 xev(X Event viewer)는 X 서버의 모든 이벤트를 모니터링하는 도구예요.\n   키 입력(KeyPress/Release), 마우스 이동, 클릭, 포커스 변경 등\n   모든 이벤트를 실시간으로 볼 수 있어요.\n\n   🗡️ 공격: DISPLAY=<타겟>:0 xev → 원격 키로거로 활용!\n       키코드(keycode) + keysym으로 타겟이 입력하는 비밀번호 추출 가능\n   🛡️ 방어: xhost -로 외부 접근 차단, MIT-MAGIC-COOKIE 인증 사용`, 'g');
+    out(`xev: monitoring X11 events on ${M.targetIP}:0 ...\n\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a), same_screen YES\nKeyRelease event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a)\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 56 (keysym 0x62, b), same_screen YES\nMotionNotify event, serial 28, synthetic NO, window 0x3200001\n  root 0x1e3, event 0x3200001, (340,220), root:(345,248)\nButtonPress event, serial 28, synthetic NO, window 0x3200001\n  button 1, state 0x0, (340,220)\nFocusIn event, serial 29, synthetic NO, window 0x3200001\n  mode NotifyNormal, detail NotifyPointer\n... (Ctrl+C 로 종료)` + edu('\n\n💡 xev(X Event viewer)는 X 서버의 모든 이벤트를 모니터링하는 도구예요.\n   키 입력(KeyPress/Release), 마우스 이동, 클릭, 포커스 변경 등\n   모든 이벤트를 실시간으로 볼 수 있어요.\n\n   🗡️ 공격: DISPLAY=<타겟>:0 xev → 원격 키로거로 활용!\n       키코드(keycode) + keysym으로 타겟이 입력하는 비밀번호 추출 가능\n   🛡️ 방어: xhost -로 외부 접근 차단, MIT-MAGIC-COOKIE 인증 사용'), 'g');
   }
   else if (c === 'xspy') {
-    if (!M.x11Open) return out('xspy: cannot attach to display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    if (!M.x11Open) return out('xspy: cannot attach to display — X11 접근 권한 없음' + edu('\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.'), 'w');
     const user = M.sshUser || 'ops';
     const fakeTyped = [`su root`, `${M.sshPw || 'arena-Backup-2026'}`, `cat /etc/shadow`, `ssh admin@10.66.10.5`];
     const lines = fakeTyped.map((txt, i) => {
       const delay = (1.2 + i * 2.3).toFixed(1);
       return `[+${delay}s] ${txt}`;
     }).join('\n');
-    out(`xspy: sniffing keystrokes on ${M.targetIP}:0 ...\n\n${lines}\n[+12.4s] (idle — waiting for input)\n... (Ctrl+C 로 종료)\n\n💡 xspy는 X11 전용 키스트로크 스니퍼예요.\n   xev와 달리 키 입력만 추출해서 읽기 쉽게 출력합니다.\n   타겟이 타이핑하는 비밀번호·명령어가 실시간으로 노출돼요!\n\n   🗡️ 위험: 패스워드, SSH 명령어 등 모든 키 입력이 평문으로 캡처됨\n   🛡️ 대책: xhost - (필수), X11 → Wayland 전환, XSecurity 확장 활성화\n   📌 xspy는 비밀번호를 입력하는 순간 가장 위험 — su, sudo, ssh 등`, 'g');
+    out(`xspy: sniffing keystrokes on ${M.targetIP}:0 ...\n\n${lines}\n[+12.4s] (idle — waiting for input)\n... (Ctrl+C 로 종료)` + edu('\n\n💡 xspy는 X11 전용 키스트로크 스니퍼예요.\n   xev와 달리 키 입력만 추출해서 읽기 쉽게 출력합니다.\n   타겟이 타이핑하는 비밀번호·명령어가 실시간으로 노출돼요!\n\n   🗡️ 위험: 패스워드, SSH 명령어 등 모든 키 입력이 평문으로 캡처됨\n   🛡️ 대책: xhost - (필수), X11 → Wayland 전환, XSecurity 확장 활성화\n   📌 xspy는 비밀번호를 입력하는 순간 가장 위험 — su, sudo, ssh 등'), 'g');
   }
   else if (c === 'convert') {
     const parts = arg.split(/\s+/).filter(Boolean);
     if (parts.length < 2) return out('convert: 사용법 — convert <입력파일> <출력파일>\n  예: convert screenshot.xwd screenshot.jpg', 'e');
     const src = parts[0], dst = parts[parts.length - 1];
-    if (!M.x11Captured || src !== M.x11Captured) return out(`convert: unable to open image '${src}': No such file or directory\n\n💡 먼저 xwd로 화면을 캡처하세요.`, 'e');
+    if (!M.x11Captured || src !== M.x11Captured) return out(`convert: unable to open image '${src}': No such file or directory` + edu('\n\n💡 먼저 xwd로 화면을 캡처하세요.'), 'e');
     M.x11Converted = dst;
     const isJpg = dst.endsWith('.jpg') || dst.endsWith('.jpeg');
-    out(`convert: ${src} → ${dst} (1920×1080, ${isJpg ? '6.2MB → 480KB JPEG' : '6.2MB → 2.1MB PNG'})\n\n💡 ImageMagick의 convert로 xwd → jpg/png 변환이 가능해요.\n   Kali Linux에는 imagemagick이 기본 설치되어 있습니다.\n   변환 후 feh ${dst} 로 이미지를 확인하세요.`, 'g');
+    out(`convert: ${src} → ${dst} (1920×1080, ${isJpg ? '6.2MB → 480KB JPEG' : '6.2MB → 2.1MB PNG'})` + edu(`\n\n💡 ImageMagick의 convert로 xwd → jpg/png 변환이 가능해요.\n   Kali Linux에는 imagemagick이 기본 설치되어 있습니다.\n   변환 후 feh ${dst} 로 이미지를 확인하세요.`), 'g');
   }
   else if (c === 'feh') {
     const fname = arg.trim();
     if (!fname) return out('feh: 사용법 — feh <이미지파일>\n  예: feh screenshot.jpg', 'e');
     if (!M.x11Converted || fname !== M.x11Converted) {
-      if (M.x11Captured && fname === M.x11Captured) return out(`feh: '${fname}' — xwd 형식은 직접 볼 수 없어요.\n💡 먼저 convert ${fname} screenshot.jpg 로 변환하세요.`, 'w');
+      if (M.x11Captured && fname === M.x11Captured) return out(`feh: '${fname}' — xwd 형식은 직접 볼 수 없어요.` + edu(`\n💡 먼저 convert ${fname} screenshot.jpg 로 변환하세요.`), 'w');
       return out(`feh: '${fname}': No such file or directory`, 'e');
     }
     const user = M.sshUser || 'ops';
@@ -1553,13 +1571,13 @@ function execExt(cmd) {
     const screenContent = hasKeySent ?
       `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ ${M.x11KeysSent.trim().split('\n').pop().replace('↵', '')}    │\n│    root:x:0:0:root:/root:/bin/bash            │\n│    ${user}:x:1000:1000::/home/${user}:/bin/bash  │\n│    www-data:x:33:33:www-data:/var/www          │` :
       `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ _                    │\n│                                               │\n│  ● Firefox — http://localhost/admin            │\n│  ● Files: /home/${user}/                        │`;
-    out(`feh: displaying ${fname} (1920×1080)\n\n┌────────────────────────────────────────────────┐\n│  🖥️  타겟 화면 캡처                             │\n├────────────────────────────────────────────────┤\n${screenContent}\n│                                               │\n│  📋 Desktop: backup.sh  notes.txt  .ssh/      │\n└────────────────────────────────────────────────┘\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`, 'g');
+    out(`feh: displaying ${fname} (1920×1080)\n\n┌────────────────────────────────────────────────┐\n│  🖥️  타겟 화면 캡처                             │\n├────────────────────────────────────────────────┤\n${screenContent}\n│                                               │\n│  📋 Desktop: backup.sh  notes.txt  .ssh/      │\n└────────────────────────────────────────────────┘` + edu(`\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`), 'g');
   }
   else if (c === 'apt') {
     const instM = arg.match(/install\s+(.+)/);
     if (!instM) return out('apt: 사용법 — apt install <패키지>\n  예: apt -y install imagemagick', 'e');
     const pkgs = instM[1].trim();
-    out(`Reading package lists... Done\nBuilding dependency tree... Done\n${pkgs.split(/\s+/).map(p => `${p} is already the newest version.`).join('\n')}\n0 upgraded, 0 newly installed, 0 to remove.\n\n💡 Kali Linux에는 보안 테스트에 필요한 도구가 대부분 사전 설치되어 있어요.\n   imagemagick(convert), feh, xdotool 등이 포함되어 있습니다.`, 'g');
+    out(`Reading package lists... Done\nBuilding dependency tree... Done\n${pkgs.split(/\s+/).map(p => `${p} is already the newest version.`).join('\n')}\n0 upgraded, 0 newly installed, 0 to remove.` + edu('\n\n💡 Kali Linux에는 보안 테스트에 필요한 도구가 대부분 사전 설치되어 있어요.\n   imagemagick(convert), feh, xdotool 등이 포함되어 있습니다.'), 'g');
   }
   // ── 시스템 정보 ──
   else if (c === 'uname') out('Linux kali 6.1.0-kali9-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
@@ -1847,10 +1865,35 @@ function loseBlue() {
 function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
 function codexDrop(id) { return { di: '📖', b: '배운 것: ' + CODEX[id].nm, s: CODEX[id].c }; }
 function checkCrown(drops) { if (Object.keys(G.cleared).length >= (RED.length + BLUE.length) && unlock(G.items, 'crown')) drops.push(dropOf('crown')); }
+function buildAAR() {
+  if (!M || !M.hist) return '';
+  const used = new Set(M.hist.map(h => h.split(/\s+/)[0].toLowerCase()));
+  const AAR_DB = {
+    nmap: { tag: 'T1046', title: 'Network Service Discovery', desc: 'nmap으로 포트·서비스를 스캔했어요. -sV로 버전 탐지, -sS로 스텔스 SYN 스캔이 가능합니다.' },
+    nikto: { tag: 'T1595', title: 'Web Vulnerability Scanning', desc: 'nikto로 웹 서버의 알려진 취약점을 탐색했어요. .env 노출, 디버그 엔드포인트 등이 발견될 수 있습니다.' },
+    gobuster: { tag: 'T1083', title: 'Directory Enumeration', desc: 'gobuster로 숨겨진 URL 경로를 사전 대입했어요. /backup/, /admin/, /.git/ 등이 흔한 발견입니다.' },
+    curl: { tag: 'T1552.001', title: 'Credentials in Files', desc: 'curl로 웹 콘텐츠를 확인했어요. .env 파일이나 백업에서 평문 자격증명이 노출되는 경우가 많습니다.' },
+    hydra: { tag: 'T1110', title: 'Brute Force', desc: 'hydra로 온라인 비밀번호 공격을 수행했어요. fail2ban이 반복 실패를 차단할 수 있습니다.' },
+    ssh: { tag: 'T1021.004', title: 'Remote Service: SSH', desc: 'SSH로 원격 접속했어요. 웹에서 유출된 자격증명의 재사용이 주요 공격 벡터입니다.' },
+    searchsploit: { tag: 'T1588.006', title: 'Exploit DB Search', desc: 'searchsploit으로 알려진 취약점을 검색했어요. nmap -sV 결과를 바로 넣을 수 있습니다.' },
+    sudo: { tag: 'T1548.003', title: 'Sudo Abuse', desc: 'sudo -l로 허용된 명령을 확인했어요. GTFOBins에 sudo 우회 기법이 정리되어 있습니다.' },
+    su: { tag: 'T1078', title: 'Valid Accounts', desc: 'su로 사용자를 전환했어요. 서비스 간 비밀번호 재사용이 흔한 취약점입니다.' },
+    find: { tag: 'T1083', title: 'File Discovery', desc: 'find로 SUID 바이너리 등을 탐색했어요. SUID가 설정된 바이너리는 root 권한으로 실행됩니다.' },
+    docker: { tag: 'T1611', title: 'Container Escape', desc: 'docker 그룹 소속이면 root급 접근이 가능해요. 호스트 FS를 마운트하면 모든 파일을 읽을 수 있습니다.' },
+    xwd: { tag: 'T1113', title: 'Screen Capture', desc: 'xwd로 X11 화면을 원격 캡처했어요. xhost+이면 대상 디스플레이를 그대로 볼 수 있습니다.' },
+    xspy: { tag: 'T1056.001', title: 'Keylogging', desc: 'xspy로 X11 키 입력을 스니핑했어요. 비밀번호가 평문으로 캡처됩니다. 대책: Wayland 전환.' },
+    tcpdump: { tag: 'T1040', title: 'Network Sniffing', desc: 'tcpdump로 네트워크 패킷을 캡처했어요. 평문 프로토콜의 자격증명이 노출될 수 있습니다.' },
+  };
+  const order = ['nmap','masscan','nikto','gobuster','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
+  const steps = order.filter(c => used.has(c) && AAR_DB[c]).map(c => AAR_DB[c]);
+  if (!steps.length) return '';
+  return steps.map(s => `<div class="aar-step"><b>${esc(s.title)}</b><span class="att">${s.tag}</span><p>${esc(s.desc)}</p></div>`).join('');
+}
 function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel) {
   stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
   byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
+  const aar = buildAAR(); byId('aarBody').innerHTML = aar; byId('rAAR').hidden = !aar;
   const def = M.def, wasPvp = PVP.on || (!PVP.on && PVP.seed), chain = !wasPvp && !lost && def.random && !def.daily && !def.challenge;
   byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain || wasPvp;
   byId('rNext').textContent = wasPvp ? '로비로' : lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
