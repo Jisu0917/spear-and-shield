@@ -1,0 +1,742 @@
+<title>2회차: 웹 첫 침투</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-viewport slide deck, one slide visible at a time */
+:root {
+  --bg: #0f1419;
+  --fg: #e8eaed;
+  --fg-dim: #9aa0a6;
+  --accent: #4fc3f7;
+  --accent-dim: #0288d1;
+  --danger: #ef5350;
+  --success: #66bb6a;
+  --surface: #1a2027;
+  --surface-raised: #232b34;
+  --code-bg: #161c22;
+  --border: #2d3740;
+  --font-body: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f8f9fa;
+    --fg: #1a1a2e;
+    --fg-dim: #5f6368;
+    --accent: #0277bd;
+    --accent-dim: #b3e5fc;
+    --danger: #c62828;
+    --success: #2e7d32;
+    --surface: #ffffff;
+    --surface-raised: #f1f3f4;
+    --code-bg: #eef0f2;
+    --border: #dadce0;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f8f9fa;
+  --fg: #1a1a2e;
+  --fg-dim: #5f6368;
+  --accent: #0277bd;
+  --accent-dim: #b3e5fc;
+  --danger: #c62828;
+  --success: #2e7d32;
+  --surface: #ffffff;
+  --surface-raised: #f1f3f4;
+  --code-bg: #eef0f2;
+  --border: #dadce0;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  overflow: hidden;
+  height: 100%;
+}
+html { height: 100%; }
+
+/* Slide container */
+.deck {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+}
+
+.slide {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 2rem 1rem;
+  gap: 1.5rem;
+  max-width: 56rem;
+  margin: 0 auto;
+  width: 100%;
+}
+.slide.active { display: flex; }
+
+/* Progress bar */
+.progress {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0; right: 0;
+  height: 3px;
+  background: var(--border);
+  z-index: 20;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+/* Navigation */
+.nav {
+  position: fixed;
+  bottom: 1.5rem;
+  right: max(1.5rem, env(safe-area-inset-right, 0px));
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  z-index: 10;
+  font-size: 0.8rem;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.nav button {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--fg-dim);
+  width: 2rem; height: 2rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+.nav button:hover { background: var(--surface); color: var(--accent); }
+
+/* Typography */
+h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); font-weight: 700; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: clamp(1.3rem, 3vw, 2rem); font-weight: 600; line-height: 1.3; text-wrap: balance; }
+h3 { font-size: clamp(1rem, 2vw, 1.3rem); font-weight: 600; }
+p, li { font-size: clamp(0.95rem, 1.5vw, 1.15rem); line-height: 1.7; }
+.subtitle { color: var(--fg-dim); font-size: clamp(0.9rem, 1.5vw, 1.1rem); }
+
+/* Accent text */
+.accent { color: var(--accent); }
+.danger { color: var(--danger); }
+.success { color: var(--success); }
+
+/* Code */
+code {
+  font-family: var(--font-mono);
+  background: var(--code-bg);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+/* Grid layouts */
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+@media (max-width: 600px) {
+  .two-col { grid-template-columns: 1fr; }
+}
+
+/* Quiz */
+.quiz-option {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: default;
+}
+.quiz-num {
+  color: var(--accent);
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+/* Stage badge */
+.badge {
+  display: inline-block;
+  padding: 0.2em 0.7em;
+  border-radius: 100px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.badge-blue { background: var(--accent-dim); color: var(--accent); }
+.badge-red { background: rgba(239,83,80,0.15); color: var(--danger); }
+.badge-green { background: rgba(102,187,106,0.15); color: var(--success); }
+
+/* Analogy box */
+.analogy {
+  border-left: 3px solid var(--accent);
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border-radius: 0 8px 8px 0;
+}
+.analogy-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+
+/* Instructor note */
+.instructor-note {
+  display: none;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: rgba(79,195,247,0.08);
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: var(--fg-dim);
+}
+.instructor-note::before {
+  content: '강의자 노트';
+  display: block;
+  font-weight: 600;
+  color: var(--accent);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 0.3rem;
+}
+.show-notes .instructor-note { display: block; }
+
+/* Gap marker */
+.gap {
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--fg-dim);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+/* Signal grade tags */
+.signal-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15em 0.6em;
+  border-radius: 100px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.signal-detection { background: rgba(239,83,80,0.15); color: var(--danger); }
+.signal-observation { background: rgba(255,183,77,0.15); color: #ffb74d; }
+
+/* Key hint */
+.key-hint {
+  position: fixed;
+  bottom: 1.5rem;
+  left: max(1.5rem, env(safe-area-inset-left, 0px));
+  font-size: 0.75rem;
+  color: var(--fg-dim);
+  z-index: 10;
+  opacity: 0.6;
+}
+.key-hint kbd {
+  display: inline-block;
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--surface-raised);
+}
+
+/* Diagram: trust boundary */
+.trust-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  flex-wrap: wrap;
+  padding: 1rem 0;
+}
+.trust-zone {
+  padding: 1rem 1.5rem;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 0.9rem;
+  min-width: 8rem;
+}
+.trust-outside { background: rgba(239,83,80,0.12); border: 1px solid var(--danger); }
+.trust-wall {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0.5rem 0.75rem; font-size: 0.75rem; font-weight: 600; color: var(--accent);
+}
+.trust-wall-line { width: 2px; height: 1.5rem; background: var(--accent); }
+.trust-inside { background: rgba(102,187,106,0.12); border: 1px solid var(--success); }
+
+ul, ol { padding-left: 1.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill { transition: none; }
+}
+</style>
+
+<div class="deck" id="deck">
+
+  <!-- SLIDE 0: Title -->
+  <div class="slide active" data-slide="0">
+    <div>
+      <p class="subtitle">창과 방패 세미나 · 2회차</p>
+      <h1>웹으로 들어오는 <span class="accent">첫 침투</span></h1>
+      <p style="margin-top:1rem; color:var(--fg-dim)">지난주 디페이스는 왜 가능했고, 어떻게 알아채고 막을까?</p>
+    </div>
+    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:0.5rem">
+      <span class="badge badge-blue">경로 B — 명령 주입</span>
+      <span class="badge badge-red">ATT&CK T1190 · T1059.004</span>
+    </div>
+    <div class="instructor-note">
+      1회차에서 Kali로 nginx 페이지를 바꿔 본 경험을 떠올리게 한다.
+      "그때 페이지가 바뀐 건 어떤 취약점 때문이었을까?" 로 시작.
+      오늘 목표: 명령 주입의 원리를 이해하고, 블루팀 관점에서 탐지·방어 방법을 익힌다.
+    </div>
+  </div>
+
+  <!-- SLIDE 1: 사전 퀴즈 도입 -->
+  <div class="slide" data-slide="1">
+    <div>
+      <p class="subtitle">① 사전 퀴즈 · 5분</p>
+      <h2>먼저, 지금 아는 만큼만</h2>
+      <p style="color:var(--fg-dim); margin-top:0.5rem">점수는 기록하지만 평가가 아닙니다. 같은 문제를 마지막에 다시 풀어서 변화를 봅니다.</p>
+    </div>
+    <div class="instructor-note">
+      익명으로 진행. 종이 또는 간단한 거수로.
+      답은 아직 공개하지 않는다 — 사후 퀴즈와 비교할 때 공개.
+    </div>
+  </div>
+
+  <!-- SLIDE 2: 퀴즈 Q1 -->
+  <div class="slide" data-slide="2">
+    <div>
+      <p class="subtitle">사전 퀴즈 Q1</p>
+      <h3>웹 입력으로 서버 명령이 실행되는 가장 근본적인 원인은?</h3>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.5rem">
+      <div class="quiz-option"><span class="quiz-num">A</span><span>서버의 CPU가 느려서</span></div>
+      <div class="quiz-option"><span class="quiz-num">B</span><span>서버가 외부 입력을 검증 없이 명령의 일부로 다뤄서</span></div>
+      <div class="quiz-option"><span class="quiz-num">C</span><span>사용자의 비밀번호가 약해서</span></div>
+      <div class="quiz-option"><span class="quiz-num">D</span><span>방화벽이 꺼져 있어서</span></div>
+    </div>
+    <div class="instructor-note">
+      정답: B. 핵심은 '신뢰 경계' — 외부 입력을 데이터가 아니라 실행 가능한 명령으로 취급한 것이 원인.
+      사전 퀴즈이므로 답은 공개하지 않는다.
+    </div>
+  </div>
+
+  <!-- SLIDE 3: 퀴즈 Q2 -->
+  <div class="slide" data-slide="3">
+    <div>
+      <p class="subtitle">사전 퀴즈 Q2</p>
+      <h3>이 취약점을 블루팀이 로그에서 알아채는 가장 좋은 단서는?</h3>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.5rem">
+      <div class="quiz-option"><span class="quiz-num">A</span><span>웹 서버 계정이 셸·스크립트 해석기를 자식 프로세스로 띄움</span></div>
+      <div class="quiz-option"><span class="quiz-num">B</span><span>디스크 사용량이 늘어남</span></div>
+      <div class="quiz-option"><span class="quiz-num">C</span><span>메모리가 가득 참</span></div>
+      <div class="quiz-option"><span class="quiz-num">D</span><span>화면 밝기가 바뀜</span></div>
+    </div>
+    <div class="instructor-note">
+      정답: A. www-data가 명령 해석기를 실행하는 것은 평소에 없는 비정상 행동.
+    </div>
+  </div>
+
+  <!-- SLIDE 4: [GAP] 퀴즈 Q3-Q4 -->
+  <div class="slide" data-slide="4">
+    <div>
+      <p class="subtitle">사전 퀴즈 Q3–Q4</p>
+      <div class="gap">⏳ 세부 설계 스레드에서 B.yaml 퀴즈 3~4번 추가 대기 중</div>
+    </div>
+    <div class="instructor-note">
+      카탈로그에 퀴즈 문항이 추가되면 여기를 채운다.
+    </div>
+  </div>
+
+  <!-- SLIDE 5: 개념 — 명령 주입이란 -->
+  <div class="slide" data-slide="5">
+    <div>
+      <p class="subtitle">② 개념 · "왜 뚫리나"</p>
+      <h2>명령 주입(Command Injection)이란?</h2>
+    </div>
+    <p>관리용 웹 페이지의 입력칸(예: 상태 점검 기능)이 사용자가 적어 넣은 값을 <strong>그대로 서버 명령으로 넘겨 버린다.</strong></p>
+    <p>공격자가 값 대신 <span class="danger">명령</span>을 적으면, 서버가 그 명령까지 실행한다.</p>
+    <div class="instructor-note">
+      1회차 디페이스 경험과 연결: "지난주에 웹 페이지 내용이 바뀌었던 것도 결국 서버가 외부 입력을 너무 믿었기 때문."
+      learn.root_cause: 입력을 검증·분리하지 않고 명령 문자열에 그대로 이어 붙이는 것이 근본 원인.
+    </div>
+  </div>
+
+  <!-- SLIDE 6: 비유 -->
+  <div class="slide" data-slide="6">
+    <div>
+      <h2>☕ 커피 주문 비유</h2>
+    </div>
+    <div class="analogy">
+      <div class="analogy-label">비유</div>
+      <p>주문서에 <strong>"커피 한 잔"</strong>이라고 적는 칸에<br>
+      <span class="danger">"커피 한 잔, 그리고 금고도 열어 주세요"</span>라고 적었더니<br>
+      직원이 의심 없이 <strong>그대로 따르는</strong> 상황.</p>
+    </div>
+    <p style="color:var(--fg-dim); margin-top:0.5rem">직원(서버)이 주문서(입력)의 내용을 무조건 실행하는 것이 문제다.</p>
+    <div class="instructor-note">
+      이 비유를 반복 활용: "서버는 바리스타처럼 주문서를 그대로 실행한다.
+      주문서에 뭘 쓰든 검사 없이 따르면 위험하다."
+    </div>
+  </div>
+
+  <!-- SLIDE 7: 근본 원인 — 신뢰 경계 -->
+  <div class="slide" data-slide="7">
+    <div>
+      <h2>근본 원인: <span class="accent">신뢰 경계</span>의 부재</h2>
+    </div>
+    <div class="trust-diagram">
+      <div class="trust-zone trust-outside">
+        <div style="font-weight:600; margin-bottom:0.3rem">외부 입력</div>
+        <div style="font-size:0.8rem; color:var(--fg-dim)">사용자가 보낸 값<br><code>; cat /etc/passwd</code></div>
+      </div>
+      <div class="trust-wall">
+        <div class="trust-wall-line"></div>
+        신뢰 경계
+        <div class="trust-wall-line"></div>
+      </div>
+      <div class="trust-zone trust-inside">
+        <div style="font-weight:600; margin-bottom:0.3rem">서버 내부</div>
+        <div style="font-size:0.8rem; color:var(--fg-dim)">실행되는 명령<br><code>ping + 입력값</code></div>
+      </div>
+    </div>
+    <p>서버가 외부 입력을 <strong>'신뢰할 수 없는 데이터'</strong>가 아니라 <span class="danger">'실행해도 되는 명령의 일부'</span>로 다룬 것이 원인.</p>
+    <div class="instructor-note">
+      핵심 개념: "데이터"와 "명령"의 구분.
+      defense_takeaway: "외부에서 들어온 값은 '데이터'일 뿐 '명령'이 아니다 — 신뢰 경계에서 반드시 검증·분리한다."
+    </div>
+  </div>
+
+  <!-- SLIDE 8: 용어 정리 -->
+  <div class="slide" data-slide="8">
+    <div>
+      <h2>오늘의 용어</h2>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h3 class="accent">명령 주입 (Command Injection)</h3>
+        <p style="font-size:0.9rem; color:var(--fg-dim)">외부 입력이 서버 명령으로 실행되는 취약점</p>
+      </div>
+      <div class="card">
+        <h3 class="accent">RCE</h3>
+        <p style="font-size:0.9rem; color:var(--fg-dim)">Remote Code Execution — 원격 코드 실행</p>
+      </div>
+      <div class="card">
+        <h3 class="accent">입력 검증</h3>
+        <p style="font-size:0.9rem; color:var(--fg-dim)">외부 값이 허용된 형식인지 확인하는 절차</p>
+      </div>
+      <div class="card">
+        <h3 class="accent">신뢰 경계</h3>
+        <p style="font-size:0.9rem; color:var(--fg-dim)">외부(신뢰 불가)와 내부(신뢰 가능)를 나누는 선</p>
+      </div>
+    </div>
+    <div class="instructor-note">
+      learn.glossary에서 가져온 용어. 비전공 수강생 대상이므로 쉬운 설명 위주.
+    </div>
+  </div>
+
+  <!-- SLIDE 9: 강의자 시연 안내 -->
+  <div class="slide" data-slide="9">
+    <div>
+      <p class="subtitle">③ 강의자 시연 · 20분</p>
+      <h2>직접 보겠습니다</h2>
+    </div>
+    <div class="card" style="border-color: var(--danger)">
+      <p><strong>강의자가 격리 랩에서 시연합니다.</strong></p>
+      <p style="color:var(--fg-dim); font-size:0.9rem; margin-top:0.5rem">수강생은 명령을 따라 치지 않습니다. 화면을 보며 "어디서 뚫리는지" 관찰합니다.</p>
+    </div>
+    <div class="instructor-note">
+      시연 순서:
+      1. 관리 페이지의 상태 점검 기능을 정상 사용 (IP 입력 → ping 결과)
+      2. 입력칸에 "; id" 를 넣어 명령이 실행됨을 보여줌
+      3. www-data 계정으로 셸을 얻는 과정
+      4. "이 행동이 로그에 어떻게 남는지" 예고
+
+      참고: arena/vulns/B 디렉토리, red-team/playbooks/B.py
+      수강생 배포 금지 (SEMINAR.md §5)
+    </div>
+  </div>
+
+  <!-- SLIDE 10: 탐지 — 로그에서 찾기 -->
+  <div class="slide" data-slide="10">
+    <div>
+      <p class="subtitle">④ 탐지·대응 실습 · 25분</p>
+      <h2>로그에서 <span class="accent">어떻게 알아채나?</span></h2>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:1rem">
+      <div class="card">
+        <h3>탐지 포인트 1: 웹 접근 로그</h3>
+        <p style="color:var(--fg-dim); font-size:0.9rem">정상적인 값이 올 자리에 셸에서 의미를 갖는 특수문자(<code>;</code> <code>|</code> <code>`</code>)가 섞여 들어온 요청</p>
+      </div>
+      <div class="card">
+        <h3>탐지 포인트 2: 프로세스 로그</h3>
+        <p style="color:var(--fg-dim); font-size:0.9rem">웹 서버 계정(<code>www-data</code>)이 셸이나 스크립트 해석기를 <strong>자식 프로세스</strong>로 띄우는 것 — 평소에는 일어나지 않는 일</p>
+      </div>
+    </div>
+    <div class="gap" style="margin-top:0.5rem">⏳ 세부 설계 스레드에서 샘플 로그 스니펫 형식 확정 대기 중</div>
+    <div class="instructor-note">
+      detect.logs 기반. 시연에서 발생한 로그를 함께 읽으며 토론.
+      "www-data가 /bin/sh를 실행한 기록이 보이면 무슨 뜻인가?"
+      "정상 운영에서 www-data가 셸을 띄울 일이 있는가?"
+    </div>
+  </div>
+
+  <!-- SLIDE 11: 탐지 신호 정리 -->
+  <div class="slide" data-slide="11">
+    <div>
+      <h2>탐지 신호 정리</h2>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.75rem">
+      <div class="card" style="display:flex; gap:1rem; align-items:flex-start">
+        <span class="badge badge-red" style="flex-shrink:0; margin-top:0.2rem">높음</span>
+        <div>
+          <strong>웹 요청 직후, 웹 서버 프로세스의 자식으로 명령 해석기가 생성됨</strong>
+          <p style="color:var(--fg-dim); font-size:0.85rem">www-data → /bin/sh 는 정상 운영에서 발생하지 않는 패턴</p>
+        </div>
+      </div>
+      <div class="card" style="display:flex; gap:1rem; align-items:flex-start">
+        <span class="badge badge-red" style="flex-shrink:0; margin-top:0.2rem">높음</span>
+        <div>
+          <strong>웹 서버 계정이 외부로 연결을 열려고 시도</strong>
+          <p style="color:var(--fg-dim); font-size:0.85rem">리버스 셸 징후 — 서버가 먼저 외부로 연결을 시도하는 것은 비정상</p>
+        </div>
+      </div>
+    </div>
+    <div class="instructor-note">
+      detect.signals 기반.
+      토론 유도: "이 두 신호 중 어떤 것이 더 확실한 증거인가? 왜?"
+      (둘 다 확실하지만, 프로세스 생성이 더 직접적 증거)
+    </div>
+  </div>
+
+  <!-- SLIDE 12: 하드닝 — 어떻게 막나 -->
+  <div class="slide" data-slide="12">
+    <div>
+      <h2>어떻게 <span class="success">막을까?</span></h2>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:1rem">
+      <div class="card" style="border-left: 3px solid var(--success)">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem">
+          <h3>근본 수정: 명령과 입력 분리</h3>
+          <span class="badge badge-green">SLA 유지</span>
+        </div>
+        <p style="color:var(--fg-dim); font-size:0.9rem; margin-top:0.5rem">입력을 셸을 거치지 않고 처리하고(명령과 인자를 분리 실행), 허용된 형식(예: IP 형태)만 통과시킨다.</p>
+        <p style="font-size:0.85rem; margin-top:0.4rem"><strong>검증:</strong> 같은 공격성 입력에는 거부 응답, 정상 입력은 그대로 동작.</p>
+      </div>
+      <div class="card" style="border-left: 3px solid var(--fg-dim)">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem">
+          <h3>임시 대응: 기능 제거</h3>
+          <span class="badge badge-red">SLA 영향</span>
+        </div>
+        <p style="color:var(--fg-dim); font-size:0.9rem; margin-top:0.5rem">문제의 진단 기능을 아예 제거한다.</p>
+        <p style="font-size:0.85rem; margin-top:0.4rem"><strong>주의:</strong> 정상 운영 기능도 사라지므로 근본 수정이 우선.</p>
+      </div>
+    </div>
+    <div class="instructor-note">
+      harden 필드 기반. 토론: "근본 수정과 임시 대응의 차이는 무엇인가?"
+      "임시 대응이 SLA에 영향을 주는 이유는?"
+      실제 현장에서도 긴급 대응(기능 차단) → 근본 수정(코드 패치) 순서로 진행하는 경우가 많다.
+    </div>
+  </div>
+
+  <!-- SLIDE 13: 함정 소개 — HT-02 & HT-04 -->
+  <div class="slide" data-slide="13">
+    <div>
+      <h2>함정 미리보기: <span class="accent">허니토큰</span></h2>
+      <p class="subtitle">6회차에서 본격적으로 다루지만, 이 경로에 연결된 함정 2개를 맛보기</p>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem">
+          <h3>HT-02</h3>
+          <span class="signal-tag signal-detection">detection</span>
+        </div>
+        <p style="font-weight:500">가짜 DB 접속 정보</p>
+        <p style="font-size:0.85rem; color:var(--fg-dim); margin-top:0.4rem">.env 파일에 가짜 DB 비밀번호를 심어 둔다. 공격자가 이걸로 접속을 시도하면 → 경보 발생</p>
+        <div class="analogy" style="margin-top:0.75rem; padding:0.6rem 0.8rem">
+          <div class="analogy-label">비유</div>
+          <p style="font-size:0.85rem">금고 옆에 "진짜처럼 생긴 열쇠"를 놓아 두고, 누군가 그 열쇠로 금고를 열려 하면 경보가 울리게 하는 것</p>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem">
+          <h3>HT-04</h3>
+          <span class="signal-tag signal-observation">observation</span>
+        </div>
+        <p style="font-weight:500">히스토리 브레드크럼</p>
+        <p style="font-size:0.85rem; color:var(--fg-dim); margin-top:0.4rem">bash history에 가짜 명령어 흔적. 공격자가 따라가면 DNS 조회 → 경보 발생</p>
+        <div class="analogy" style="margin-top:0.75rem; padding:0.6rem 0.8rem">
+          <div class="analogy-label">비유</div>
+          <p style="font-size:0.85rem">등산로에 가짜 "지름길" 표지판 — 따라가면 막힌 길 끝에 경보 장치</p>
+        </div>
+      </div>
+    </div>
+    <div class="instructor-note">
+      linked_decoys: [HT-02, HT-04].
+      두 허니토큰의 signal_grade가 다른 이유: HT-02는 "자격증명을 사용"(의도 명확 → detection),
+      HT-04는 "DNS 조회"(탐색 중이라는 관찰 → observation).
+      "detection과 observation의 차이가 뭘까?" 토론 유도.
+    </div>
+  </div>
+
+  <!-- SLIDE 14: [GAP] 경보 JSON 예시 -->
+  <div class="slide" data-slide="14">
+    <div>
+      <h2>경보는 어떻게 생겼나?</h2>
+    </div>
+    <div class="gap">⏳ 세부 설계 스레드에서 HT-02/HT-04 카나리 경보 JSON 예시 대기 중</div>
+    <div class="instructor-note">
+      canary-receiver 이벤트 스키마가 확정되면 여기에 샘플 JSON을 넣는다.
+      학생들이 "실제 경보가 어떻게 생겼는지" 볼 수 있게.
+    </div>
+  </div>
+
+  <!-- SLIDE 15: 활동 — 토론 -->
+  <div class="slide" data-slide="15">
+    <div>
+      <p class="subtitle">⑤ 활동 · 15분</p>
+      <h2>토론: 방어자라면?</h2>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.75rem">
+      <div class="card">
+        <p><strong>질문 1:</strong> 오늘 본 공격을 가장 먼저 알아챌 수 있는 로그 한 줄은 무엇인가?</p>
+      </div>
+      <div class="card">
+        <p><strong>질문 2:</strong> 근본 수정(명령·입력 분리)과 임시 대응(기능 제거) 중 현장에서 먼저 하는 것은? 이유는?</p>
+      </div>
+      <div class="card">
+        <p><strong>질문 3:</strong> HT-02 가짜 비밀번호를 공격자가 쓰면 "detection", HT-04 히스토리를 따라가면 "observation" — 왜 등급이 다른가?</p>
+      </div>
+    </div>
+    <div class="instructor-note">
+      게임이 준비되기 전이므로 화이트보드 토론으로 대체 (SEMINAR.md §6).
+      3인이면 각자 하나씩 맡아서 발표하게 해도 좋다.
+      질문 3은 6회차 기만·탐지 주제의 예고편 역할.
+    </div>
+  </div>
+
+  <!-- SLIDE 16: 사후 퀴즈 -->
+  <div class="slide" data-slide="16">
+    <div>
+      <p class="subtitle">⑥ 사후 퀴즈 · 5분</p>
+      <h2>다시 한 번, 같은 문제</h2>
+      <p style="color:var(--fg-dim); margin-top:0.5rem">사전 퀴즈와 동일한 문항. 점수 변화를 기록합니다.</p>
+    </div>
+    <div class="instructor-note">
+      동일 문항 재출제. 점수 변화를 reports/seminar/week-02에 기록.
+      개인 식별 없이 집계만 (SEMINAR.md §4).
+    </div>
+  </div>
+
+  <!-- SLIDE 17: 정리 -->
+  <div class="slide" data-slide="17">
+    <div>
+      <h2>오늘의 한 줄</h2>
+    </div>
+    <div class="analogy" style="border-left-color: var(--success)">
+      <p style="font-size:clamp(1.1rem, 2vw, 1.4rem); font-weight:600; line-height:1.6">
+        외부에서 들어온 값은 <span class="accent">'데이터'</span>일 뿐 <span class="danger">'명령'</span>이 아니다<br>
+        — 신뢰 경계에서 반드시 검증·분리한다.
+      </p>
+    </div>
+    <div style="margin-top:1.5rem">
+      <p class="subtitle">다음 주 (3회차) 예고</p>
+      <p><strong>자격증명이라는 약한 고리</strong> — 비밀번호는 왜 계속 털리나? 노출을 어떻게 줄이나?</p>
+    </div>
+    <div class="instructor-note">
+      defense_takeaway 강조.
+      피드백 한 줄 수집: "가장 이해가 된 것 / 가장 어려웠던 것" (SEMINAR.md §4).
+      3회차 예고: 경로 A(SSH 무차별 대입)와 경로 C(설정 파일 노출) — 소음이 높은 공격 vs 낮은 공격 대비.
+    </div>
+  </div>
+
+</div>
+
+<!-- Navigation -->
+<div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+<div class="nav">
+  <button id="prevBtn" aria-label="이전 슬라이드">‹</button>
+  <span id="slideNum">1 / 18</span>
+  <button id="nextBtn" aria-label="다음 슬라이드">›</button>
+</div>
+<div class="key-hint"><kbd>←</kbd> <kbd>→</kbd> 이동 · <kbd>S</kbd> 강의자 노트</div>
+
+<script>
+(function() {
+  const deck = document.getElementById('deck');
+  const slides = deck.querySelectorAll('.slide');
+  const total = slides.length;
+  let current = 0;
+
+  function show(n) {
+    if (n < 0 || n >= total) return;
+    slides[current].classList.remove('active');
+    current = n;
+    slides[current].classList.add('active');
+    document.getElementById('slideNum').textContent = (current + 1) + ' / ' + total;
+    document.getElementById('progressFill').style.width = ((current + 1) / total * 100) + '%';
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); show(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); show(current - 1); }
+    else if (e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      deck.classList.toggle('show-notes');
+    }
+  });
+
+  let touchStartX = 0;
+  deck.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+  deck.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 50) { dx < 0 ? show(current + 1) : show(current - 1); }
+  }, { passive: true });
+
+  show(0);
+})();
+</script>
