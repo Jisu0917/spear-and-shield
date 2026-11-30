@@ -891,7 +891,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
@@ -1116,7 +1116,7 @@ function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nX11     : xwd · xdotool · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1515,6 +1515,22 @@ function execExt(cmd) {
     M.x11KeysSent = (M.x11KeysSent || '') + keyStr + '\n';
     M.x11Captured = null; M.x11Converted = null;
     out(`xdotool: sending ${keys.length} key events to ${M.targetIP}:0\n  → ${keyStr}\n\n💡 xdotool은 X11 서버에 가상 키입력/마우스 이벤트를 보내는 도구예요.\n   DISPLAY=<대상>:0 환경변수로 대상 디스플레이를 지정합니다.\n   타겟 화면에서 명령이 실행되었어요!\n   결과 확인: xwd → convert → feh 순서로 화면을 다시 캡처하세요.\n\n   🗡️ 응용: cat /etc/passwd 입력 후 캡처 → 사용자 목록 획득\n   🛡️ 대책: xhost - (접근 제한), X11 대신 Wayland 사용`, 'g');
+  }
+  else if (c === 'xev') {
+    if (!M.x11Open) return out('xev: unable to open display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    const user = M.sshUser || 'ops';
+    const ts = new Date().toTimeString().slice(0, 8);
+    out(`xev: monitoring X11 events on ${M.targetIP}:0 ...\n\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a), same_screen YES\nKeyRelease event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 38 (keysym 0x61, a)\nKeyPress event, serial 28, synthetic NO, window 0x3200001\n  state 0x0, keycode 56 (keysym 0x62, b), same_screen YES\nMotionNotify event, serial 28, synthetic NO, window 0x3200001\n  root 0x1e3, event 0x3200001, (340,220), root:(345,248)\nButtonPress event, serial 28, synthetic NO, window 0x3200001\n  button 1, state 0x0, (340,220)\nFocusIn event, serial 29, synthetic NO, window 0x3200001\n  mode NotifyNormal, detail NotifyPointer\n... (Ctrl+C 로 종료)\n\n💡 xev(X Event viewer)는 X 서버의 모든 이벤트를 모니터링하는 도구예요.\n   키 입력(KeyPress/Release), 마우스 이동, 클릭, 포커스 변경 등\n   모든 이벤트를 실시간으로 볼 수 있어요.\n\n   🗡️ 공격: DISPLAY=<타겟>:0 xev → 원격 키로거로 활용!\n       키코드(keycode) + keysym으로 타겟이 입력하는 비밀번호 추출 가능\n   🛡️ 방어: xhost -로 외부 접근 차단, MIT-MAGIC-COOKIE 인증 사용`, 'g');
+  }
+  else if (c === 'xspy') {
+    if (!M.x11Open) return out('xspy: cannot attach to display — X11 접근 권한 없음\n\n💡 먼저 nmap --script=x11-access로 X11 접근을 확인하세요.', 'w');
+    const user = M.sshUser || 'ops';
+    const fakeTyped = [`su root`, `${M.sshPw || 'arena-Backup-2026'}`, `cat /etc/shadow`, `ssh admin@10.66.10.5`];
+    const lines = fakeTyped.map((txt, i) => {
+      const delay = (1.2 + i * 2.3).toFixed(1);
+      return `[+${delay}s] ${txt}`;
+    }).join('\n');
+    out(`xspy: sniffing keystrokes on ${M.targetIP}:0 ...\n\n${lines}\n[+12.4s] (idle — waiting for input)\n... (Ctrl+C 로 종료)\n\n💡 xspy는 X11 전용 키스트로크 스니퍼예요.\n   xev와 달리 키 입력만 추출해서 읽기 쉽게 출력합니다.\n   타겟이 타이핑하는 비밀번호·명령어가 실시간으로 노출돼요!\n\n   🗡️ 위험: 패스워드, SSH 명령어 등 모든 키 입력이 평문으로 캡처됨\n   🛡️ 대책: xhost - (필수), X11 → Wayland 전환, XSecurity 확장 활성화\n   📌 xspy는 비밀번호를 입력하는 순간 가장 위험 — su, sudo, ssh 등`, 'g');
   }
   else if (c === 'convert') {
     const parts = arg.split(/\s+/).filter(Boolean);
