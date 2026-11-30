@@ -556,6 +556,10 @@ function genBlueCase(seed, opt) {
     () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena snmpd[${pid()}]: Received SNMP packet(s) from UDP: [10.66.0.5]:${rport()}` }),
     () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(3))} ubuntu-arena xinetd[${pid()}]: service rsh not enabled in /etc/xinetd.d/rsh` }),
     () => ({ src: 'ids', sev: 'low', t: `[**] ET POLICY SNMP v1 GetRequest [**] [Priority: 3] {UDP} 10.66.0.5 → ${rip()}:161 — monitoring poll` }),
+    () => ({ src: 'auth', sev: 'info', t: `${datePre(T(3))} ubuntu-arena in.telnetd[${pid()}]: connect from ${rip()}` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena in.fingerd[${pid()}]: connect from ${rip()}` }),
+    () => ({ src: 'ids', sev: 'low', t: `[**] ET SCAN NBTscan [**] [Priority: 3] {UDP} 10.66.0.5 → ${rip()}:137 — NetBIOS probe` }),
+    () => ({ src: 'syslog', sev: 'info', t: `${datePre(T(2))} ubuntu-arena kernel: device eth0 entered promiscuous mode` }),
   ];
   function mkNoise(n) {
     const out = []; for (let i = 0; i < n; i++) { const fn = c.pick(NOISE_POOL); const nlog = fn(); nlog.k = 'normal'; nlog.ts = nlog.ts || T(3); out.push(nlog); } return out;
@@ -885,7 +889,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'msfconsole', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
@@ -1109,7 +1113,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient · rsh · rlogin · rexec · rshx\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1229,6 +1233,20 @@ function execExt(cmd) {
     if (!t) return out('traceroute: 대상을 적어주세요', 'e');
     out(`traceroute to ${t} (${M.targetIP}), 30 hops max\n 1  gateway (10.66.0.1)  0.5 ms\n 2  ${M.targetIP}  1.2 ms`, 'g');
   }
+  else if (c === 'hping3') {
+    const pm = arg.match(/-p\s+(\d+)/);
+    const t = arg.replace(/-S\b/g, '').replace(/-c\s+\d+/g, '').replace(/-p\s+\d+/g, '').trim();
+    if (!t) return out('hping3: 사용법 — hping3 -S -p <포트> <대상>', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`hping3: ${t}: Name or service not known`, 'e');
+    const port = pm ? parseInt(pm[1]) : 80;
+    const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
+    const fl = isOpen ? 'SA' : 'RA', w = isOpen ? '65160' : '0';
+    out(`HPING ${t} (eth0 ${M.targetIP}): S set, 40 headers + 0 data bytes\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=0 win=${w} rtt=0.4 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=1 win=${w} rtt=0.3 ms\nlen=46 ip=${M.targetIP} ttl=64 DF sport=${port} flags=${fl} seq=2 win=${w} rtt=0.5 ms\n--- ${t} hping statistic ---\n3 packets transmitted, 3 packets received, 0% packet loss\n\n💡 hping3은 TCP/UDP/ICMP 패킷을 직접 조작하는 고급 도구예요.\n   ${isOpen ? `flags=SA → 포트 ${port} 열림 (SYN+ACK)` : `flags=RA → 포트 ${port} 닫힘 (RST+ACK)`}\n   방화벽 우회·OS 핑거프린팅·커스텀 패킷 전송에 사용합니다.\n   일반 ping이 막혀도 hping3 -S로 TCP 핑이 가능해요.`, isOpen ? 'g' : 'w');
+  }
+  else if (c === 'netdiscover') {
+    const rm = arg.match(/-r\s+(\S+)/), range = rm ? rm[1] : '10.66.0.0/16';
+    out(`Currently scanning: ${range}   |   Screen View: Unique Hosts\n\n   IP            At MAC Address     Count  Len   Vendor\n -------------------------------------------------------------\n   10.66.0.1     02:42:0a:42:00:01    3    180   (gateway)\n   ${M.targetIP}  02:42:0a:42:01:64    2    120   (ubuntu-arena)\n   10.66.0.5     02:42:0a:42:00:05    1     60   (monitoring)\n\n💡 netdiscover는 ARP 요청으로 같은 서브넷의 호스트를 발견하는 도구예요.\n   nmap처럼 포트를 스캔하지 않아 IDS에 잘 걸리지 않고,\n   -p (passive) 모드면 ARP 수신만으로 완전 무소음 정찰이 됩니다.`, 'g');
+  }
   else if (c === 'masscan') {
     const t = arg.replace(/-p\S*\s*/, '').replace(/--rate\s*\d+\s*/, '').trim();
     if (!t) return out('masscan: 사용법 — masscan <대상> -p0-65535 --rate=1000', 'e');
@@ -1303,6 +1321,23 @@ function execExt(cmd) {
       out(`[*] EWOK v2.1 — NSA/TAO SNMP Exploitation Toolkit\n[*] Target: ${t} (${M.targetIP}:161)\n[*] Community: '${community}' — SNMPv1 read access confirmed\n\n[+] Phase 1 — OID Tree Walk\n  .1.3.6.1.2.1.1.1.0 (sysDescr)   = Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  .1.3.6.1.2.1.1.3.0 (sysUpTime)  = 15d 03:42:11\n  .1.3.6.1.2.1.1.5.0 (sysName)    = ubuntu-arena\n  .1.3.6.1.2.1.1.6.0 (sysLocation)= Server Room B2\n\n[+] Phase 2 — User Account Extraction\n  .1.3.6.1.4.1.77.1.2.25 (userTable)\n  → ${M.sshUser}\n  → www-data\n  → nobody\n  → sshd\n\n[+] Phase 3 — Process Table (hrSWRunName)\n${ports}\n  PID 1    /sbin/init (systemd)\n  PID 891  /usr/sbin/snmpd -c /etc/snmp/snmpd.conf\n\n[+] Phase 4 — Interface & ARP\n  ifIndex.1: eth0 ${M.targetIP}/16 → gw 10.66.0.1\n  MAC: 02:42:0a:42:01:64\n\n[+] Phase 5 — Write OID Check\n  .1.3.6.1.2.1.1.6.0 (sysLocation) — WRITABLE ⚠\n  community 'private' — no response (read-only 환경)\n\n💡 EWOK은 NSA TAO(Tailored Access Operations)가 개발한 SNMP 악용 도구예요.\n   2017년 Shadow Brokers가 유출한 Equation Group 도구 중 하나로,\n   SNMP OID 트리를 체계적으로 순회하며 사용자·프로세스·네트워크 정보를\n   추출합니다. 쓰기 가능 OID가 있으면 원격 설정 변조도 가능해요.\n   SNMP v1/v2c의 community string은 평문 — 스니핑 한 번이면 끝.\n   대책: SNMPv3(인증+암호화) 전환, ACL로 모니터링 서버만 허용.`, 'g');
       if (M.diff.key === 'hard') { out('⚠ SNMP 대량 요청이 IDS에 기록되었습니다 (trace +2)', 'w'); noise(2); }
     } else out(`ewok: ${t} — SNMP 서비스 없음 (161/udp 닫힘).\nonesixtyone으로 community string을 먼저 탐색하거나, nmap -sU로 UDP 포트를 확인하세요.`, 'w');
+  }
+  else if (c === 'finger') {
+    const t = arg.trim();
+    if (!t) return out('finger: 사용법 — finger @<대상> 또는 finger <사용자>@<대상>', 'e');
+    const m = t.match(/@(\S+)/), host = m ? m[1] : t;
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`finger: ${host}: No route to host`, 'e');
+    out(`[${host}]\nLogin     Name       Tty   Idle  Login Time   Office\n${M.sshUser || 'ops'}  .         pts/0       Nov 29 09:12\nroot      root       tty1  3d    Nov 26 14:30\n\n💡 finger(79/tcp)는 원격 사용자 정보를 조회하는 프로토콜이에요.\n   로그인 이름·실명·셸·최종 접속 시간 등이 노출되어\n   사용자 열거(User Enumeration)에 악용됩니다.\n   Morris Worm(1988)이 finger를 이용해 전파된 역사적 사례가 있어요.`, 'w');
+  }
+  else if (c === 'rwho') {
+    out(`${M.targetIP}  ${M.sshUser || 'ops'}    console  Nov 29 09:15  :00\n${M.targetIP}  root       tty1     Nov 26 14:30  3:12\n\n💡 rwho는 LAN 내 로그인 사용자를 조회하는 r-service예요.\n   rwhod 데몬이 주기적으로 브로드캐스트하므로\n   인증 없이 누가 어디에 로그인했는지 알 수 있습니다.\n   rusers와 함께 내부 정찰에 사용됩니다.`, 'g');
+  }
+  else if (c === 'nbtscan') {
+    const t = arg.replace(/-r\s*/, '').trim();
+    if (!t) return out('nbtscan: 사용법 — nbtscan <대상/범위> (예: nbtscan 10.66.1.0/24)', 'e');
+    const hasSMB = M.targetPorts.some(p => p.port === 445 || p.port === 139);
+    if (hasSMB) out(`Doing NBT name scan for addresses in ${t}\n\nIP address       NetBIOS Name     Server    User             MAC address\n------------------------------------------------------------------------------\n${M.targetIP}   UBUNTU-ARENA     <server>  <unknown>        02:42:0a:42:01:64\n\n💡 nbtscan은 NetBIOS(137/udp)를 이용한 호스트 발견 도구예요.\n   Windows 네트워크에서 호스트명·워크그룹·MAC을 빠르게 수집합니다.`, 'g');
+    else out(`Doing NBT name scan for addresses in ${t}\n\n(no results — NetBIOS 비활성화)\n\n💡 NetBIOS가 꺼져 있으면 nbtscan이 작동하지 않아요.\n   nmap -sU로 UDP 서비스를 확인하세요.`, 'w');
   }
   // ── 추가 웹 도구 ──
   else if (c === 'whatweb') {
@@ -1408,8 +1443,37 @@ function execExt(cmd) {
     const lines = ports.map(([p, s]) => `  ${p}/tcp (${s.padEnd(6)}) — ${M.targetPorts.some(pp => pp.port === p) ? 'open ⚠' : 'closed'}`).join('\n');
     out(`[*] rshx v1.2 — r-services trust exploitation scanner\n[*] Target: ${t} (${M.targetIP})\n\n[*] Service Scan:\n${lines}\n\n[*] Trust Relationship Check:\n  /etc/hosts.equiv   — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n  ~/.rhosts           — ${ports.some(([p]) => M.targetPorts.some(pp => pp.port === p)) ? 'checking...' : 'N/A (all ports closed)'}\n\n[-] r-services 모두 비활성화 상태\n\n💡 rshx는 r-services(rsh/rlogin/rexec)의 신뢰 관계를 일괄 탐색하는 도구예요.\n   .rhosts에 '+ +'가 있으면 → 모든 호스트에서 무인증 원격 실행 허용\n   hosts.equiv에 '+'가 있으면 → 같은 사용자명의 모든 외부 접속 허용\n   이런 레거시 신뢰 모델은 ARP 스푸핑이나 DNS 위조로 쉽게 우회됩니다.\n   대책: r-service 완전 제거, .rhosts·hosts.equiv 파일 삭제, SSH 키 인증 전환.`, 'w');
   }
+  else if (c === 'telnet') {
+    const parts = arg.split(/\s+/), host = parts[0], port = parseInt(parts[1] || '23');
+    if (!host) return out('telnet: 사용법 — telnet <대상> [포트]', 'e');
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`telnet: ${host}: Name or service not known`, 'e');
+    const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
+    const banner = port === 22 ? 'SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6' : port === 80 ? 'HTTP/1.1 400 Bad Request' : port === 21 ? '220 ProFTPD Server' : '';
+    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.`, 'g');
+    else out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.`, 'w');
+  }
+  else if (c === 'crackmapexec' || c === 'cme') {
+    const proto = rest[0] || '', t = rest[1] || '';
+    if (!proto || !t) return out('crackmapexec: 사용법 — crackmapexec <프로토콜> <대상>\n  예: crackmapexec smb ubuntu-arena\n      cme ssh ubuntu-arena -u user -p pass', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`crackmapexec: ${t}: Connection failed`, 'e');
+    if (proto === 'smb') {
+      const ok = M.targetPorts.some(p => p.port === 445 || p.port === 139);
+      if (ok) out(`SMB   ${M.targetIP}  445  UBUNTU-ARENA  [*] Linux (name:UBUNTU-ARENA) (signing:False) (SMBv1:True)\nSMB   ${M.targetIP}  445  UBUNTU-ARENA  [-] \\\\:  STATUS_ACCESS_DENIED\n\n💡 CrackMapExec(CME)는 AD·SMB 환경의 횡이동 자동화 도구예요.\n   • Pass-the-Hash: NTLM 해시만으로 인증\n   • smbexec/wmiexec으로 원격 코드 실행\n   • 비밀번호 스프레이: 여러 계정에 같은 비번 시도\n   대책: SMB 서명 강제, LAPS, 횡이동 모니터링.`, 'g');
+      else out(`SMB   ${M.targetIP}  [*] 연결 실패 — SMB(445/139) 닫힘.\n\n💡 crackmapexec smb는 445/139 포트가 열려 있어야 합니다.`, 'w');
+    } else if (proto === 'ssh') {
+      const ok = M.targetPorts.some(p => p.port === 22), um = arg.match(/-u\s+(\S+)/), pm = arg.match(/-p\s+(\S+)/);
+      if (ok) out(`SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] SSH-2.0-OpenSSH_8.9p1\n${um && pm ? `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [-] ${um[1]}:${pm[1]} Authentication failed.` : `SSH   ${M.targetIP}  22  UBUNTU-ARENA  [*] -u <사용자> -p <비밀번호> 필요`}\n\n💡 cme ssh는 SSH 비밀번호 스프레이에 사용돼요.\n   hydra보다 느리지만 여러 프로토콜을 하나의 도구로 커버합니다.`, 'g');
+      else out(`SSH   ${M.targetIP}  [*] 연결 실패 — SSH(22) 닫힘.`, 'w');
+    } else out(`crackmapexec: 지원 프로토콜 — smb, ssh\n  예: cme smb ${M.targetIP}`, 'e');
+  }
   else if (c === 'msfconsole') {
     out(`       =[ metasploit v6.3.44-dev                          ]\n+ -- --=[ 2367 exploits - 1232 auxiliary - 420 post       ]\n+ -- --=[ 1388 payloads - 46 encoders - 11 nops          ]\n+ -- --=[ 9 evasion                                      ]\n\nMetasploit tip: Search can apply complex filters — \`help search\`\n\nmsf6 > ⚠ 훈련 터미널에서는 대화형 콘솔을 지원하지 않습니다.\n개별 도구를 직접 실행하세요:\n  nmap ubuntu-arena            — 포트 스캔\n  searchsploit <키워드>         — 취약점 검색\n  hydra -l user -P list ssh:// — 비밀번호 공격\n  nc -zv host port             — 배너 그래빙\n  snmp-check -c public host    — SNMP 열거`, 'w');
+  }
+  else if (c === 'tcpdump') {
+    const im = arg.match(/-i\s+(\S+)/), iface = im ? im[1] : 'eth0';
+    const ts = new Date().toTimeString().slice(0, 8);
+    const sp = 50000 + Math.floor(Math.random() * 15000);
+    out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel\n\n💡 tcpdump는 네트워크 패킷 캡처의 기본 도구예요.\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.`, 'g');
   }
   // ── 시스템 정보 ──
   else if (c === 'uname') out('Linux kali 6.1.0-kali9-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
