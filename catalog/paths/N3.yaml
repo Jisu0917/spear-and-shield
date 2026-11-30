@@ -1,0 +1,84 @@
+id: N3
+name: DNS 설정 변조를 통한 트래픽 가로채기
+stage: initial_access
+host: ubuntu-arena
+difficulty: 3
+attack: [T1557, T1565.001]
+result: { access: network, user: deploy, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena, user: deploy } ]
+  blocked_by: [ harden.N3.dns-lockdown ]
+  noise: low
+
+learn:
+  plain: >-
+    서버의 DNS 설정 파일(dnsmasq, /etc/hosts, resolv.conf)을 변조하면
+    "internal-api.arena.local"같은 내부 도메인이 공격자 IP로 연결된다.
+    이후 그 도메인으로 오는 모든 요청(API 키, 토큰 등)을 공격자가 가로챌 수 있다.
+  analogy: >-
+    전화번호부에서 은행 번호를 슬쩍 바꿔놓으면, 사람들이 은행에 전화한다고
+    생각하면서 사기꾼에게 계좌 비밀번호를 불러주는 것과 같다.
+  root_cause: >-
+    DNS 설정 파일(/etc/dnsmasq.d, /etc/hosts, /etc/resolv.conf)의 쓰기 권한이
+    일반 사용자에게도 열려 있다. 파일 무결성 검증이 없어서 변조되어도 아무도 모르고,
+    서비스들은 DNS 조회 결과를 무조건 신뢰한다.
+  glossary: [DNS, dnsmasq, /etc/hosts, resolv.conf, DNS 캐시 포이즈닝, 도메인 하이재킹]
+
+detect:
+  logs:
+    - { source: fs_diff, hint: "/etc/dnsmasq.d, /etc/hosts, /etc/resolv.conf 파일이 예기치 않게 수정됨" }
+    - { source: network, hint: "내부 도메인이 평소와 다른 IP로 해석됨" }
+  signals:
+    - "DNS 조회 결과가 기대 IP와 다름 (internal-api.arena.local → 공격자 IP)"
+    - "/etc/dnsmasq.d에 알 수 없는 설정 파일(poison.conf 등) 출현"
+    - "/etc/resolv.conf의 nameserver가 비인가 주소로 변경됨"
+
+harden:
+  - id: harden.N3.dns-lockdown
+    plain: "DNS 설정 파일의 쓰기 권한을 root 전용으로 제한하고, 악성 오버라이드 파일을 제거한다."
+    verify: "deploy 사용자가 /etc/dnsmasq.d, /etc/hosts, /etc/resolv.conf에 쓰기 시도 시 권한 거부됨."
+    breaks_sla: false
+  - id: harden.N3.hosts-pin
+    plain: "핵심 서비스의 IP를 /etc/hosts에 하드코딩하여 DNS가 변조되어도 올바른 IP로 연결되게 한다."
+    verify: "dnsmasq에 악성 레코드가 있어도 getent hosts로 조회 시 올바른 IP가 반환된다."
+    breaks_sla: false
+  - id: harden.N3.dns-monitor
+    plain: "DNS 조회 결과를 주기적으로 검증하는 감시 데몬을 가동하고, 변조 발견 시 Redis 알림 + 자동 복원한다."
+    verify: "DNS 변조 시 blue.fence.dns_tamper 이벤트가 Redis에 발행되고, 올바른 IP로 자동 복원된다."
+    breaks_sla: false
+  - id: harden.N3.immutable
+    plain: "resolv.conf, /etc/hosts, dnsmasq 설정 파일에 chattr +i를 적용하여 root도 명시적 해제 없이는 수정 불가하게 한다."
+    verify: "chattr +i 적용 후 파일 수정 시도 시 'Operation not permitted' 오류 발생."
+    breaks_sla: false
+
+respond: [ block_ip ]
+
+linked_decoys: []
+independence: >-
+  ARP 스푸핑(N2)과 같은 네트워크 카테고리지만 공격 벡터가 다르다.
+  N2는 L2(데이터링크) 계층, N3는 L7(애플리케이션/DNS) 계층 공격이다.
+  SSH 접근(A)이 선행 조건이지만 웹 취약점(B·C)과는 독립적이다.
+
+seminar:
+  session: 5
+  defense_takeaway: "DNS 설정 파일은 반드시 root 전용이어야 한다 — 파일 권한 + 무결성 감시 + immutable 플래그로 삼중 보호한다."
+  quiz:
+    - q: "DNS 포이즈닝이 위험한 이유는?"
+      choices:
+        - "도메인 이름이 공격자 IP로 연결되어 모든 트래픽이 가로채질 수 있어서"
+        - "서버의 디스크가 가득 차서"
+        - "네트워크 속도가 느려져서"
+        - "서버가 재부팅되어서"
+      answer: 0
+      explain: "DNS 변조로 도메인이 공격자 IP를 가리키면, 그 도메인으로 보내는 API 키·토큰·비밀번호가 모두 공격자에게 간다."
+    - q: "DNS 설정 변조를 근본적으로 막는 방법은?"
+      choices:
+        - "DNS 설정 파일 권한을 root 전용으로 제한하고 immutable 플래그 적용"
+        - "더 빠른 DNS 서버를 사용"
+        - "도메인 이름을 더 길게 설정"
+        - "웹 서버를 재시작"
+      answer: 0
+      explain: "파일 권한 제한 + chattr +i(immutable)로 설정 파일 자체를 변조 불가능하게 만드는 것이 근본 대책이다."
+
+impl: { arena_dir: arena/vulns/N3, playbook: red-team/playbooks/N3.py, hardening: blue-team/hardening/N3.sh }

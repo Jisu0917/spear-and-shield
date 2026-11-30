@@ -1,0 +1,85 @@
+id: N2
+name: ARP 스푸핑을 이용한 네트워크 도청
+stage: initial_access
+host: ubuntu-arena
+difficulty: 3
+attack: [T1557.002]
+result: { access: network, user: deploy, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena, user: deploy } ]
+  blocked_by: [ harden.N2.no-forward ]
+  noise: medium
+
+learn:
+  plain: >-
+    같은 네트워크 안에서 "나는 게이트웨이다"라는 거짓 ARP 메시지를 보내면,
+    다른 장비들은 트래픽을 공격자에게 보내게 된다. 이렇게 중간에 끼어들면
+    평문 비밀번호·토큰 같은 민감 정보를 그대로 볼 수 있다.
+  analogy: >-
+    우체부를 사칭해서 "오늘부터 우편물은 나에게 주세요"라고 말한 뒤,
+    편지를 먼저 열어 본 다음 원래 수신자에게 전달하는 것과 같다.
+  root_cause: >-
+    ARP 프로토콜은 응답의 진위를 검증하지 않는다. 누구든 "나는 이 IP다"라는
+    ARP reply를 보낼 수 있고, 수신 측은 이를 무조건 신뢰하여 ARP 테이블을 갱신한다.
+    IP forwarding이 켜져 있으면 가로챈 트래픽을 원래 목적지로 전달할 수 있어
+    피해자는 이상을 느끼지 못한다.
+  glossary: [ARP, ARP 스푸핑, MITM, gratuitous ARP, IP forwarding, ARP 테이블, ebtables]
+
+detect:
+  logs:
+    - { source: network, hint: "같은 IP에 대해 MAC 주소가 짧은 시간 내에 변경되는 ARP 응답" }
+    - { source: network, hint: "한 호스트에서 비정상적으로 많은 ARP reply 패킷 발생" }
+  signals:
+    - "ARP 테이블에서 게이트웨이 MAC이 갑자기 다른 호스트의 MAC으로 바뀜"
+    - "동일 IP에 두 개 이상의 MAC이 번갈아 나타남"
+    - "arpwatch 등 ARP 감시 도구에서 flip-flop 경고"
+
+harden:
+  - id: harden.N2.no-forward
+    plain: "IP forwarding을 비활성화하고, raw socket capability를 제거하여 ARP 패킷 조작 자체를 차단한다."
+    verify: "공격자가 gratuitous ARP를 보내도 IP forwarding이 꺼져 있어 MITM이 성립하지 않고, raw socket 생성 시 권한 오류가 발생한다."
+    breaks_sla: false
+  - id: harden.N2.static-arp
+    plain: "핵심 서비스(게이트웨이 등)의 MAC 주소를 정적(static)으로 고정하여 ARP 응답으로 덮어쓸 수 없게 한다."
+    verify: "게이트웨이 IP의 ARP 항목이 static이며, 위조 ARP reply를 보내도 MAC이 변경되지 않는다."
+    breaks_sla: false
+  - id: harden.N2.arp-monitor
+    plain: "ARP 테이블 변경을 실시간 감시하는 데몬을 가동하고, 변경 시 Redis로 알림을 보내며 원래 MAC으로 자동 복원한다."
+    verify: "ARP 변경 시 blue.fence.arp_change 이벤트가 Redis에 발행되고, 테이블이 원래 값으로 복원된다."
+    breaks_sla: false
+  - id: harden.N2.kernel-lock
+    plain: "rp_filter strict 모드와 arp_accept=0 등 커널 ARP 보안 sysctl을 적용하여 비요청 ARP를 무시한다."
+    verify: "sysctl net.ipv4.conf.all.rp_filter=1, arp_accept=0이 적용되어 있고, 비요청 ARP가 무시된다."
+    breaks_sla: false
+
+respond: [ block_ip ]
+
+linked_decoys: []
+independence: >-
+  N1(프로미스큐어스 스니핑)과 기법은 비슷하지만 ARP 스푸핑은 능동적 공격이다.
+  SSH 접근(A)이 선행 조건이지만, 웹 취약점(B·C)과는 독립적이다.
+  N3(DNS 포이즈닝)과 병렬로 존재하는 네트워크 공격 경로다.
+
+seminar:
+  session: 5
+  defense_takeaway: "ARP는 인증 없이 동작한다 — 정적 ARP 고정 + 커널 보안 설정 + 실시간 감시가 필요하다."
+  quiz:
+    - q: "ARP 스푸핑이 가능한 근본 원인은?"
+      choices:
+        - "ARP 프로토콜이 응답의 진위를 검증하지 않기 때문"
+        - "서버의 비밀번호가 약하기 때문"
+        - "방화벽이 꺼져 있기 때문"
+        - "DNS 서버가 느리기 때문"
+      answer: 0
+      explain: "ARP는 설계상 인증이 없다. 누구든 'IP X는 내 MAC이다'라고 거짓 응답을 보낼 수 있고, 수신 측은 이를 무조건 반영한다."
+    - q: "ARP 스푸핑을 가장 효과적으로 탐지하는 방법은?"
+      choices:
+        - "게이트웨이 MAC이 갑자기 변경되는지 ARP 테이블을 감시"
+        - "CPU 사용률을 모니터링"
+        - "디스크 용량을 확인"
+        - "웹 서버 접속 로그를 분석"
+      answer: 0
+      explain: "ARP 스푸핑의 핵심 징후는 ARP 테이블의 MAC 변경이다. arpwatch 같은 도구로 실시간 감시하면 조기 탐지가 가능하다."
+
+impl: { arena_dir: arena/vulns/N2, playbook: red-team/playbooks/N2.py, hardening: blue-team/hardening/N2.sh }
