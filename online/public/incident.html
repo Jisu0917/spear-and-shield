@@ -31,6 +31,7 @@
   <div class="meter"><span id="meterLbl"></span><div class="track"><div class="fill" id="meterFill"></div></div><b id="meterNum"></b></div>
   <ul class="goals" id="goals"></ul>
   <div class="mguide" id="mguide" hidden></div>
+  <div class="pvp-opp" id="pvpOpp" hidden></div>
   <div class="mbtns">
     <button class="pill" id="hintBtn" type="button">💡 힌트</button>
     <button class="pill" id="quitBtn" type="button">임무 포기</button>
@@ -99,7 +100,7 @@
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
       <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
-    <div class="lobbyfoot"><span class="lf"><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
   </div>
 </div>
 
@@ -119,6 +120,29 @@
   <div class="fout"><div><small id="fSum"></small><code id="fCode"></code></div><button class="btn" id="fCopy" type="button">코드 복사</button><button class="btn" id="fLink" type="button">링크 복사</button></div>
   <div class="row"><button class="btn main" id="fTry" type="button">직접 공략해 보기 ▶</button><button class="btn" id="fClose" type="button">닫기</button></div>
 </div></div>
+<!-- 온라인 대전 -->
+<div class="modal" id="pvpModal" hidden><div class="sheet pvpanel">
+  <h2>⚔️ 온라인 대전</h2>
+  <p class="sub">같은 사건을 동시에 — 한 명은 창으로 공격, 한 명은 방패로 방어해요.</p>
+  <div class="pvp-body" id="pvpBody">
+    <div class="pvp-tabs">
+      <div class="pvp-sec"><h3>방 만들기</h3><p class="pvp-hint">진영을 고르면 코드가 나와요</p>
+        <div class="pvp-sides"><button class="pvp-side" data-s="red" type="button">🗡️ 창</button><button class="pvp-side" data-s="blue" type="button">🛡️ 방패</button></div>
+      </div>
+      <div class="pvp-or">또는</div>
+      <div class="pvp-sec"><h3>방 참가</h3><p class="pvp-hint">상대에게 받은 코드를 넣으세요</p>
+        <form id="pvpJoinForm" class="pvp-jf"><input id="pvpIn" class="cin" autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="코드 4자리"><button class="btn main" type="submit">참가</button></form>
+      </div>
+    </div>
+  </div>
+  <div class="pvp-wait" id="pvpWait" hidden>
+    <div class="pvp-my" id="pvpMy"></div>
+    <div class="pvp-code" id="pvpCodeDisp"></div>
+    <div class="pvp-status" id="pvpStatus">상대를 기다리는 중…</div>
+  </div>
+  <div class="row"><button class="btn" id="pvpClose" type="button">닫기</button></div>
+</div></div>
+
 <div class="modal" id="recv" hidden><div class="sheet rpanel">
   <h2>✉️ 도전장 받기</h2>
   <p class="sub">친구에게 받은 9자리 코드를 넣으면, 친구가 꾸민 서버에 창으로 침투해요.</p>
