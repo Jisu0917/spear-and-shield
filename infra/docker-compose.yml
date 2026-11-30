@@ -88,6 +88,23 @@ services:
     profiles:
       - deception
 
+  # --- 블루팀 자동 대응 ---
+
+  auto-responder:
+    build:
+      context: ../blue-team/auto-respond
+    hostname: auto-responder
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.3
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
   # --- 공격 팀 ---
 
   red-team:

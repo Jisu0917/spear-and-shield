@@ -26,8 +26,8 @@ case "${1:-help}" in
         echo "redis, ubuntu-arena, orchestrator 시작됨"
 
         echo "디코이 레이어 기동..."
-        $COMPOSE -p "$PROJECT" --profile deception up -d files canary-receiver
-        echo "files(SSH honeypot), canary-receiver 시작됨"
+        $COMPOSE -p "$PROJECT" --profile deception up -d files canary-receiver auto-responder
+        echo "files(SSH honeypot), canary-receiver, auto-responder 시작됨"
 
         echo "서비스 준비 대기..."
         sleep 3
