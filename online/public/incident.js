@@ -882,7 +882,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'smbclient', 'rsh', 'rlogin', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'msfconsole', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'help'];
@@ -1106,7 +1106,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
 function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · smbclient · rsh · rlogin\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1272,6 +1272,24 @@ function execExt(cmd) {
     if (hasSNMP) out(`iso.3.6.1.2.1.1.1.0 = STRING: "Linux ubuntu-arena 5.15.0 #1 SMP x86_64"\niso.3.6.1.2.1.1.5.0 = STRING: "ubuntu-arena"\niso.3.6.1.2.1.25.1.5.0 = Gauge32: 2  (users logged in)\niso.3.6.1.2.1.25.4.2.1.2.1 = STRING: "/usr/sbin/sshd"\niso.3.6.1.2.1.25.4.2.1.2.2 = STRING: "/usr/sbin/apache2"`, 'g');
     else out(`snmpwalk: Timeout: No Response from ${t} (161/udp 닫힘)`, 'w');
   }
+  else if (c === 'snmp-check') {
+    const cm = arg.match(/-c\s+(\S+)/), vm = arg.match(/-v\s*(\S+)/);
+    const community = cm ? cm[1] : 'public', ver = vm ? vm[1] : '1';
+    const t = arg.replace(/-c\s+\S+\s*/g, '').replace(/-v\s*\S+\s*/g, '').trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`snmp-check: ${t} — 연결 실패`, 'e');
+    const hasSNMP = M.targetPorts.some(p => p.port === 161);
+    if (hasSNMP) {
+      const ports = M.targetPorts.filter(p => p.state === 'open').map(p => `  ${p.port}  ${p.svc}`).join('\n');
+      out(`snmp-check v1.9 - SNMP enumerator\nCopyright (c) 2005-2015 Matteo Cantoni\n\n[+] Try to connect to ${t}:161 using SNMPv${ver} and community '${community}'\n\n[*] System information:\n  Host IP address           : ${M.targetIP}\n  Hostname                  : ubuntu-arena\n  Description               : Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n  Uptime                    : 15 days, 03:42:11\n  OID: .1.3.6.1.2.1.1.1 (sysDescr)  — 시스템 설명\n  OID: .1.3.6.1.2.1.1.5 (sysName)   — 호스트 이름\n\n[*] User accounts:\n  ${M.sshUser}\n  nobody\n  www-data\n  OID: .1.3.6.1.4.1.77.1.2.25 — 사용자 계정 목록\n\n[*] Network interfaces:\n  eth0  ${M.targetIP}  255.255.0.0\n  OID: .1.3.6.1.2.1.4.20 (ipAddrTable) — IP 주소 테이블\n\n[*] Listening TCP ports:\n${ports}\n  OID: .1.3.6.1.2.1.6.13 (tcpConnTable) — TCP 연결 테이블\n\n💡 OID(Object Identifier)란?\n   SNMP에서 모든 정보에 붙는 고유 번호표예요.\n   돌고래에 바코드 태그를 달아 추적하듯, 네트워크 장비의\n   모든 항목(CPU·메모리·포트…)에 OID를 붙여 모니터링합니다.`, 'g');
+    } else out(`snmp-check: ${t} — Timeout (SNMP 161/udp 닫힘)`, 'w');
+  }
+  else if (c === 'onesixtyone') {
+    const t = arg.replace(/-c\s+\S+\s*/g, '').trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`onesixtyone: ${t} — 연결 실패`, 'e');
+    const hasSNMP = M.targetPorts.some(p => p.port === 161);
+    if (hasSNMP) out(`onesixtyone 0.3.3 — SNMP community string scanner\nScanning 1 hosts, 3 communities\n${M.targetIP} [public] Linux ubuntu-arena 5.15.0 #1 SMP x86_64\n${M.targetIP} [private] <no response>\n${M.targetIP} [manager] <no response>\n\n1 host scanned, 1 community found\n\n💡 SNMP community string은 장비 접근 "비밀번호"예요.\n   public(읽기)·private(쓰기)가 기본값인데, 바꾸지 않으면\n   누구나 장비 정보를 읽거나 설정을 변경할 수 있습니다.`, 'g');
+    else out(`onesixtyone: ${t} — 응답 없음 (161/udp 닫힘)`, 'w');
+  }
   // ── 추가 웹 도구 ──
   else if (c === 'whatweb') {
     const t = arg.trim();
@@ -1334,10 +1352,12 @@ function execExt(cmd) {
     else out(`ftp: connect: ${t} — Connection refused (21/tcp 닫힘).\nnmap으로 열린 포트를 확인하세요.`, 'e');
   }
   else if (c === 'nc' || c === 'netcat' || c === 'ncat') {
-    const t = arg.replace(/-[vzn]+\s*/g, '').trim(), parts = t.split(/\s+/), host = parts[0], port = parts[1];
-    if (!host || !port) return out('nc: 사용법 — nc -zv <대상> <포트>', 'e');
-    const isOpen = M.targetPorts.some(p => p.port === parseInt(port) && p.state === 'open');
-    if (isOpen) out(`Connection to ${host} ${port} port [tcp/*] succeeded!`, 'g');
+    const pm = arg.match(/-p\s+(\d+)/);
+    const t = arg.replace(/-[vzn]+\s*/g, '').replace(/-p\s+\d+\s*/g, '').trim(), parts = t.split(/\s+/), host = parts[0], port = parts[1] || (pm && pm[1]);
+    if (!host || !port) return out('nc: 사용법 — nc <대상> <포트> 또는 nc -zv <대상> <포트>', 'e');
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`nc: connect to ${host}: No route to host`, 'e');
+    const pp = parseInt(port), isOpen = M.targetPorts.some(p => p.port === pp && p.state === 'open');
+    if (isOpen) { let b = `Connection to ${host} ${port} port [tcp/*] succeeded!`; if (pp === 22) b += '\nSSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6'; else if (pp === 21) b += '\n220 (vsFTPd 3.0.5)'; else if (pp === 80) b += '\nHTTP/1.1 200 OK'; out(b, 'g'); }
     else out(`nc: connect to ${host} port ${port} (tcp) failed: Connection refused`, 'e');
   }
   else if (c === 'smbclient') {
@@ -1346,6 +1366,23 @@ function execExt(cmd) {
     const hasSMB = M.targetPorts.some(p => p.port === 445 || p.port === 139);
     if (hasSMB) out(`\tSharename       Type      Comment\n\t---------       ----      -------\n\tIPC$            IPC       IPC Service (ubuntu-arena)\n\tprint$          Disk      Printer Drivers\nSMB1 disabled -- no workgroup available`, 'g');
     else out(`smbclient: ${t} — SMB 서비스를 찾을 수 없습니다 (445/139 닫힘).`, 'w');
+  }
+  // ── 원격 접속 (레거시) ──
+  else if (c === 'rsh') {
+    const parts = arg.split(/\s+/), host = parts[0], rcmd = parts.slice(1).join(' ');
+    if (!host) return out('rsh: 사용법 — rsh <대상> <명령> (예: rsh ubuntu-arena id)', 'e');
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rsh: ${host}: No route to host`, 'e');
+    out(`rsh: connect to ${host} (514/tcp): Connection refused\n\n💡 rsh(Remote Shell)는 1980년대 유닉스 원격 명령 프로토콜이에요.\n   인증·암호화 없이 명령을 실행할 수 있어, 오늘날엔 SSH로 대체되었지만\n   레거시 시스템에 남아있으면 무인증 원격 실행의 심각한 취약점이 됩니다.\n   .rhosts 파일에 + +가 있으면 모든 호스트에서 접속 허용!`, 'w');
+  }
+  else if (c === 'rlogin') {
+    const lm = arg.match(/-l\s+(\S+)/), host = arg.replace(/-l\s+\S+\s*/, '').trim();
+    if (!host) return out('rlogin: 사용법 — rlogin -l <사용자> <대상>', 'e');
+    if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`rlogin: ${host}: No route to host`, 'e');
+    const user = lm ? lm[1] : 'kali';
+    out(`Trying ${M.targetIP}...\nrlogin: connect to ${host} (513/tcp): Connection refused\n\n💡 rlogin(Remote Login)은 rsh 계열 원격 접속 프로토콜이에요.\n   .rhosts 파일로 신뢰 호스트를 설정하면 비밀번호 없이 로그인 가능하여\n   IP 스푸핑 공격에 취약합니다. 현재는 SSH가 완전히 대체합니다.`, 'w');
+  }
+  else if (c === 'msfconsole') {
+    out(`       =[ metasploit v6.3.44-dev                          ]\n+ -- --=[ 2367 exploits - 1232 auxiliary - 420 post       ]\n+ -- --=[ 1388 payloads - 46 encoders - 11 nops          ]\n+ -- --=[ 9 evasion                                      ]\n\nMetasploit tip: Search can apply complex filters — \`help search\`\n\nmsf6 > ⚠ 훈련 터미널에서는 대화형 콘솔을 지원하지 않습니다.\n개별 도구를 직접 실행하세요:\n  nmap ubuntu-arena            — 포트 스캔\n  searchsploit <키워드>         — 취약점 검색\n  hydra -l user -P list ssh:// — 비밀번호 공격\n  nc -zv host port             — 배너 그래빙\n  snmp-check -c public host    — SNMP 열거`, 'w');
   }
   // ── 시스템 정보 ──
   else if (c === 'uname') out('Linux kali 6.1.0-kali9-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux');
