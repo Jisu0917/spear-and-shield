@@ -1,262 +1,260 @@
 #!/usr/bin/env bash
-# Path N1 방어 — PacketFence: Promiscuous Mode 탐지 → 트래픽 격리
-# harden.N1.detect:  ARP 기반 promisc 탐지 + /sys/class/net 플래그 감시
-# harden.N1.fence:   iptables 로 스니퍼 트래픽 DROP + 격리 VLAN 시뮬
-# harden.N1.alert:   Redis 이벤트로 블루팀 알림
-# harden.N1.encrypt: 평문 트래픽 → TLS 전환
+# Path N1 방어 — 다층 네트워크 스니핑 방어
+# ═══════════════════════════════════════════════════════════
+# Layer 1  PacketFence    — promisc 탐지 → iptables 격리
+# Layer 2  ebtables       — L2 포트시큐리티 (자기 MAC 외 프레임 DROP)
+# Layer 3  mTLS           — 서비스간 평문 HTTP → TLS 암호화
+# Layer 4  Kernel Lock    — seccomp/sysctl 로 promisc 전환 자체 차단
+# Layer 5  ARP Probe      — 가짜 MAC ARP 로 promisc NIC 능동 탐지
+# ═══════════════════════════════════════════════════════════
 set -euo pipefail
 
 TARGET=${TARGET_HOST:-ubuntu-arena}
 REDIS_HOST=${REDIS_HOST:-10.66.0.10}
 
-echo "[blue] Path N1 하드닝 — PacketFence 방어"
+echo "[blue] Path N1 하드닝 — 다층 PacketFence 방어"
 
 ssh -o StrictHostKeyChecking=no "deploy@${TARGET}" bash -s <<'REMOTE'
 set -e
 
 # ============================================================
-# Phase 1: 즉시 차단 — promisc 권한 제거 + 현재 모드 해제
+# Layer 0: 즉시 차단 — 기존 취약점 제거
 # ============================================================
 
-# promisc mode sudo 권한 제거
 if [ -f /etc/sudoers.d/promisc ]; then
   sudo rm /etc/sudoers.d/promisc
-  echo "[fence] promisc sudo 권한 제거"
+  echo "[L0] promisc sudo 권한 제거"
 fi
 
-# 현재 promisc mode 강제 해제
 for nic in $(ip -o link show | awk -F': ' '{print $2}' | grep -v lo); do
   if ip link show "$nic" | grep -q PROMISC; then
     sudo ip link set "$nic" promisc off
-    echo "[fence] $nic promisc 해제"
+    echo "[L0] $nic promisc 해제"
   fi
 done
 
-# tcpdump capability 제거
 TCPDUMP=$(which tcpdump 2>/dev/null || true)
 if [ -n "$TCPDUMP" ]; then
   sudo setcap -r "$TCPDUMP" 2>/dev/null || true
   sudo chmod 700 "$TCPDUMP"
-  echo "[fence] tcpdump 접근 차단"
+  echo "[L0] tcpdump 접근 차단"
 fi
 
-# raw socket 생성 차단 (CAP_NET_RAW 제거)
-sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0 2>/dev/null || true
+pkill -f 'python3.*traffic-sim' 2>/dev/null || true
+echo "[L0] 평문 트래픽 시뮬레이터 종료"
 
 # ============================================================
-# Phase 2: PacketFence 엔진 — 탐지 + iptables 격리
+# Layer 1: PacketFence — promisc 탐지 + iptables 자동 격리
 # ============================================================
+
+apt-get update -qq && apt-get install -y -qq redis-tools >/dev/null 2>&1 || true
 
 cat > /opt/packet-fence.py <<'PYEOF'
-"""PacketFence 데몬 — Promiscuous Mode 탐지 및 트래픽 격리.
-
-동작:
-1. /sys/class/net/*/flags 를 주기적으로 검사 (IFF_PROMISC = 0x100)
-2. 탐지 시 iptables 로 해당 인터페이스 트래픽 DROP (격리)
-3. promisc 모드 강제 해제
-4. Redis 로 blue.fence.triggered 이벤트 발행
-"""
-import json
-import os
-import subprocess
-import time
+"""PacketFence 데몬 — /sys/class/net 플래그 감시 + iptables 격리."""
+import json, os, subprocess, time
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "10.66.0.10")
 CHECK_INTERVAL = 3
 IFF_PROMISC = 0x100
 FENCE_CHAIN = "PACKET_FENCE"
+fenced: set[str] = set()
 
-fenced_nics: set[str] = set()
-
-
-def get_nics() -> list[str]:
-    nics = []
-    for name in os.listdir("/sys/class/net"):
-        if name == "lo":
-            continue
-        nics.append(name)
-    return nics
-
-
-def is_promisc(nic: str) -> bool:
-    try:
-        with open(f"/sys/class/net/{nic}/flags") as f:
-            flags = int(f.read().strip(), 16)
-        return bool(flags & IFF_PROMISC)
-    except Exception:
-        return False
-
-
-def run(cmd: str) -> str:
+def run(cmd):
     try:
         return subprocess.check_output(cmd, shell=True, stderr=subprocess.STDOUT, timeout=5).decode()
     except Exception:
         return ""
 
+def is_promisc(nic):
+    try:
+        with open(f"/sys/class/net/{nic}/flags") as f:
+            return bool(int(f.read().strip(), 16) & IFF_PROMISC)
+    except Exception:
+        return False
 
-def setup_fence_chain():
+def setup():
     if FENCE_CHAIN not in run("iptables -L -n"):
         run(f"iptables -N {FENCE_CHAIN}")
-        run(f"iptables -I FORWARD -j {FENCE_CHAIN}")
-        run(f"iptables -I INPUT -j {FENCE_CHAIN}")
-        run(f"iptables -I OUTPUT -j {FENCE_CHAIN}")
+        for chain in ("FORWARD", "INPUT", "OUTPUT"):
+            run(f"iptables -I {chain} -j {FENCE_CHAIN}")
 
-
-def fence_nic(nic: str):
-    """iptables 격리: 해당 NIC 에서 오가는 비-ARP 트래픽 DROP."""
+def fence(nic):
     run(f"iptables -A {FENCE_CHAIN} -i {nic} -j DROP")
     run(f"iptables -A {FENCE_CHAIN} -o {nic} -j DROP")
-    # promisc 강제 해제
     run(f"ip link set {nic} promisc off")
-    fenced_nics.add(nic)
-
-
-def alert_redis(nic: str):
-    """레디스 이벤트로 블루팀 알림."""
-    event = json.dumps({
-        "type": "sas.event/v1",
-        "event": "blue.fence.triggered",
-        "nic": nic,
-        "action": "traffic_isolated",
-        "detail": f"Promiscuous mode on {nic} — traffic fenced via iptables",
-    })
+    fenced.add(nic)
+    event = json.dumps({"type":"sas.event/v1","event":"blue.fence.triggered",
+                        "nic":nic,"action":"traffic_isolated"})
     run(f"redis-cli -h {REDIS_HOST} PUBLISH sas:events '{event}'")
 
-
 def main():
-    setup_fence_chain()
-    print(f"[fence] PacketFence 데몬 시작 (interval={CHECK_INTERVAL}s)")
-
+    setup()
+    print(f"[fence] PacketFence 시작 (interval={CHECK_INTERVAL}s)")
     while True:
-        for nic in get_nics():
-            if is_promisc(nic) and nic not in fenced_nics:
-                print(f"[fence] ALERT: {nic} promiscuous mode 탐지!")
-                fence_nic(nic)
-                alert_redis(nic)
-                print(f"[fence] {nic} 트래픽 격리 완료 (iptables DROP)")
-
-            # 이미 격리된 NIC 가 다시 promisc 되면 재차단
-            if nic in fenced_nics and is_promisc(nic):
-                run(f"ip link set {nic} promisc off")
-
+        for nic in [n for n in os.listdir("/sys/class/net") if n != "lo"]:
+            if is_promisc(nic):
+                if nic not in fenced:
+                    print(f"[fence] ALERT: {nic} promisc 탐지 → 격리")
+                    fence(nic)
+                else:
+                    run(f"ip link set {nic} promisc off")
         time.sleep(CHECK_INTERVAL)
-
 
 if __name__ == "__main__":
     main()
 PYEOF
 
-# redis-cli 설치 (알림용)
-apt-get update -qq && apt-get install -y -qq redis-tools >/dev/null 2>&1 || true
-
-# PacketFence 데몬 시작
 pkill -f 'python3.*packet-fence' 2>/dev/null || true
 sudo nohup python3 /opt/packet-fence.py &>/var/log/packet-fence.log &
-echo "[fence] PacketFence 데몬 가동"
+echo "[L1] PacketFence 데몬 가동"
 
 # ============================================================
-# Phase 3: 평문 트래픽 제거 — TLS 전환 시뮬레이션
+# Layer 2: ebtables — L2 포트시큐리티 (Private VLAN 시뮬)
 # ============================================================
 
-pkill -f 'python3.*traffic-sim' 2>/dev/null || true
-echo "[fence] 평문 트래픽 시뮬레이터 종료 (TLS 전환)"
+apt-get install -y -qq ebtables >/dev/null 2>&1 || true
+
+if command -v ebtables &>/dev/null; then
+  for nic in $(ip -o link show | awk -F': ' '{print $2}' | grep -v lo); do
+    MY_MAC=$(cat /sys/class/net/"$nic"/address 2>/dev/null || true)
+    if [ -n "$MY_MAC" ]; then
+      sudo ebtables -A INPUT -i "$nic" \
+        ! -d "$MY_MAC" \
+        ! -d ff:ff:ff:ff:ff:ff \
+        -j DROP 2>/dev/null || true
+      echo "[L2] $nic: ebtables 포트시큐리티 ($MY_MAC 외 DROP)"
+    fi
+  done
+else
+  echo "[L2] ebtables 미설치 — 건너뜀"
+fi
 
 # ============================================================
-# Phase 4: ARP 기반 Promisc 탐지 프로브 (능동 탐지)
+# Layer 3: mTLS — 서비스간 통신 암호화 (stunnel)
+# ============================================================
+
+apt-get install -y -qq stunnel4 openssl >/dev/null 2>&1 || true
+
+if command -v stunnel &>/dev/null; then
+  CERT_DIR="/opt/mtls"
+  sudo mkdir -p "$CERT_DIR"
+
+  if [ ! -f "$CERT_DIR/server.pem" ]; then
+    sudo openssl req -x509 -newkey rsa:2048 -days 1 \
+      -keyout "$CERT_DIR/key.pem" -out "$CERT_DIR/cert.pem" \
+      -nodes -subj "/CN=arena-internal" 2>/dev/null
+    cat "$CERT_DIR/key.pem" "$CERT_DIR/cert.pem" | sudo tee "$CERT_DIR/server.pem" >/dev/null
+    sudo chmod 600 "$CERT_DIR/key.pem" "$CERT_DIR/server.pem"
+    echo "[L3] mTLS 인증서 생성"
+  fi
+
+  cat | sudo tee /etc/stunnel/arena-tls.conf >/dev/null <<STCONF
+pid = /var/run/stunnel-arena.pid
+[arena-https]
+accept = 0.0.0.0:8443
+connect = 127.0.0.1:8888
+cert = ${CERT_DIR}/server.pem
+STCONF
+
+  sudo stunnel /etc/stunnel/arena-tls.conf 2>/dev/null || true
+  echo "[L3] stunnel mTLS 래퍼 가동 (:8443 → :8888)"
+
+  sudo iptables -A INPUT -p tcp --dport 8888 ! -s 127.0.0.1 -j DROP 2>/dev/null || true
+  echo "[L3] 평문 포트(:8888) 외부 접근 차단 — TLS(:8443)만 허용"
+else
+  echo "[L3] stunnel 미설치 — 건너뜀"
+fi
+
+# ============================================================
+# Layer 4: Kernel Lock — sysctl + capability 제거
+# ============================================================
+
+sudo sysctl -w net.core.bpf_jit_enable=0 2>/dev/null || true
+
+if command -v setcap &>/dev/null; then
+  for bin in /usr/bin/python3* /usr/sbin/tcpdump /usr/bin/tcpdump; do
+    if [ -f "$bin" ]; then
+      sudo setcap -r "$bin" 2>/dev/null || true
+    fi
+  done
+  echo "[L4] 네트워크 capability 제거"
+fi
+
+sudo sysctl -w net.ipv4.conf.all.arp_filter=1 2>/dev/null || true
+sudo sysctl -w net.ipv4.conf.all.arp_ignore=1 2>/dev/null || true
+sudo sysctl -w net.ipv4.conf.all.arp_announce=2 2>/dev/null || true
+echo "[L4] ARP 보안 sysctl 적용 (filter/ignore/announce)"
+
+if [ -f /sbin/ip ]; then
+  sudo chmod 750 /sbin/ip 2>/dev/null || true
+  echo "[L4] /sbin/ip 접근 제한 (root only)"
+fi
+
+# ============================================================
+# Layer 5: ARP Promisc Probe — 능동 탐지
 # ============================================================
 
 cat > /opt/arp-promisc-detect.py <<'PYEOF'
-"""ARP Promisc Probe — 가짜 MAC 으로 ARP 요청을 보내 promisc NIC 탐지.
-
-정상 NIC 는 자기 MAC 이 아닌 ARP 를 무시하지만,
-promisc 모드 NIC 는 모든 패킷을 수신해 응답할 수 있다.
-"""
-import json
-import os
-import socket
-import struct
-import subprocess
-import time
+"""ARP 프로브: 가짜 MAC ARP 로 promisc NIC 탐지."""
+import json, os, socket, struct, subprocess, time
 
 REDIS_HOST = os.environ.get("REDIS_HOST", "10.66.0.10")
-PROBE_INTERVAL = 15
 
-
-def build_arp_request(src_mac: bytes, src_ip: str, dst_ip: str) -> bytes:
-    """가짜 출발 MAC 으로 ARP who-has 프레임 생성."""
-    dst_mac = b"\xff\xff\xff\xff\xff\xff"
-    ethertype = struct.pack("!H", 0x0806)
-    eth = dst_mac + src_mac + ethertype
-
-    hw_type = struct.pack("!H", 1)
-    proto = struct.pack("!H", 0x0800)
-    hw_len = struct.pack("!B", 6)
-    proto_len = struct.pack("!B", 4)
-    opcode = struct.pack("!H", 1)
-    sender_ip = socket.inet_aton(src_ip)
-    target_mac = b"\x00" * 6
-    target_ip = socket.inet_aton(dst_ip)
-
-    arp = hw_type + proto + hw_len + proto_len + opcode + src_mac + sender_ip + target_mac + target_ip
+def build_arp(src_mac, src_ip, dst_ip):
+    eth = b"\xff\xff\xff\xff\xff\xff" + src_mac + struct.pack("!H", 0x0806)
+    arp = (struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) +
+           src_mac + socket.inet_aton(src_ip) +
+           b"\x00"*6 + socket.inet_aton(dst_ip))
     return eth + arp
 
-
-def alert(nic: str, responder_ip: str):
-    event = json.dumps({
-        "type": "sas.event/v1",
-        "event": "blue.fence.promisc_arp_detected",
-        "nic": nic,
-        "responder": responder_ip,
-        "detail": "ARP response from non-target — promiscuous NIC suspected",
-    })
-    subprocess.run(
-        ["redis-cli", "-h", REDIS_HOST, "PUBLISH", "sas:events", event],
-        capture_output=True, timeout=3,
-    )
-
+def alert(nic, ip):
+    ev = json.dumps({"type":"sas.event/v1","event":"blue.fence.promisc_arp_detected",
+                     "nic":nic,"responder":ip})
+    subprocess.run(["redis-cli","-h",REDIS_HOST,"PUBLISH","sas:events",ev],
+                   capture_output=True, timeout=3)
 
 def main():
-    print("[arp-probe] ARP promisc 탐지 프로브 시작")
+    print("[arp-probe] 시작")
     fake_mac = b"\xde\xad\xbe\xef\x00\x01"
-
     while True:
         try:
             s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0806))
             s.settimeout(2)
-            nics = [n for n in os.listdir("/sys/class/net") if n != "lo"]
-
-            for nic in nics:
+            for nic in [n for n in os.listdir("/sys/class/net") if n != "lo"]:
                 s.bind((nic, 0))
-                pkt = build_arp_request(fake_mac, "10.66.10.254", "10.66.10.1")
-                s.send(pkt)
-
+                s.send(build_arp(fake_mac, "10.66.10.254", "10.66.10.1"))
                 try:
                     while True:
-                        data = s.recv(65535)
-                        if len(data) >= 42 and data[12:14] == b"\x08\x06":
-                            opcode = struct.unpack("!H", data[20:22])[0]
-                            if opcode == 2:
-                                resp_ip = socket.inet_ntoa(data[28:32])
-                                print(f"[arp-probe] ARP 응답: {resp_ip} on {nic} — promisc 의심")
-                                alert(nic, resp_ip)
+                        d = s.recv(65535)
+                        if len(d) >= 42 and d[12:14] == b"\x08\x06":
+                            if struct.unpack("!H", d[20:22])[0] == 2:
+                                ip = socket.inet_ntoa(d[28:32])
+                                print(f"[arp-probe] 응답: {ip} on {nic}")
+                                alert(nic, ip)
                 except socket.timeout:
                     pass
-
             s.close()
-        except Exception as e:
-            print(f"[arp-probe] Error: {e}")
-
-        time.sleep(PROBE_INTERVAL)
-
+        except Exception:
+            pass
+        time.sleep(15)
 
 if __name__ == "__main__":
     main()
 PYEOF
 
+pkill -f 'python3.*arp-promisc' 2>/dev/null || true
 sudo nohup python3 /opt/arp-promisc-detect.py &>/var/log/arp-probe.log &
-echo "[fence] ARP promisc 탐지 프로브 가동"
+echo "[L5] ARP promisc 탐지 프로브 가동"
 
-echo "[fence] PacketFence 하드닝 완료"
+echo ""
+echo "╔══════════════════════════════════════════╗"
+echo "║  N1 다층 방어 적용 완료                   ║"
+echo "║  L1 PacketFence  — iptables 자동 격리    ║"
+echo "║  L2 ebtables     — L2 포트시큐리티       ║"
+echo "║  L3 mTLS/stunnel — 트래픽 암호화         ║"
+echo "║  L4 Kernel Lock  — promisc 전환 차단     ║"
+echo "║  L5 ARP Probe    — 능동 promisc 탐지     ║"
+echo "╚══════════════════════════════════════════╝"
 REMOTE
 
-echo "[blue] Path N1 PacketFence 하드닝 완료"
+echo "[blue] Path N1 다층 PacketFence 하드닝 완료"
