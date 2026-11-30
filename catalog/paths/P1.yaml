@@ -1,0 +1,77 @@
+id: P1
+name: 과한 sudo 권한을 이용한 루트 획득
+stage: privesc
+host: ubuntu-arena
+difficulty: 1
+attack: [T1548.003]   # T1548.003 sudo를 이용한 권한상승
+result: { access: root, host: ubuntu-arena }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena } ]
+  blocked_by: [ harden.P1.restrict-sudo ]
+  noise: low   # sudo 명령 한 번이라 로그가 적고, 성공하면 정상 관리처럼 보인다
+
+learn:
+  plain: >-
+    sudo는 일반 사용자가 관리자 권한으로 명령을 실행할 수 있게 해 주는 도구다.
+    관리자가 "이 사용자는 모든 명령을 비밀번호 없이 sudo로 실행해도 된다"고
+    설정해 두면, 그 계정을 탈취한 공격자가 바로 root가 된다.
+  analogy: >-
+    회사 직원 카드에 "모든 층 출입 가능"이 기본으로 찍혀 있으면,
+    그 카드를 주운 사람이 서버실까지 들어갈 수 있다.
+    "이 직원은 2층까지만"처럼 최소한으로 제한해야 한다.
+  root_cause: >-
+    sudoers 설정이 "편의를 위해" 과도하게 넓은 권한을 부여했다.
+    NOPASSWD: ALL 같은 설정은 비밀번호 확인 없이 모든 명령을 root로 실행하게 한다.
+    최소 권한 원칙(least privilege)을 지키지 않은 것이 근본 원인이다.
+    (강의 노트 11-15: "커널 취약점으로 권한 상승이 가능하면 일반 사용자도
+    root 권한을 획득할 수 있다" — sudo 오설정은 커널 취약점 없이도 같은 결과)
+  glossary: [sudo, sudoers, 최소 권한, NOPASSWD, root, 권한상승]
+
+detect:
+  logs:
+    - { source: sudo, hint: "웹 서버·배포 계정 같은 서비스 계정이 sudo를 실행한 기록 — 평소에는 없는 일" }
+    - { source: auth, hint: "sudo 성공 직후 root 셸이 열리고, 평소 root가 하지 않는 명령이 실행됨" }
+  signals:
+    - "서비스 계정(www-data, deploy)의 sudo 실행 — 운영상 필요가 없는 계정"
+    - "sudo로 셸(/bin/bash, /bin/sh) 직접 실행"
+
+harden:
+  - id: harden.P1.restrict-sudo
+    plain: "sudoers를 최소 권한으로 제한한다. 서비스 계정에는 sudo 자체를 부여하지 않고, 꼭 필요한 명령만 화이트리스트로 허용한다."
+    verify: "서비스 계정으로 sudo -l 실행 시 허용 명령이 없거나 최소한만 표시됨."
+    breaks_sla: false
+  - id: harden.P1.require-password
+    plain: "NOPASSWD 설정을 제거하여 sudo 실행 시 반드시 비밀번호를 입력하게 한다."
+    verify: "sudo 실행 시 비밀번호 프롬프트가 나타남."
+    breaks_sla: false
+
+respond: [kill_session, lock_account]
+
+linked_decoys: [HT-05]
+independence: >-
+  A·B·C 어느 경로든 ubuntu-arena에 셸을 얻으면 시도할 수 있다.
+  P2(SUID)·P3(cron)과 독립적이며, 가장 단순한 권한상승 경로다.
+
+seminar:
+  session: 4
+  defense_takeaway: "sudo 권한은 '꼭 필요한 명령'에만, '꼭 필요한 계정'에만 — NOPASSWD: ALL은 root를 나눠 주는 것과 같다."
+  quiz:
+    - q: "sudo 오설정이 위험한 가장 근본적인 이유는?"
+      choices:
+        - "비밀번호 없이 모든 명령을 root로 실행할 수 있어서"
+        - "서버가 느려져서"
+        - "디스크 공간이 부족해져서"
+        - "네트워크가 끊겨서"
+      answer: 0
+      explain: "NOPASSWD: ALL은 셸을 가진 누구든 root가 될 수 있다는 뜻이다. 최소 권한 원칙의 정반대다."
+    - q: "서비스 계정의 sudo 실행을 로그에서 탐지하려면 어떤 로그를 봐야 하나?"
+      choices:
+        - "sudo 로그 (/var/log/auth.log의 sudo 항목)"
+        - "웹 접근 로그만"
+        - "DNS 조회 로그"
+        - "디스크 사용량 로그"
+      answer: 0
+      explain: "sudo 실행은 auth.log에 누가, 무엇을, 언제 실행했는지 기록된다. 서비스 계정의 sudo는 비정상 신호다."
+
+impl: { arena_dir: arena/vulns/P1, playbook: red-team/playbooks/P1.py, hardening: blue-team/hardening/P1.sh }

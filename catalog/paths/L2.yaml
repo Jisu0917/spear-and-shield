@@ -1,0 +1,83 @@
+id: L2
+name: 내부망 무인증 API를 이용한 측면이동
+stage: lateral
+host: arena-internal
+difficulty: 2
+attack: [T1021, T1190]   # T1021 원격 서비스 / T1190 공개 서비스 악용 (내부 대상)
+result: { access: shell, user: app, host: arena-internal }
+
+rules:
+  requires: [ { access: shell, on: ubuntu-arena } ]
+  blocked_by: [ harden.L2.internal-auth ]
+  noise: medium   # API 호출 자체는 로그에 남지만, 내부 트래픽이라 묻히기 쉽다
+
+learn:
+  plain: >-
+    내부망에 있는 서버의 관리 API가 "내부니까 안전하겠지"라는 가정 아래
+    인증 없이 열려 있다. ubuntu-arena에서 셸을 얻은 공격자는 내부망(backend-net)에
+    닿을 수 있고, 인증 없는 API를 호출해 arena-internal에서 명령을 실행한다.
+  analogy: >-
+    건물 현관은 잠겨 있지만, 건물 안의 서버실 문은 "직원만 오니까"하고
+    잠그지 않은 것 — 현관을 뚫은 사람이 서버실까지 그냥 걸어 들어간다.
+    내부라도 문마다 잠금이 필요하다.
+  root_cause: >-
+    "내부 네트워크는 신뢰할 수 있다"는 가정이 근본 원인이다.
+    네트워크 위치(IP 대역)만으로 접근을 허용하고 인증·인가를 생략했다.
+    경계 방어(perimeter defense)에만 의존하고 종심 방어(defense in depth)를 하지 않은 것이다.
+    (강의 노트 11-18: "내부 서비스라도 인증을 걸어야 한다 — LDAP이든 토큰이든")
+  glossary: [종심 방어, 제로 트러스트, 내부망 신뢰, API 인증, 네트워크 세그먼테이션]
+
+detect:
+  logs:
+    - { source: web_access, hint: "arena-internal의 API 접근 로그에서 ubuntu-arena IP(10.66.20.20) 외의 출발지 또는 비정상 엔드포인트 호출" }
+    - { source: network, hint: "backend-net의 HTTP API 포트로 평소와 다른 패턴(경로·빈도·시간대)의 요청" }
+    - { source: exec, hint: "API 프로세스의 자식으로 셸이 생성됨 — 명령 주입 성공 징후" }
+  signals:
+    - "내부 API에 인증 헤더 없는 요청이 성공"
+    - "API 엔드포인트에 셸 메타 문자가 포함된 요청"
+    - "API 프로세스가 자식 셸을 생성"
+
+harden:
+  - id: harden.L2.internal-auth
+    plain: "내부 API에도 인증을 적용한다(토큰, mTLS 등). '내부니까 안전하다'는 가정을 제거한다."
+    verify: "인증 헤더 없이 API 호출 시 401 응답."
+    breaks_sla: false
+  - id: harden.L2.input-validation
+    plain: "API 입력값을 검증하고 셸 호출을 제거한다(경로 B와 같은 원리)."
+    verify: "명령 주입 시도에 대해 거부 응답. 정상 입력은 동작."
+    breaks_sla: false
+  - id: harden.L2.network-segmentation
+    plain: "backend-net 내에서도 호스트 간 필요한 포트만 허용하는 마이크로 세그먼테이션을 적용한다."
+    verify: "ubuntu-arena에서 arena-internal의 API 포트에 직접 접속 불가."
+    breaks_sla: false
+
+respond: [kill_session, block_ip, pause_service]
+
+linked_decoys: [HT-07, HT-02]
+independence: >-
+  L1(SSH 키 신뢰)과 독립적이다. L1은 root가 필요하지만, 이 경로는 셸만 있으면 된다.
+  ubuntu-arena의 듀얼 홈(arena-net + backend-net)이 핵심 조건이다.
+  A·B·C → L2로 권한상승 없이 바로 측면이동할 수 있어 가장 짧은 연쇄 경로다.
+
+seminar:
+  session: 5
+  defense_takeaway: "'내부니까 안전하다'는 가정은 가장 위험한 가정이다 — 모든 서비스에 인증을, 모든 경계에 검증을."
+  quiz:
+    - q: "'내부망이라 안전하다'는 가정이 위험한 이유는?"
+      choices:
+        - "외부에서 들어온 공격자가 내부망에 도달하면 모든 무인증 서비스를 이용할 수 있어서"
+        - "내부망이 더 느려서"
+        - "내부 서버가 더 오래됐으므로"
+        - "관리자가 내부에서만 일하므로"
+      answer: 0
+      explain: "경계가 뚫리면 내부망은 무방비 상태가 된다. 종심 방어(defense in depth)가 없으면 한 겹만 뚫려도 전부 열린다."
+    - q: "내부 API를 보호하면서 운영을 유지하는 가장 적절한 방법은?"
+      choices:
+        - "API에 인증(토큰, mTLS)을 적용"
+        - "API를 완전히 제거"
+        - "서버를 꺼 둠"
+        - "내부 IP만 허용하고 인증은 생략"
+      answer: 0
+      explain: "IP 제한만으로는 내부에서의 공격을 막을 수 없다. 인증을 적용해야 '누가' 호출하는지 확인할 수 있다."
+
+impl: { arena_dir: arena/vulns/L2, playbook: red-team/playbooks/L2.py, hardening: blue-team/hardening/L2.sh }
