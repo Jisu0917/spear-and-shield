@@ -829,7 +829,7 @@ const HOW = {
   blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
-function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ubuntu-arena'; }
+function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ubuntu-arena'; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -868,7 +868,7 @@ function updateGuide() { // 쉬움 모드: 지금 할 일을 HUD에 항상 띄�
   const arr = (M.def.hints && M.def.hints[curKey()]) || []; if (!arr.length) { el.hidden = true; return; }
   el.innerHTML = `<b>🧭 다음 할 일</b> ${esc(arr[0].d)}`; el.hidden = false;
 }
-byId('quitBtn').addEventListener('click', openLobby);
+byId('quitBtn').addEventListener('click', () => { if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: PVP.side === 'red' ? 'blue' : 'red' }); pvpEnd(); } openLobby(); });
 function setMeter(v) { byId('meterFill').style.width = v + '%'; byId('meterNum').textContent = Math.round(v) + '%'; }
 function renderGoals(names, cur) { byId('goals').innerHTML = names.map((g, i) => `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✓' : i === cur ? '▶' : '□'} ${esc(g)}</li>`).join(''); }
 function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 박동
@@ -1013,14 +1013,16 @@ function startRed(m) {
   }
   openWin('winTerm');
   mTimer = setInterval(redTick, 100);
-  toast(m.extPhase ? '🔭 공격 머신에서 정찰을 시작하세요' : '📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
+  if (PVP.on) { pvpUpdateOpp(); toast('⚔️ 대전 시작! 상대 방패보다 먼저 flag를 열어야 해요'); }
+  else toast(m.extPhase ? '🔭 공격 머신에서 정찰을 시작하세요' : '📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
 }
-function redTick() { if (!M || M.won || M.lost) return; M.trace = Math.min(100, M.trace + M.rate * .1); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
+function redTick() { if (!M || M.won || M.lost) return; const r = PVP.on ? M.rate * .05 : M.rate * .1; M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
 function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
 function redGoal(i) {
   if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal); M.trace = Math.max(0, M.trace - 5); SFX.brk();
   if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 잠금 하나 해제!'); updateGuide(); byId('hintBox').hidden = true;
   if (M.net) updateNet();
+  if (PVP.on && PVP.side === 'red') pvpSend({ t: 'pvp', k: 'goal', g: i });
 }
 function resolve(path) { // 절대경로 노드 반환
   const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
@@ -1444,6 +1446,7 @@ function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령
 function winRed() {
   stopTimer(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
+  if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: 'red' }); finishMission('🏴', 'flag 획득!', '상대 방패보다 먼저 보석을 열었어요!', [], null, false, redStats()); pvpEnd(); return; }
   const drops = [], rnd = M.def.random;
   if (rnd) randomDrops(drops);
   else {
@@ -1473,6 +1476,7 @@ function askRootCause(me, drops, finish) { // "왜 root가 됐나?" — 행동�
 }
 function loseRed() {
   M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
+  if (PVP.on) { pvpEnd(); finishMission('🚨', '발각!', '상대 방패에게 발각됐어요!', [], null, true, redStats()); return; }
   finishMission('🚨', '발각!', '추적도가 가득 찼어요. 더 조용하고 빠르게 다시 도전!', [], M.def.hints[0], true, redStats(), '다음엔');
 }
 
@@ -1491,7 +1495,8 @@ function startBlue(m) {
   byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
   initLogFilter(); openWin('winSoc'); enterStage(0);
   mTimer = setInterval(blueTick, 100);
-  toast('🗼 수상한 신호를 눌러 표시하고, 맞는 대응을 꾹 눌러 실행하세요');
+  if (PVP.on) { pvpUpdateOpp(); toast('🛡️ 대전 시작! 상대 창이 flag를 열기 전에 모든 단계를 방어하세요'); }
+  else toast('🗼 수상한 신호를 눌러 표시하고, 맞는 대응을 꾹 눌러 실행하세요');
 }
 function enterStage(i) {
   const m = M.def, me = M; if (i >= m.stages.length) return; const st = m.stages[i];
@@ -1582,6 +1587,7 @@ function bindHold(b, st) { // 꾹 누르면 게이지가 차고 실행 — 마�
 function chooseAct(st, i) {
   if (!M || M.answered || M.won || M.lost) return; const a = st.acts[i], me = M;
   if (a.ok) { M.answered = true; M.meter = Math.max(0, M.meter - 18); SFX.ok(); toast('✅ ' + st.pass);
+    if (PVP.on && PVP.side === 'blue') pvpSend({ t: 'pvp', k: 'defense', s: M.stageI });
     const advance = () => { if (M !== me || M.lost) return; if (M.stageI + 1 >= M.def.stages.length) winBlue(); else enterStage(M.stageI + 1); };
     if (st.tech && ATTACK[st.tech]) askTech(st, me, advance); else { byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`; setTimeout(advance, 1100); } }
   else { M.wrong++; M.meter = Math.min(100, M.meter + 16); shake = .8; alarm = 1; SFX.bad();
@@ -1600,13 +1606,14 @@ function askTech(st, me, advance) { // 이 단계가 어떤 ATT&CK 기법인지 
   }));
 }
 function blueTick() {
-  if (!M || M.won || M.lost) return; if (!M.answered) M.meter = Math.min(100, M.meter + M.rise * .1);
+  if (!M || M.won || M.lost) return; const r = PVP.on ? M.rise * .03 : M.rise * .1; if (!M.answered) M.meter = Math.min(100, M.meter + r);
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
   if (M.meter >= 100) loseBlue();
 }
 function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 📌 IOC ${(M.iocs || []).length}개 · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
 function winBlue() {
   if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
+  if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: 'blue' }); finishMission('🛡️', '침입 저지!', '상대 창보다 먼저 모든 단계를 방어했어요!', [], null, false, blueStats()); pvpEnd(); return; }
   const drops = [], rnd = M.def.random;
   if (rnd) randomDrops(drops);
   else {
@@ -1618,6 +1625,7 @@ function winBlue() {
 }
 function loseBlue() {
   M.lost = true; stopTimer(); setDanger(false); setRings(0);
+  if (PVP.on) { pvpEnd(); finishMission('🏴', '침투당했어요!', '침투도가 가득 찼어요 — 상대 창이 너무 빨랐어요!', [], null, true, blueStats()); return; }
   finishMission('🏴', '침투 성공…', '창이 보석을 열었어요. 어느 단계에서 늦었는지 복기하고 다시 도전!', [], M.def.teach, true, blueStats());
 }
 
@@ -1629,10 +1637,10 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
   byId('rLesson').innerHTML = lesson ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
-  const def = M.def, chain = !lost && def.random && !def.daily && !def.challenge;
-  byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain;
-  byId('rNext').textContent = lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
-  byId('rNext').onclick = () => { byId('result').hidden = true; if (lost) { stopMission(); pending = def; beginMission(); } else if (chain) { def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
+  const def = M.def, wasPvp = PVP.on || (!PVP.on && PVP.seed), chain = !wasPvp && !lost && def.random && !def.daily && !def.challenge;
+  byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain || wasPvp;
+  byId('rNext').textContent = wasPvp ? '로비로' : lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
+  byId('rNext').onclick = () => { byId('result').hidden = true; if (wasPvp) { pvpEnd(); openLobby(); } else if (lost) { stopMission(); pending = def; beginMission(); } else if (chain) { def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
@@ -1677,6 +1685,97 @@ byId('cForm').addEventListener('submit', e => { e.preventDefault(); const ch = u
 byId('cClose').addEventListener('click', () => { byId('recv').hidden = true; openLobby(); });
 byId('trophyX').addEventListener('click', () => byId('trophyModal').hidden = true);
 
+/* ───────── 온라인 대전 (PvP) ───────── */
+const PVP = { on: false, ws: null, role: null, side: null, code: null, peer: false, seed: null, opGoal: 0, opStage: 0 };
+function pvpWsUrl() { const p = location.protocol === 'https:' ? 'wss:' : 'ws:'; return `${p}//${location.host}`; }
+function pvpSend(obj) { if (PVP.ws && PVP.ws.readyState === 1) PVP.ws.send(JSON.stringify(obj)); }
+function pvpConnect(cb) {
+  if (PVP.ws) { try { PVP.ws.close(); } catch (e) {} }
+  const ws = new WebSocket(pvpWsUrl()); PVP.ws = ws;
+  ws.onopen = () => { if (cb) cb(); };
+  ws.onmessage = e => { try { pvpRecv(JSON.parse(e.data)); } catch (err) {} };
+  ws.onclose = () => { if (PVP.on && PVP.peer) { PVP.peer = false; toast('⚠️ 상대 연결이 끊겼어요', true); } };
+  ws.onerror = () => toast('⚠️ 서버에 연결할 수 없어요', true);
+}
+function pvpCreate(side) { pvpConnect(() => pvpSend({ t: 'create', side })); }
+function pvpJoin(code) { pvpConnect(() => pvpSend({ t: 'join', code: code.toUpperCase().trim() })); }
+function pvpRecv(msg) {
+  if (msg.t === 'room') {
+    PVP.on = true; PVP.role = msg.role; PVP.side = msg.side; PVP.code = msg.code;
+    byId('pvpBody').hidden = true; byId('pvpWait').hidden = false;
+    byId('pvpMy').innerHTML = PVP.side === 'red' ? '🗡️ <b style="color:var(--red)">창</b>으로 참전' : '🛡️ <b style="color:var(--blue)">방패</b>로 참전';
+    byId('pvpCodeDisp').textContent = PVP.code;
+    byId('pvpStatus').textContent = '상대를 기다리는 중…'; byId('pvpStatus').className = 'pvp-status wait';
+  } else if (msg.t === 'joinErr') {
+    toast(msg.why === 'full' ? '방이 가득 찼어요' : '방을 찾을 수 없어요', true);
+  } else if (msg.t === 'peer') {
+    PVP.peer = msg.joined;
+    if (msg.joined) {
+      byId('pvpStatus').textContent = '상대 접속! 사건 생성 중…'; byId('pvpStatus').className = 'pvp-status go';
+      if (PVP.role === 'host') {
+        const seed = 'PVP' + Date.now().toString(36).toUpperCase();
+        PVP.seed = seed; pvpSend({ t: 'start', seed, diff: G.diff });
+        setTimeout(() => pvpStartGame(seed), 400);
+      }
+    } else if (PVP.on) {
+      toast('⚠️ 상대가 나갔어요', true);
+      if (M && !M.won && !M.lost) { M.won = true; stopTimer(); finishMission('🏆', '상대 이탈', '상대가 나가서 승리했어요!', [], null, false, ''); }
+    }
+  } else if (msg.t === 'start' && PVP.role === 'guest') {
+    PVP.seed = msg.seed; if (msg.diff && DIFFS[msg.diff]) G.diff = msg.diff;
+    setTimeout(() => pvpStartGame(msg.seed), 400);
+  } else if (msg.t === 'pvp') { pvpEvent(msg); }
+}
+function pvpStartGame(seed) {
+  PVP.opGoal = 0; PVP.opStage = 0;
+  byId('pvpModal').hidden = true;
+  if (PVP.side === 'red') { startRandom('new', seed); beginMission(); }
+  else { startBlueRandom('new', seed); beginMission(); }
+}
+function pvpEvent(msg) {
+  if (!M || !PVP.on) return;
+  if (msg.k === 'goal' && PVP.side === 'blue') {
+    PVP.opGoal = msg.g; pvpUpdateOpp();
+    M.meter = Math.min(99, M.meter + 15); setMeter(M.meter);
+    const names = ['정찰', '열거', '침투', '내부이동', '비번 탈취', '권한 상승', '목표 접근'];
+    toast('⚔️ 창이 ' + (names[msg.g] || '진행') + '!', true); SFX.alarm();
+  } else if (msg.k === 'defense' && PVP.side === 'red') {
+    PVP.opStage = msg.s + 1; pvpUpdateOpp();
+    M.trace = Math.min(99, M.trace + 25); setMeter(M.trace);
+    toast('🛡️ 방패가 ' + (msg.s + 1) + '단계 방어 완료! 추적도 +25%', true); SFX.alarm(); shake = .6;
+  } else if (msg.k === 'win') {
+    if (M.won || M.lost) return;
+    if (msg.w !== PVP.side) {
+      M.lost = true; stopTimer(); setDanger(false);
+      if (PVP.side === 'red') finishMission('🛡️', '차단당했어요!', '상대 방패가 모든 단계를 방어했어요.', [], null, true, redStats());
+      else finishMission('🏴', '침투당했어요!', '상대 창이 보석을 열었어요.', [], null, true, blueStats());
+    }
+  }
+}
+function pvpUpdateOpp() {
+  const el = byId('pvpOpp'); if (!PVP.on || !M) { el.hidden = true; return; }
+  el.hidden = false;
+  if (PVP.side === 'red') {
+    const n = M.def.stages ? M.def.stages.length : 3;
+    el.innerHTML = `<span class="pvp-ic">🛡️</span> 방패 방어 <span class="pvp-prog">${PVP.opStage}/${n}</span>`;
+  } else {
+    const n = redGoalsExt ? redGoalsExt().length : 6;
+    el.innerHTML = `<span class="pvp-ic">⚔️</span> 창 진행 <span class="pvp-prog">${PVP.opGoal}/${n}</span>`;
+  }
+}
+function pvpEnd() { PVP.on = false; PVP.peer = false; PVP.seed = null; if (PVP.ws) { try { PVP.ws.close(); } catch (e) {} PVP.ws = null; } byId('pvpOpp').hidden = true; }
+function pvpResetModal() {
+  byId('pvpBody').hidden = false; byId('pvpWait').hidden = true;
+  byId('pvpIn').value = ''; byId('pvpModal').querySelectorAll('.pvp-side').forEach(b => b.classList.remove('on'));
+}
+byId('pvpBtn').addEventListener('click', () => { pvpResetModal(); byId('lobby').hidden = true; byId('pvpModal').hidden = false; });
+byId('pvpClose').addEventListener('click', () => { if (PVP.ws) { try { PVP.ws.close(); } catch (e) {} PVP.ws = null; } PVP.on = false; byId('pvpModal').hidden = true; openLobby(); });
+byId('pvpModal').querySelectorAll('.pvp-side').forEach(b => b.addEventListener('click', () => {
+  byId('pvpModal').querySelectorAll('.pvp-side').forEach(x => x.classList.remove('on')); b.classList.add('on');
+  pvpCreate(b.dataset.s);
+}));
+byId('pvpJoinForm').addEventListener('submit', e => { e.preventDefault(); const c = byId('pvpIn').value.trim(); if (c.length < 4) { toast('4자리 코드를 입력하세요', true); return; } pvpJoin(c); });
+
 /* ───────── 시작 ───────── */
 byId('back').addEventListener('click', () => { location.href = '/'; });
 byId('sound').addEventListener('click', toggleSound);
@@ -1688,6 +1787,6 @@ function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
-  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
+  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));

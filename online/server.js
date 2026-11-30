@@ -39,7 +39,7 @@ const server = http.createServer(serveStatic);
 // ───────── 매치메이킹 + 릴레이 ─────────
 const wss = new WebSocketServer({ server });
 const rooms = new Map(); // code -> { host, guest, hostSide }
-const RELAY = new Set(['start', 'state', 'input', 'end', 'chat', 'ping', 'rematch']);
+const RELAY = new Set(['start', 'state', 'input', 'end', 'chat', 'ping', 'rematch', 'pvp']);
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 혼동 문자 제외
 
 function makeCode() {
