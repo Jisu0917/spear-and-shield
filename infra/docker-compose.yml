@@ -1,0 +1,130 @@
+# 창과 방패 — Phase 1 Vertical Slice (Path A)
+# 사용법: cd infra && docker-compose up -d redis ubuntu-arena orchestrator
+#         ../round.sh attack A
+
+networks:
+  arena-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.10.0/24
+  control-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.0.0/24
+
+services:
+  redis:
+    image: redis:7-alpine
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.10
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 3
+
+  ubuntu-arena:
+    build:
+      context: ../arena/vulns/A
+    hostname: ubuntu-arena
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.20
+      control-net:
+        ipv4_address: 10.66.0.20
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+
+  orchestrator:
+    build:
+      context: ../orchestrator
+    hostname: orchestrator
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.2
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    volumes:
+      - ../catalog:/app/catalog:ro
+
+  # --- 디코이 레이어 ---
+
+  files:
+    build:
+      context: ../deception/honeypots/ssh-honeypot
+    hostname: files
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.31
+    environment:
+      CANARY_RECEIVER_URL: "http://10.66.10.40:8000"
+    profiles:
+      - deception
+
+  canary-receiver:
+    build:
+      context: ../deception/canary-receiver
+    hostname: cdn-assets
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.40
+      control-net:
+        ipv4_address: 10.66.0.40
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
+  # --- 블루팀 자동 대응 ---
+
+  auto-responder:
+    build:
+      context: ../blue-team/auto-respond
+    hostname: auto-responder
+    networks:
+      control-net:
+        ipv4_address: 10.66.0.3
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: "10.66.0.10"
+    profiles:
+      - deception
+
+  # --- 공격 팀 ---
+
+  red-team:
+    build:
+      context: ../red-team
+    hostname: red-team
+    networks:
+      arena-net:
+        ipv4_address: 10.66.10.10
+      control-net:
+        ipv4_address: 10.66.0.11
+    depends_on:
+      redis:
+        condition: service_healthy
+      ubuntu-arena:
+        condition: service_started
+    environment:
+      REDIS_HOST: "10.66.0.10"
+      TARGET_HOST: "10.66.10.20"
+    volumes:
+      - ../catalog:/app/catalog:ro
+    profiles:
+      - attack
