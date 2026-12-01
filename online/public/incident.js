@@ -1427,6 +1427,94 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
     setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_p3rsist_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
   }
 }
+const CMD_HELP = {
+  nmap:     'nmap [옵션] <대상>\n  -p <포트>          스캔할 포트 (예: -p 22,80,443)\n  --script <이름>    NSE 스크립트 (예: --script=x11-access)\n  예: nmap ubuntu-arena\n      nmap -p 6000 --script=x11-access ubuntu-arena',
+  curl:     'curl [옵션] <URL>\n  -d "<데이터>"      POST 데이터 전송\n  -X <메서드>        HTTP 메서드 지정\n  -H "<헤더>"        커스텀 헤더\n  예: curl http://ubuntu-arena/\n      curl -d "user=admin&pass=x" http://ubuntu-arena/login',
+  dirb:     'dirb <URL> [wordlist]\n  웹 서버 디렉터리 브루트포스 스캐너\n  예: dirb http://ubuntu-arena/',
+  nikto:    'nikto -h <대상>\n  웹 서버 취약점 스캐너\n  예: nikto -h ubuntu-arena',
+  gobuster: 'gobuster dir -u <URL> -w <wordlist>\n  디렉터리/파일 브루트포스 도구\n  예: gobuster dir -u http://ubuntu-arena/ -w /usr/share/wordlists/common.txt',
+  whois:    'whois <도메인/IP>\n  도메인 등록 정보 조회\n  예: whois ubuntu-arena',
+  dig:      'dig <도메인>\n  DNS 레코드 조회\n  예: dig ubuntu-arena',
+  hydra:    'hydra -l <user> -P <wordlist> <프로토콜>://<대상>\n  네트워크 로그인 브루트포스\n  -l <user>    사용자명\n  -P <file>    비밀번호 목록\n  예: hydra -l admin -P /usr/share/wordlists/rockyou.txt ssh://ubuntu-arena',
+  ssh:      'ssh <user>@<host>\n  Secure Shell 원격 접속\n  예: ssh ops@ubuntu-arena',
+  ping:     'ping [-c <횟수>] <대상>\n  ICMP 에코 요청으로 호스트 생존 확인\n  예: ping ubuntu-arena',
+  traceroute:'traceroute <대상>\n  네트워크 경로 추적\n  예: traceroute ubuntu-arena',
+  hping3:   'hping3 -S -p <포트> [-c <횟수>] <대상>\n  TCP/UDP/ICMP 패킷 조작 도구\n  -S     SYN 플래그\n  -p     대상 포트\n  예: hping3 -S -p 80 ubuntu-arena',
+  netdiscover:'netdiscover [-r <범위>] [-p]\n  ARP 기반 호스트 발견\n  -r     스캔 범위\n  -p     수동 모드 (ARP 수신만)\n  예: netdiscover -r 10.66.0.0/16',
+  masscan:  'masscan <대상> -p<포트범위> [--rate=<속도>]\n  고속 포트 스캐너\n  예: masscan ubuntu-arena -p0-65535 --rate=1000',
+  sslscan:  'sslscan <대상>\n  SSL/TLS 설정 분석\n  예: sslscan ubuntu-arena',
+  rpcinfo:  'rpcinfo [-p] <대상>\n  RPC 서비스 목록 조회\n  예: rpcinfo -p ubuntu-arena',
+  rusers:   'rusers [대상]\n  원격 로그인 사용자 조회\n  예: rusers ubuntu-arena',
+  enum4linux:'enum4linux [-a] <대상>\n  SMB/NetBIOS 열거 도구\n  -a     전체 열거\n  예: enum4linux -a ubuntu-arena',
+  showmount:'showmount -e <대상>\n  NFS 공유 목록 조회\n  -e     export 목록\n  예: showmount -e ubuntu-arena',
+  mount:    'mount -t nfs <IP>:<경로> <마운트포인트>\n  NFS 공유 마운트\n  예: mount -t nfs 10.66.1.100:/srv/backup /mnt',
+  snmpwalk: 'snmpwalk [-v <버전>] [-c <community>] <대상>\n  SNMP OID 트리 순회\n  예: snmpwalk -v2c -c public ubuntu-arena',
+  'snmp-check':'snmp-check [-c <community>] [-v <버전>] <대상>\n  SNMP 종합 열거 도구\n  예: snmp-check -c public ubuntu-arena',
+  onesixtyone:'onesixtyone [-c <community목록>] <대상>\n  SNMP community string 스캐너\n  예: onesixtyone ubuntu-arena',
+  ewok:     'ewok [-c <community>] <대상>\n  SNMP OID 체계적 순회 및 정보 추출\n  예: ewok -c public ubuntu-arena',
+  finger:   'finger [@<대상>] 또는 finger <user>@<대상>\n  원격 사용자 정보 조회 (79/tcp)\n  예: finger @ubuntu-arena',
+  rwho:     'rwho\n  LAN 내 로그인 사용자 조회',
+  nbtscan:  'nbtscan <대상/범위>\n  NetBIOS 이름 스캐너\n  예: nbtscan 10.66.1.0/24',
+  'smtp-user-enum':'smtp-user-enum -M <방법> -U <사용자목록> -t <대상>\n  SMTP 사용자 열거\n  -M     방법 (VRFY|EXPN|RCPT)\n  -U     사용자 목록 파일\n  -t     대상 호스트\n  예: smtp-user-enum -M VRFY -U users.txt -t ubuntu-arena',
+  whatweb:  'whatweb <URL>\n  웹 기술 스택 탐지\n  예: whatweb ubuntu-arena',
+  wpscan:   'wpscan --url <URL>\n  WordPress 보안 스캐너\n  예: wpscan --url http://ubuntu-arena/',
+  sqlmap:   'sqlmap -u <URL> [--dbs] [--tables] [--dump]\n  SQL Injection 자동화 도구\n  --dbs      데이터베이스 목록\n  --tables   테이블 목록\n  --dump     데이터 추출\n  예: sqlmap -u "http://ubuntu-arena/search?q=1" --dbs',
+  john:     'john [--wordlist=<파일>] [--format=<형식>] <해시파일>\n  비밀번호 해시 크래커\n  예: john --wordlist=/usr/share/wordlists/rockyou.txt hash.txt',
+  hashcat:  'hashcat -m <모드> -a <공격유형> <해시파일> <wordlist>\n  GPU 가속 비밀번호 크래커\n  -m 1800    sha512crypt\n  -a 0       사전 공격\n  예: hashcat -m 1800 -a 0 hash.txt /usr/share/wordlists/rockyou.txt',
+  searchsploit:'searchsploit <키워드>\n  Exploit-DB 오프라인 검색\n  예: searchsploit apache 2.4',
+  wget:     'wget [-O <출력파일>] <URL>\n  파일 다운로드\n  예: wget http://ubuntu-arena/',
+  ftp:      'ftp <대상>\n  FTP 접속 (21/tcp)\n  예: ftp ubuntu-arena',
+  mongo:    'mongo --host <대상>\n  MongoDB 클라이언트 (NoSQL)\n  예: mongo --host ubuntu-arena',
+  mongosh:  'mongosh --host <대상>\n  MongoDB Shell\n  예: mongosh --host ubuntu-arena',
+  nc:       'nc [-zv] <대상> <포트>\n  Netcat — 네트워크 연결/배너 그래빙\n  -z     스캔 모드 (데이터 미전송)\n  -v     상세 출력\n  예: nc -zv ubuntu-arena 22',
+  netcat:   'nc [-zv] <대상> <포트>\n  Netcat — nc의 다른 이름\n  예: netcat -zv ubuntu-arena 80',
+  ncat:     'ncat [-zv] <대상> <포트>\n  Nmap Netcat — nc의 개선판\n  예: ncat -zv ubuntu-arena 443',
+  smbclient:'smbclient -L <대상> [-N]\n  SMB 공유 목록 조회\n  -L     목록 모드\n  -N     인증 없이 접속\n  예: smbclient -L ubuntu-arena -N',
+  rsh:      'rsh <대상> <명령>\n  Remote Shell (레거시 — 비암호화)\n  예: rsh ubuntu-arena id',
+  rlogin:   'rlogin [-l <user>] <대상>\n  Remote Login (레거시 — 비암호화)\n  예: rlogin -l root ubuntu-arena',
+  rexec:    'rexec <대상> <명령>\n  Remote Execution (레거시 — 평문 인증)\n  예: rexec ubuntu-arena id',
+  rshx:     'rshx <대상>\n  r-services 신뢰 관계 일괄 스캐너\n  예: rshx ubuntu-arena',
+  telnet:   'telnet <대상> [포트]\n  원격 접속 / 배너 그래빙\n  예: telnet ubuntu-arena 25',
+  crackmapexec:'crackmapexec <프로토콜> <대상> [-u user -p pass]\n  AD/SMB 횡이동 자동화 (cme 별칭)\n  예: crackmapexec smb ubuntu-arena\n      cme ssh ubuntu-arena -u admin -p pass123',
+  cme:      'cme <프로토콜> <대상> [-u user -p pass]\n  crackmapexec 별칭\n  예: cme smb ubuntu-arena',
+  tcpdump:  'tcpdump [-i <인터페이스>] [-w <파일>]\n  네트워크 패킷 캡처 (수동 정찰)\n  예: tcpdump -i eth0',
+  xwd:      'xwd -root -screen -silent -display <대상>:0 -out <파일>\n  X11 화면 캡처\n  예: xwd -root -screen -silent -display ubuntu-arena:0 -out shot.xwd',
+  xdotool:  'DISPLAY=<대상>:0 xdotool key <키입력...>\n  X11 가상 키입력/마우스 전송\n  예: DISPLAY=ubuntu-arena:0 xdotool key c a t space slash e t c slash p a s s w d KP_Enter',
+  xev:      'DISPLAY=<대상>:0 xev\n  X11 이벤트 모니터 (키로거)\n  예: DISPLAY=ubuntu-arena:0 xev',
+  xspy:     'DISPLAY=<대상>:0 xspy\n  X11 키스트로크 스니퍼\n  예: DISPLAY=ubuntu-arena:0 xspy',
+  convert:  'convert <입력파일> <출력파일>\n  ImageMagick 이미지 변환\n  예: convert screenshot.xwd screenshot.jpg',
+  feh:      'feh <이미지파일>\n  이미지 뷰어\n  예: feh screenshot.jpg',
+  apt:      'apt install <패키지>\n  패키지 설치\n  예: apt install imagemagick',
+  msfconsole:'msfconsole\n  Metasploit Framework 콘솔\n  (훈련 환경에서는 개별 도구 직접 사용)',
+  ls:       'ls [-la] [경로]\n  파일/디렉터리 목록\n  -l     상세 정보\n  -a     숨김 파일 포함\n  예: ls -la /home',
+  cat:      'cat <파일>\n  파일 내용 출력\n  예: cat /etc/passwd',
+  cd:       'cd <경로>\n  디렉터리 이동\n  예: cd /home/user',
+  grep:     'grep <패턴> <파일>\n  파일에서 문자열 검색\n  예: grep password config.txt',
+  find:     'find <경로> [-name <패턴>] [-perm <권한>]\n  파일 검색\n  -perm -4000    SUID 파일 찾기\n  -perm -002     쓰기 가능 파일 찾기\n  예: find / -perm -4000',
+  su:       'su <사용자>\n  사용자 전환\n  예: su admin',
+  sudo:     'sudo [-l] <명령>\n  -l     허용된 명령 목록\n  예: sudo -l\n      sudo cat /root/flag.txt',
+  chmod:    'chmod <모드> <파일>\n  파일 권한 변경\n  예: chmod +x script.sh',
+  docker:   'docker <명령>\n  ps              컨테이너 목록\n  images          이미지 목록\n  run -v          볼륨 마운트 실행\n  예: docker run -v /root:/mnt alpine cat /mnt/flag.txt',
+  mysql:    'mysql -u <user> -p<비밀번호>\n  MySQL 클라이언트 접속\n  예: mysql -u root -pMySecretPw',
+  tar:      'tar -xvf <파일>\n  아카이브 추출\n  예: tar -xvf exploit.tar',
+  gunzip:   'gunzip <파일.gz>\n  gzip 압축 해제\n  예: gunzip exploit.tar.gz',
+  mv:       'mv <원본> <대상>\n  파일/디렉터리 이동·이름 변경\n  예: mv su.so.2.1011x su.so.2',
+  rm:       'rm [-r] <파일|디렉터리>\n  파일 삭제 (-r: 디렉터리 재귀 삭제)\n  예: rm -r temp/',
+  touch:    'touch <파일>\n  빈 파일 생성\n  예: touch notes.txt',
+  mkdir:    'mkdir <디렉터리>\n  디렉터리 생성\n  예: mkdir /tmp/work',
+  stat:     'stat <파일>\n  파일 상태 정보 (권한·소유자·크기)\n  예: stat /etc/shadow',
+  file:     'file <파일>\n  파일 유형 판별\n  예: file /usr/bin/viewer',
+  strings:  'strings <파일>\n  바이너리에서 문자열 추출\n  예: strings /usr/bin/app',
+  base64:   'base64 <파일>\n  파일을 Base64로 인코딩\n  예: base64 /etc/shadow',
+  getfacl:  'getfacl <파일>\n  파일 ACL(접근 제어 목록) 조회\n  예: getfacl /etc/passwd',
+  crontab:  'crontab -l\n  현재 사용자의 cron 작업 목록\n  예: crontab -l',
+  ps:       'ps [aux]\n  실행 중인 프로세스 목록\n  예: ps aux',
+  netstat:  'netstat\n  네트워크 연결 상태 (ss 별칭)\n  예: netstat',
+  ss:       'ss\n  네트워크 소켓 상태\n  예: ss',
+  linpeas:  'linpeas\n  Linux 권한 상승 자동 스캐너\n  SUID·cron·docker·설정파일 등 자동 탐색',
+  linenum:  'linenum\n  Linux 열거 자동 스캐너\n  시스템 정보·사용자·권한 자동 수집',
+  viewer:   'viewer <파일>\n  SUID 뷰어 — root 권한으로 파일 읽기\n  예: viewer /root/flag.txt',
+};
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   const out = (s, cls) => tprint(s, cls);
@@ -1524,6 +1612,7 @@ function execExt(cmd) {
     out('500 5.5.2 Error: command not recognized', 'e'); return;
   }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
+  if (rest.includes('--help') || rest.includes('-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
   if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
@@ -2117,6 +2206,7 @@ function exec(cmd) {
   else { M._envVars = null; }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/(local\/)?)?bin\//, '');
   const out = (s, cls) => tprint(s, cls);
+  if (rest.includes('--help') || rest.includes('-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
   if (M.mysqlMode) {
     const mc = cmd.trim(), mcl = mc.toLowerCase().replace(/;\s*$/, '');
     if (mcl === 'quit' || mcl === 'exit') { M.mysqlMode = false; out('Bye', 'g'); setPrompt(); return; }
