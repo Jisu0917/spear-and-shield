@@ -263,3 +263,30 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ps-opts button{font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid #334;background:#181e28;color:var(--ink);cursor:pointer;transition:.15s}
 .ps-opts button:hover{border-color:var(--blue)}
 .ps-opts button.on{background:var(--blue);color:#0e131c;border-color:var(--blue);font-weight:700}
+
+/* ── 킬체인 해설집 ── */
+.guidepanel{max-width:680px;max-height:82vh;overflow-y:auto}
+.guide-tabs{display:flex;gap:6px;margin:10px 0}
+.gtab{font-size:13px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);cursor:pointer;font-weight:700;transition:.15s}
+.gtab.on{background:var(--blue);color:#0e131c;border-color:var(--blue)}
+.gk-card{background:#141b27;border:1px solid #223;border-radius:10px;margin:8px 0;overflow:hidden}
+.gk-card[open]{border-color:var(--blue)}
+.gk-head{cursor:pointer;padding:10px 14px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;list-style:none}
+.gk-head::-webkit-details-marker{display:none}
+.gk-head::before{content:'▸';font-size:11px;color:var(--muted);transition:.15s}
+.gk-card[open] .gk-head::before{transform:rotate(90deg)}
+.gk-nm{font-weight:700;font-size:14px}
+.gk-atks{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.gk-atk{font-size:10.5px;padding:2px 7px;border-radius:4px;background:rgba(79,179,232,.15);color:var(--blue);font-weight:600;white-space:nowrap}
+.gk-inner{padding:0 14px 14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gk-col h4{font-size:12px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.5px}
+.gk-r{color:var(--red)}
+.gk-b{color:var(--blue)}
+.gk-steps,.gk-defs{margin:0;padding-left:18px;font-size:12.5px;line-height:1.6}
+.gk-steps li{color:var(--red)}
+.gk-steps li::marker{color:var(--muted)}
+.gk-defs li{color:var(--blue)}
+.gk-defs li::marker{color:var(--muted)}
+.gk-codex{grid-column:1/-1;padding:8px 10px;border-radius:6px;background:rgba(242,179,61,.08);border:1px solid rgba(242,179,61,.2);font-size:12px;line-height:1.5;color:var(--ink)}
+.gk-codex b{color:var(--honey)}
+@media(max-width:600px){.gk-inner{grid-template-columns:1fr}}

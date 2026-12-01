@@ -102,7 +102,7 @@
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
       <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
-    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><span class="lf"><button class="pill" id="guideBtn" type="button">📖 킬체인 해설집</button><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></span></div>
   </div>
 </div>
 
@@ -164,6 +164,7 @@
 <!-- 결과 / 보상 / 전리품 -->
 <div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="chain" id="rChain" hidden></div><div class="aar" id="rAAR" hidden><h3>After-Action Review</h3><div id="aarBody"></div></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
 <div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
+<div class="modal" id="guideModal" hidden><div class="sheet guidepanel"><h2>📖 킬체인 해설집</h2><p class="sub">모든 공격 경로와 방어 대책을 한눈에 — 창이 진화하면 방패도 진화해요.</p><div class="guide-tabs"><button class="gtab on" data-gt="ext" type="button">🗡️ 외부 공격 경로</button><button class="gtab" data-gt="flaw" type="button">⬆️ 내부 권한 상승</button></div><div class="guide-body" id="guideBody"></div><div class="row"><button class="btn" id="guideX" type="button">닫기</button></div></div></div>
 <div class="modal" id="concept" hidden><div class="sheet cxpanel"><h2>🧠 복기 — 왜 뚫렸나?</h2><p class="sub" id="cxQ"></p><div class="cxopts" id="cxOpts"></div><div class="cxwhy" id="cxWhy"></div><div class="row"><button class="btn main" id="cxGo" type="button" hidden>보상 받기 ▶</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>

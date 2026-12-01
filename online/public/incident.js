@@ -66,6 +66,26 @@ const ATTACK = {
   solarislpe: { id: 'T1068',     nm: 'Solaris CDE 취약점 악용', ds: 'CVE-2017-3622 디렉터리 순회 취약점으로 dtappgather를 악용해 로컬 권한을 root로 상승시킨다. 방어: CDE 비활성화, 패치 적용.' },
   ftpupload:  { id: 'T1105',     nm: '도구 전송 (FTP)',          ds: 'FTP를 통해 공격 도구를 타겟 서버에 업로드한다. 방어: FTP 비활성화, SFTP/SCP 사용, 파일 무결성 모니터링.' },
 };
+const KC_EXT = {
+  web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → 웹 서버 발견', 'nikto/curl → 로그인 페이지 접근', '사용자 이름 열거 → 유효 계정 확보', 'SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['웹 에러 메시지 통일 (계정 존재 여부 숨김)', '로그인 시도 속도 제한 + 계정 잠금', 'WAF 도입 — nikto/스캐너 시그니처 차단', '불필요한 사용자 정보 페이지 비공개'] },
+  brute_force: { nm: '🔑 비밀번호 크랙', steps: ['nmap → SSH 발견', '사용자 목록 확보', 'hydra/medusa → 사전 대입 공격', 'SSH 로그인'], atk: ['recon', 'bruteforce', 'valid'], def: ['SSH 키 인증 전환 (비밀번호 로그인 비활성화)', 'fail2ban — 연속 실패 IP 자동 차단', 'MFA 적용', '강한 비밀번호 정책 강제'] },
+  web_vuln: { nm: '🐛 취약점 스캔', steps: ['nmap → 웹 서비스 발견', 'nikto → 취약점 스캔', '취약한 엔드포인트 식별', '익스플로잇 실행 → 접근'], atk: ['recon', 'webdisco', 'initacc'], def: ['웹 애플리케이션 패치 최신 유지', 'WAF로 알려진 익스플로잇 차단', '불필요한 엔드포인트 제거', '보안 헤더(CSP, HSTS) 적용'] },
+  dir_enum: { nm: '📂 경로 탐색', steps: ['nmap → 웹 서버 발견', 'gobuster/dirb → 숨겨진 경로 탐색', '.env, backup 등 민감 파일 발견', '자격증명 획득 → SSH'], atk: ['recon', 'webdisco', 'cred'], def: ['디렉터리 인덱싱 차단', '민감 파일(.env, .git) 접근 제한', '불필요한 백업 파일 웹 루트에서 제거', '웹 서버 접근 로그 모니터링'] },
+  snmp_enum: { nm: '📡 SNMP 열거', steps: ['nmap → SNMP(161/udp) 발견', 'snmp-check → community string 확인', '시스템 정보·계정 목록 열거', 'SSH 로그인'], atk: ['recon', 'enum', 'valid'], def: ['SNMPv3 인증 전환', 'community string을 public에서 변경', '161/udp 방화벽으로 내부망만 허용', 'SNMP 접근 로그 모니터링'] },
+  x11_spy: { nm: '🖥️ X11 첩보', steps: ['nmap → X11(6000/tcp) 발견', 'xwininfo → 접근 확인', 'xwd → 화면 캡처 / xspy → 키 입력 도청', '자격증명 획득 → SSH'], atk: ['recon', 'enum', 'cred'], def: ['xhost - (접근 차단)', 'MIT-MAGIC-COOKIE 인증 활성화', 'X11 포트(6000) 방화벽 차단', 'VNC/RDP 등 암호화된 대안 사용'] },
+  nfs_mount: { nm: '💾 NFS 탐색', steps: ['nmap → NFS(2049/tcp) 발견', 'showmount → 공유 목록 확인', 'mount → 공유 마운트', '자격증명 파일 발견 → SSH'], atk: ['recon', 'enum', 'cred'], def: ['NFS 공유 범위 최소화 (특정 IP만)', 'root_squash 옵션 적용', '민감 파일 NFS 공유에서 제외', 'NFS 접근 로그 모니터링'] },
+  ftp_upload: { nm: '📤 FTP 업로드 (극상)', steps: ['nmap → FTP(21) + SSH 발견', 'FTP 로그인 → 익스플로잇 파일 업로드', 'SSH 로그인 → 업로드된 파일 확인', 'gunzip → tar → 익스플로잇 실행'], atk: ['recon', 'ftpupload', 'valid'], def: ['FTP 비활성화 → SFTP/SCP 사용', '업로드 디렉터리 실행 권한 제거 (noexec)', '파일 무결성 모니터링 (AIDE/Tripwire)', '익명 FTP 접근 차단'] },
+};
+const KC_FLAW = {
+  all:    { nm: '(ALL) sudo', steps: ['sudo -l → NOPASSWD: ALL 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['최소 권한 원칙 — 필요한 명령만 허용', 'NOPASSWD 제거, 비밀번호 재인증 요구', 'sudoers 파일 주기적 감사', '권한 변경 알림 설정'] },
+  cat:    { nm: 'root로 쓰는 cat', steps: ['sudo -l → /bin/cat 허용 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['sudo cat 규칙 제거', '파일 접근은 ACL로 세밀하게 제어', 'sudo 로그 모니터링 (auth.log)', '민감 경로 접근 시 알림'] },
+  perm:   { nm: '느슨한 파일 권한', steps: ['ls -la /root/ → 전체 읽기 발견', 'cat /root/flag.txt (권한상승 불필요)'], atk: ['perm'], def: ['민감 파일 권한 0600(소유자 전용)', '정기적 권한 감사 (find / -perm)', 'umask 설정 강화', '새 파일 생성 시 기본 권한 제한'] },
+  suid:   { nm: 'SUID 바이너리', steps: ['find / -perm -4000 → SUID 바이너리 발견', '/usr/local/bin/viewer /root/flag.txt'], atk: ['suid'], def: ['불필요한 SUID 비트 제거 (chmod u-s)', '정기적 SUID 감사', '커스텀 바이너리에 SUID 금지', 'AppArmor/SELinux 프로필 적용'] },
+  cron:   { nm: 'Cron job 악용', steps: ['crontab -l → root cron 스크립트 확인', '스크립트에 명령 주입', 'cron 실행 → /tmp/flag.txt 복사'], atk: ['cron'], def: ['cron 스크립트 소유자/권한 root 전용', '스크립트 무결성 모니터링', 'cron 실행 로그 감시', '불필요한 cron 작업 제거'] },
+  cronrw: { nm: '⏰ Cron 지속성', steps: ['find / -perm -002 → world-writable 파일 발견', 'crontab -l → rootrun.sh 확인', 'echo chmod 777 /etc/shadow >> rootrun.sh', 'cron 실행 대기 → cat /etc/shadow'], atk: ['cronpersist'], def: ['cron 스크립트 권한 0700 (root 전용)', '세계 쓰기 가능 파일 정기 점검', '파일 무결성 모니터링 (AIDE/Tripwire)', 'shadow 파일 접근 알림 설정'] },
+  docker: { nm: '🐳 Docker 탈출', steps: ['id → docker 그룹 확인', 'docker run -v /root:/mnt alpine cat /mnt/flag.txt'], atk: ['docker'], def: ['docker 그룹 최소 인원만 허용', 'rootless Docker 모드 사용', '컨테이너 볼륨 마운트 정책 제한', 'Docker 소켓 접근 모니터링'] },
+  solaris: { nm: '☀️ Solaris CDE (극상)', steps: ['Desktop에서 exp.tar.Z 확인', 'gunzip exp.tar.Z → tar -xvf exp.tar', 'su.so.2 라이브러리 준비', 'AT=1 ./exp.x → dtappgather 취약점 → root 쉘'], atk: ['solarislpe'], def: ['CDE 서비스 완전 비활성화', 'dtappgather SUID 비트 제거', 'Oracle/Solaris 최신 패치 적용', '안티포렌식 대비 — 중앙 로그 + 무결성 모니터링'] },
+};
 const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
@@ -595,6 +615,8 @@ const B_FLAW = {
   suid:   { sig: c => `rule 5405 · ${c.tgt.u}가 SUID 바이너리(/usr/local/bin/viewer)로 /root 열람 시도`, act: c => `viewer의 SUID 비트 제거 + 세션 종료`, h0: c => `SUID 바이너리로 root 파일을 읽으려 해요.` },
   cron:   { sig: c => `rule 5406 · root cron 스크립트가 ${c.tgt.u} 소유로 변조됨`, act: c => `cron 스크립트 권한을 root 전용으로 복구 + 세션 종료`, h0: c => `root cron이 실행하는 스크립트에 명령을 주입하려 해요.` },
   docker: { sig: c => `rule 5407 · ${c.tgt.u}가 docker run -v /root 명령 실행 시도`, act: c => `${c.tgt.u}를 docker 그룹에서 제거 + 세션 종료`, h0: c => `docker 볼륨 마운트로 root 파일에 접근하려 해요.` },
+  cronrw: { sig: c => `rule 5408 · ${c.tgt.u}가 world-writable cron 스크립트(/etc/hackerhouse/rootrun.sh)에 명령 주입`, act: c => `cron 스크립트 권한 0700(root 전용) + 무결성 복구 + 세션 종료`, h0: c => `root cron이 실행하는 세계 쓰기 가능 스크립트에 chmod 명령을 주입해 /etc/shadow를 열려 해요.` },
+  solaris: { sig: c => `rule 5409 · ${c.tgt.u}가 dtappgather SUID 바이너리로 디렉터리 순회 → root 권한 상승 시도`, act: c => `CDE 서비스 비활성화 + dtappgather SUID 비트 제거 + 세션 종료`, h0: c => `Solaris CDE의 dtappgather 취약점(CVE-2017-3622)으로 root가 되려 해요.` },
 };
 function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
@@ -2294,6 +2316,32 @@ byId('recvBtn').addEventListener('click', () => { byId('lobby').hidden = true; b
 byId('cForm').addEventListener('submit', e => { e.preventDefault(); const ch = unpackChallenge(byId('cIn').value); if (!ch) { byId('cMsg').textContent = '코드가 올바르지 않아요. 9자리를 다시 확인해 주세요.'; SFX.err(); return; } byId('recv').hidden = true; startChallenge(ch); });
 byId('cClose').addEventListener('click', () => { byId('recv').hidden = true; openLobby(); });
 byId('trophyX').addEventListener('click', () => byId('trophyModal').hidden = true);
+
+/* ───────── 킬체인 해설집 ───────── */
+function renderGuide(tab) {
+  const src = tab === 'ext' ? KC_EXT : KC_FLAW;
+  const atkMap = tab === 'ext' ? null : FLAW_TECH;
+  byId('guideBody').innerHTML = Object.entries(src).map(([k, v]) => {
+    const atkKeys = v.atk || (atkMap && atkMap[k] ? [atkMap[k]] : []);
+    const atkHtml = atkKeys.map(a => ATTACK[a] ? `<span class="gk-atk">${esc(ATTACK[a].id)} ${esc(ATTACK[a].nm)}</span>` : '').join(' ');
+    const codexK = tab === 'flaw' && FLAWS[k] ? FLAWS[k].codex : null;
+    const codexHtml = codexK && CODEX[codexK] ? `<div class="gk-codex"><b>📚 ${esc(CODEX[codexK].nm)}</b> — ${esc(CODEX[codexK].c)}</div>` : '';
+    return `<details class="gk-card"><summary class="gk-head"><span class="gk-nm">${esc(v.nm)}</span>${atkHtml ? `<span class="gk-atks">${atkHtml}</span>` : ''}</summary>`
+      + `<div class="gk-inner"><div class="gk-col"><h4 class="gk-r">🗡️ 공격 단계</h4><ol class="gk-steps">${v.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>`
+      + `<div class="gk-col"><h4 class="gk-b">🛡️ 방어 대책</h4><ol class="gk-defs">${v.def.map(d => `<li>${esc(d)}</li>`).join('')}</ol></div>`
+      + codexHtml
+      + `</div></details>`;
+  }).join('');
+}
+byId('guideBtn').addEventListener('click', () => {
+  byId('guideModal').querySelectorAll('.gtab').forEach(t => t.classList.toggle('on', t.dataset.gt === 'ext'));
+  renderGuide('ext'); byId('guideModal').hidden = false;
+});
+byId('guideModal').querySelectorAll('.gtab').forEach(t => t.addEventListener('click', () => {
+  byId('guideModal').querySelectorAll('.gtab').forEach(b => b.classList.toggle('on', b === t));
+  renderGuide(t.dataset.gt); SFX.blip();
+}));
+byId('guideX').addEventListener('click', () => byId('guideModal').hidden = true);
 
 /* ───────── 온라인 대전 (PvP) ───────── */
 const PVP = { on: false, ws: null, role: null, side: null, code: null, peer: false, seed: null, opGoal: 0, opStage: 0 };
