@@ -554,7 +554,7 @@ function genCase(seed, opt) {
   }[flawK];
   const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
-  const pivotData = ext && c.pivot ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
+  const pivotData = ext && c.pivot && flawK !== 'solaris' ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
     arenaFsExtra: () => ({
       home: D({ [foot.u]: { t: 'd', own: foot.u, children: { 'handover.txt': F(foot.u, 'all', `내부 서버 접속 정보\n호스트: ${c.pivotHost} (${c.pivotIp})\n계정: ${foot.u}\n비번: ${c.pivotPw}\n\n※ ubuntu-arena는 경유지입니다. 위 서버로 이동하세요.`) } } }),
       etc: D({ hostname: F('root', 'all', 'ubuntu-arena'), passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash`) }),
