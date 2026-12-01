@@ -834,7 +834,22 @@ function confetti() { const b = byId('confetti'); b.hidden = false; b.innerHTML 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { byId(b.dataset.close).hidden = true; syncDock(); }));
 
 /* ───────── 로비 ───────── */
+function renderAnnounce() {
+  const el = byId('announce');
+  if (!el || G.annDismissed) { if (el) el.hidden = true; return; }
+  const chains = [
+    { name: 'X11 첩보', steps: ['nmap', 'x11-access', 'xwd', 'convert', 'feh', 'xspy'], icon: '🖥️' },
+    { name: 'SNMP 열거', steps: ['nmap', 'snmp-check', 'ewok', 'ssh'], icon: '📡' },
+    { name: 'NFS 탐색', steps: ['nmap', 'showmount', 'mount', 'cat creds', 'ssh'], icon: '💾' },
+  ];
+  el.hidden = false;
+  el.innerHTML = `<div class="ann-head"><span class="ann-badge">NEW</span><span class="ann-title">🗺️ 새로운 공격 경로 3종 추가!</span><button class="ann-x" type="button" aria-label="닫기">✕</button></div>`
+    + `<div class="ann-body">무한 작전에서 새로운 킬체인을 경험하세요. 실제 모의침투에서 사용하는 정찰→침투 흐름을 체험할 수 있어요.</div>`
+    + chains.map(ch => `<div class="ann-chain"><span style="font-size:13px">${ch.icon}</span><span class="ann-step" style="font-weight:700;color:var(--ink)">${ch.name}</span>${ch.steps.map((s, i) => `<span class="ann-arrow">→</span><span class="ann-step">${s}</span>`).join('')}</div>`).join('');
+  el.querySelector('.ann-x').onclick = () => { el.hidden = true; G.annDismissed = true; persist(); };
+}
 function renderLobby() {
+  renderAnnounce();
   const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
   const streak = G.daily && G.daily.streak, t = today();
   const rnd = (side, open, k, title, tag, d) => `<button class="mcard rnd" data-${side} data-k="${k}" ${open ? '' : 'disabled'}><b>${title} <span class="lv">${tag}</span></b><small>${open ? d : '🔒 ' + (side === 'rside' ? '「열린 메모」' : '「관제탑 첫 근무」') + '를 먼저 해결하면 열려요'}</small></button>`;
@@ -923,7 +938,7 @@ function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60
 
 /* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
 const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취'];
-function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
+function redGoalsExt() { const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
 const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
@@ -1117,6 +1132,81 @@ function tip(path, cmd) { // 탐색기에서 한 일을 터미널 명령으로 �
 }
 byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmdlink'); if (b) typeCmd(b.dataset.c); });
 function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
+// feh 가상 스크린샷 렌더러 (canvas → data URL)
+function drawFehScreen(user, keySent) {
+  const W = 480, H = 300, dpr = 1;
+  const cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  // 바탕화면
+  const bg = c.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#1a1b26'); bg.addColorStop(1, '#24283b');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  // 상단 패널바
+  c.fillStyle = '#16161e'; c.fillRect(0, 0, W, 22);
+  c.fillStyle = '#565f89'; c.font = '11px monospace';
+  c.fillText('Activities', 8, 15);
+  const ts = new Date().toTimeString().slice(0, 5);
+  c.fillText(ts, W / 2 - 15, 15);
+  c.fillText('⏻', W - 20, 15);
+  // 터미널 창
+  const tx = 20, ty = 34, tw = W - 40, th = 190;
+  c.fillStyle = '#1a1b26'; c.strokeStyle = '#414868'; c.lineWidth = 1;
+  c.beginPath(); c.roundRect(tx, ty, tw, th, 8); c.fill(); c.stroke();
+  // 터미널 타이틀바
+  c.fillStyle = '#24283b'; c.beginPath(); c.roundRect(tx, ty, tw, 24, [8, 8, 0, 0]); c.fill();
+  c.fillStyle = '#f7768e'; c.beginPath(); c.arc(tx + 14, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e0af68'; c.beginPath(); c.arc(tx + 30, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#9ece6a'; c.beginPath(); c.arc(tx + 46, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#a9b1d6'; c.font = '10px monospace';
+  c.fillText(`${user}@ubuntu-arena: ~`, tx + 62, ty + 16);
+  // 터미널 본문
+  c.font = '11px monospace'; const lh = 14; let y = ty + 42;
+  const pclr = '#9ece6a', uclr = '#7aa2f7', tclr = '#a9b1d6';
+  const prompt = `${user}@ubuntu-arena:~$`;
+  if (keySent) {
+    const lines = keySent.trim().split('\n');
+    const lastCmd = lines[lines.length - 1].replace('↵', '').trim();
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(` ${lastCmd}`, tx + 8 + c.measureText(prompt).width, y); y += lh;
+    if (lastCmd.includes('cat') && lastCmd.includes('passwd')) {
+      const passwdLines = [`root:x:0:0:root:/root:/bin/bash`, `${user}:x:1000:1000::/home/${user}:/bin/bash`, `www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin`, `sshd:x:106:65534::/run/sshd:/usr/sbin/nologin`];
+      passwdLines.forEach(l => { c.fillStyle = tclr; c.fillText(l, tx + 8, y); y += lh; });
+    } else {
+      c.fillStyle = '#565f89'; c.fillText('(명령 실행 완료)', tx + 8, y); y += lh;
+    }
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(' _', tx + 8 + c.measureText(prompt).width, y);
+  } else {
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(' _', tx + 8 + c.measureText(prompt).width, y); y += lh * 2;
+    // 브라우저 창 (뒤쪽)
+    const bx = 60, by = ty + 100, bw = tw - 80, bh = 70;
+    c.globalAlpha = 0.7;
+    c.fillStyle = '#1f2335'; c.strokeStyle = '#414868';
+    c.beginPath(); c.roundRect(bx, by, bw, bh, 6); c.fill(); c.stroke();
+    c.fillStyle = '#292e42'; c.beginPath(); c.roundRect(bx, by, bw, 20, [6, 6, 0, 0]); c.fill();
+    c.globalAlpha = 1;
+    c.fillStyle = '#7aa2f7'; c.font = '9px monospace';
+    c.fillText('🔒 http://localhost/admin', bx + 8, by + 14);
+    c.fillStyle = '#565f89'; c.font = '10px monospace';
+    c.fillText('Admin Dashboard', bx + 12, by + 38);
+    c.fillText('Welcome, ' + user, bx + 12, by + 52);
+  }
+  // 바탕화면 아이콘
+  c.globalAlpha = 1;
+  const icons = [['📁', 'Files'], ['📄', 'backup.sh'], ['📝', 'notes.txt'], ['🔑', '.ssh/']];
+  icons.forEach((ic, i) => {
+    const ix = W - 60, iy = 36 + i * 54;
+    c.font = '22px serif'; c.fillText(ic[0], ix, iy + 20);
+    c.fillStyle = '#c0caf5'; c.font = '9px monospace'; c.fillText(ic[1], ix - 6, iy + 36); c.fillStyle = '#a9b1d6';
+  });
+  // 하단 독바
+  c.fillStyle = 'rgba(22,22,30,.9)'; c.beginPath(); c.roundRect(W / 2 - 80, H - 36, 160, 30, 12); c.fill();
+  c.font = '16px serif';
+  ['📁', '🌐', '💻', '⚙️'].forEach((ic, i) => c.fillText(ic, W / 2 - 60 + i * 40, H - 14));
+  return cv.toDataURL('image/png');
+}
+
 // 터미널
 function edu(msg) { return M && M.diff && M.diff.guide ? msg : ''; }
 function syncChips() { const show = M && M.diff && M.diff.guide; byId('chips').classList.toggle('hide', !show); byId('hintBtn').hidden = !show; }
@@ -1643,10 +1733,14 @@ function execExt(cmd) {
     }
     const user = M.sshUser || 'ops';
     const hasKeySent = M.x11KeysSent;
-    const screenContent = hasKeySent ?
-      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ ${M.x11KeysSent.trim().split('\n').pop().replace('↵', '')}    │\n│    root:x:0:0:root:/root:/bin/bash            │\n│    ${user}:x:1000:1000::/home/${user}:/bin/bash  │\n│    www-data:x:33:33:www-data:/var/www          │` :
-      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ _                    │\n│                                               │\n│  ● Firefox — http://localhost/admin            │\n│  ● Files: /home/${user}/                        │`;
-    out(`feh: displaying ${fname} (1920×1080)\n\n┌────────────────────────────────────────────────┐\n│  🖥️  타겟 화면 캡처                             │\n├────────────────────────────────────────────────┤\n${screenContent}\n│                                               │\n│  📋 Desktop: backup.sh  notes.txt  .ssh/      │\n└────────────────────────────────────────────────┘` + edu(`\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`), 'g');
+    const dataUrl = drawFehScreen(user, hasKeySent);
+    const eduMsg = edu(`\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`);
+    const o = byId('tout');
+    const caption = `  📐 1920×1080  24-bit  |  ${hasKeySent ? 'xdotool 명령 실행 후 재캡처' : '초기 화면'}`;
+    o.insertAdjacentHTML('beforeend', line(esc(`feh: displaying ${fname} (1920×1080)`), 'g')
+      + `<img src="${dataUrl}" alt="X11 screen capture" style="display:block;width:100%;max-width:480px;border-radius:6px;margin:4px 0 6px;border:1px solid #414868;cursor:zoom-in" onclick="this.style.maxWidth=this.style.maxWidth==='480px'?'100%':'480px'">\n`
+      + line(esc(caption), 'g') + (eduMsg ? line(esc(eduMsg.slice(2)), 'g') : ''));
+    o.scrollTop = o.scrollHeight;
   }
   else if (c === 'apt') {
     const instM = arg.match(/install\s+(.+)/);
