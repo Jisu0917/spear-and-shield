@@ -1441,10 +1441,33 @@ function execExt(cmd) {
   }
   if (M.ftpMode) {
     const fc = cmd.trim().toLowerCase(), fa = cmd.trim().slice(fc.split(/\s/)[0].length).trim();
-    if (fc === 'quit' || fc === 'bye' || fc === 'exit') { M.ftpMode = false; out('221 Goodbye.', 'g'); setPrompt(); return; }
-    if (fc === 'pwd') { out('257 "/" is current directory', 'g'); return; }
-    if (fc.startsWith('ls') || fc === 'dir') { out('200 PORT command successful.\n150 Opening ASCII mode data connection.\ndrwxr-xr-x  2 1000 1000  4096 Desktop\n-rw-r--r--  1 1000 1000   640 ' + (M.def.start.user ? M.def.start.user : 'user') + '\n226 Directory send OK.', 'g'); return; }
-    if (fc.startsWith('cd')) { out('250 Directory successfully changed.', 'g'); return; }
+    if (fc === 'quit' || fc === 'bye' || fc === 'exit') { M.ftpMode = false; M.ftpCwd = null; out('221 Goodbye.', 'g'); setPrompt(); return; }
+    if (fc === 'pwd') { out(`257 "${M.ftpCwd || '/'}" is current directory`, 'g'); return; }
+    if (fc.startsWith('ls') || fc === 'dir') {
+      const cwd = M.ftpCwd || '/';
+      const node = resolve(cwd);
+      if (!node || node.t !== 'd') { out('550 Failed to open directory.', 'e'); return; }
+      const entries = Object.entries(node.children).map(([n, v]) => {
+        const isDir = v.t === 'd';
+        const perm = isDir ? 'drwxr-xr-x' : '-rw-r--r--';
+        const size = isDir ? 4096 : (v.content ? v.content.length : 0);
+        return `${perm}  ${isDir ? 2 : 1} 1000 1000 ${String(size).padStart(5)} ${n}`;
+      });
+      out('200 PORT command successful.\n150 Opening ASCII mode data connection.\n' + (entries.length ? entries.join('\n') : '(empty)') + '\n226 Directory send OK.', 'g'); return;
+    }
+    if (fc.startsWith('cd')) {
+      const target = fa || cmd.trim().split(/\s+/)[1] || '';
+      if (!target) { out('550 디렉터리를 지정하세요.', 'e'); return; }
+      let next;
+      if (target === '..') { next = (M.ftpCwd || '/').replace(/\/[^/]+$/, '') || '/'; }
+      else if (target === '/') { next = '/'; }
+      else if (target.startsWith('/')) { next = target; }
+      else { next = (M.ftpCwd || '/').replace(/\/$/, '') + '/' + target; }
+      const node = resolve(next);
+      if (!node || node.t !== 'd') { out(`550 ${target}: No such directory.`, 'e'); return; }
+      M.ftpCwd = next;
+      out('250 Directory successfully changed.', 'g'); return;
+    }
     if (fc.startsWith('put')) {
       const fname = fa || cmd.trim().split(/\s+/)[1] || '';
       if (!fname) { out('(local-file) 파일명을 입력하세요: put <파일>', 'e'); return; }
@@ -1835,7 +1858,7 @@ function execExt(cmd) {
       askPw('Password: ', pw => {
         if (uname === M.sshUser && pw === M.sshPw) {
           out(`230 Login successful.\nRemote system type is UNIX.\nUsing binary mode to transfer files.` + edu('\n\n💡 FTP 로그인 성공! 이제 put <파일> 으로 파일을 업로드하세요.\n   quit 으로 FTP를 종료합니다.'), 'g');
-          M.ftpMode = true; setPrompt();
+          M.ftpMode = true; M.ftpCwd = '/home/' + uname; setPrompt();
         } else {
           out('530 Login incorrect.\nLogin failed.', 'e');
           noise(3);

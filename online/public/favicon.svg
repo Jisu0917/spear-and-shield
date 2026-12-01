@@ -1,6 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-<rect width="32" height="32" rx="6" fill="#0e131c"/>
-<path d="M10 6L10 22M8 8L12 6L12 8M8 22L12 22" stroke="#e8553f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M22 8C18 8 17 12 17 16C17 20 18 24 22 24C26 24 27 20 27 16C27 12 26 8 22 8Z" fill="none" stroke="#4fb3e8" stroke-width="2" stroke-linejoin="round"/>
-<circle cx="22" cy="16" r="3" fill="#4fb3e8" opacity=".4"/>
+<rect width="32" height="32" rx="7" fill="#0e131c"/>
+<defs>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b4a"/><stop offset="1" stop-color="#c9402e"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6bc5f0"/><stop offset="1" stop-color="#3a9fd4"/></linearGradient>
+</defs>
+<!-- arena hex ring -->
+<polygon points="16,3 27,9.5 27,22.5 16,29 5,22.5 5,9.5" fill="none" stroke="#f2b33d" stroke-width=".6" opacity=".25"/>
+<!-- shield -->
+<path d="M19 10C19 10 15.5 11.5 15.5 17C15.5 21.5 19 25 19 25C19 25 22.5 21.5 22.5 17C22.5 11.5 19 10 19 10Z" fill="url(#b)" opacity=".2" stroke="url(#b)" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M19 13.5V20.5M17 17H21" stroke="url(#b)" stroke-width="1" stroke-linecap="round" opacity=".6"/>
+<!-- spear -->
+<line x1="8" y1="26" x2="17" y2="6" stroke="url(#r)" stroke-width="2" stroke-linecap="round"/>
+<path d="M17 6L14 10.5L17 9L20 10.5Z" fill="url(#r)"/>
 </svg>
