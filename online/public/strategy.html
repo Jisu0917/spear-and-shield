@@ -164,34 +164,39 @@ h1{font-family:var(--display);font-weight:400;font-size:28px;margin-bottom:4px}
           <span class="kc-tags"><span class="kc-tag atk">T1595</span><span class="kc-tag atk">T1589</span><span class="kc-tag atk">T1078.001</span></span>
         </summary>
         <div class="kc-body">
-          <div class="kc-overview"><b>원리:</b> 웹 서버를 발견하고 로그인 페이지에서 사용자 이름을 열거한 뒤, 확보한 유효 계정으로 SSH 접속한다. 웹 에러 메시지의 미세한 차이(존재하는 계정 vs 존재하지 않는 계정)가 단서.</div>
+          <div class="kc-overview"><b>원리:</b> 포트 스캔으로 SMTP(25), finger(79), HTTP(80) 등을 발견한 뒤, SMTP VRFY, WordPress REST API, finger 프로토콜을 활용해 유효 사용자를 열거하고 SSH로 접속한다.</div>
 
           <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
-            <div class="step"><span class="step-num r">1</span><span class="step-body">nmap으로 포트 스캔 → 웹 서버(80) 발견</span></div>
-            <div class="step"><span class="step-num r">2</span><span class="step-body">nikto/curl로 로그인 페이지 접근, 사용자 이름 열거</span></div>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">nmap → SMTP(25), finger(79), HTTP(80) 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">SMTP VRFY / WP REST API / finger로 사용자 열거</span></div>
             <div class="step"><span class="step-num r">3</span><span class="step-body">유효 계정 확보 → SSH 로그인</span></div>
           </div>
 
           <div class="cmd-section"><h4>📋 명령어 리스트</h4>
             <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">nmap</span><span class="cmd-desc">포트 스캔</span></summary><div class="cmd-inner">
               <div class="cmd-syntax">nmap <span class="val">ubuntu-arena</span></div>
-              <div class="cmd-note">열린 포트와 서비스를 나열한다. <b>PORT/STATE/SERVICE</b> 형태로 출력.</div>
-              <div class="cmd-note">포트 분류: Well-known(0~1023), Registered(1024~49151), Dynamic(49152~65535)</div>
+              <div class="cmd-note">열린 포트와 서비스를 나열한다. SMTP(25), finger(79), HTTP(80) 확인.</div>
               <div class="cmd-warn">어려운 난이도: IDS/IPS가 포트 스캔을 탐지 (trace +2)</div>
             </div></details>
-            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">nikto</span><span class="cmd-desc">웹 취약점 스캔</span></summary><div class="cmd-inner">
-              <div class="cmd-syntax">nikto <span class="opt">-h</span> <span class="val">ubuntu-arena</span></div>
-              <div class="cmd-note"><b>-h</b>: 대상 호스트 지정. 서버 버전, 취약 엔드포인트, 설정 오류를 탐지한다.</div>
-              <div class="cmd-warn">어려운 난이도: WAF(ModSecurity)가 감지, IDS 기록 (trace +1)</div>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">finger</span><span class="cmd-desc">사용자 열거 (79/tcp)</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">finger <span class="val">@ubuntu-arena</span></div>
+              <div class="cmd-note">원격 서버의 로그인 사용자 목록을 조회한다. Login, Tty, Idle, Login Time 등이 노출.</div>
+              <div class="cmd-note">Morris Worm(1988)이 finger를 악용해 전파된 역사적 사례가 있다.</div>
             </div></details>
-            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">curl</span><span class="cmd-desc">HTTP 요청</span></summary><div class="cmd-inner">
-              <div class="cmd-syntax">curl <span class="val">http://ubuntu-arena/</span>
-curl <span class="val">http://ubuntu-arena/login</span></div>
-              <div class="cmd-note">웹 페이지를 가져온다. 로그인 폼, 사용자 목록, 에러 메시지 등을 확인.</div>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">telnet → VRFY</span><span class="cmd-desc">SMTP 사용자 열거 (25/tcp)</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">telnet <span class="val">ubuntu-arena</span> <span class="val">25</span>
+<span class="opt">VRFY</span> <span class="val">&lt;username&gt;</span></div>
+              <div class="cmd-note">SMTP VRFY 명령으로 메일 서버에 사용자 존재 여부를 확인한다. 252 응답 = 존재함.</div>
+              <div class="cmd-note">smtp-user-enum -M VRFY -U users.txt -t ubuntu-arena 로 자동화 가능.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">curl (WP REST)</span><span class="cmd-desc">WordPress 사용자 열거</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">curl <span class="val">http://ubuntu-arena/wp-json/wp/v2/users</span></div>
+              <div class="cmd-note">WordPress REST API에서 등록된 사용자 목록(slug, name)을 JSON으로 반환한다.</div>
+              <div class="cmd-note">wpscan --url http://ubuntu-arena 으로도 열거 가능.</div>
             </div></details>
             <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ssh</span><span class="cmd-desc">원격 접속</span></summary><div class="cmd-inner">
               <div class="cmd-syntax">ssh <span class="val">&lt;user&gt;</span>@<span class="val">ubuntu-arena</span></div>
-              <div class="cmd-note">확보한 사용자명으로 SSH 접속. 비밀번호 프롬프트가 나타난다.</div>
+              <div class="cmd-note">열거된 사용자명으로 SSH 접속. 비밀번호 프롬프트가 나타난다.</div>
             </div></details>
           </div>
         </div>
@@ -754,10 +759,11 @@ exit</div>
         <div class="kc-body">
           <div class="def-section"><h4>🛡️ 방어 대책</h4>
             <ul class="def-list">
-              <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>웹 에러 메시지 통일</b> — 존재하는 계정이든 아니든 같은 메시지를 반환해 열거를 불가능하게 한다.</span></li>
-              <li class="def-item"><span class="def-icon">⏱️</span><span class="def-text"><b>로그인 시도 속도 제한 + 계정 잠금</b> — 연속 실패 시 계정/IP를 일시 차단한다.</span></li>
-              <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>WAF 도입</b> — nikto/스캐너 시그니처를 차단한다.</span></li>
-              <li class="def-item"><span class="def-icon">🔐</span><span class="def-text"><b>불필요한 사용자 정보 페이지 비공개</b> — 직원 목록, 계정 존재 여부를 노출하지 않는다.</span></li>
+              <li class="def-item"><span class="def-icon">📧</span><span class="def-text"><b>SMTP VRFY 비활성화</b> — Postfix: <code>disable_vrfy_command=yes</code>. VRFY/EXPN으로 사용자 존재 여부가 노출된다.</span></li>
+              <li class="def-item"><span class="def-icon">🌐</span><span class="def-text"><b>WordPress REST API 접근 제한</b> — <code>/wp-json/wp/v2/users</code> 엔드포인트를 비인증 사용자에게 차단한다.</span></li>
+              <li class="def-item"><span class="def-icon">👆</span><span class="def-text"><b>finger 서비스 비활성화</b> — 79/tcp 차단. inetd/xinetd에서 finger 데몬을 제거한다.</span></li>
+              <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>방화벽에서 불필요 포트 차단</b> — SMTP(25), finger(79) 등 외부 노출이 불필요한 서비스를 차단한다.</span></li>
+              <li class="def-item"><span class="def-icon">🔐</span><span class="def-text"><b>불필요한 사용자 정보 비공개</b> — 직원 목록, 계정 존재 여부를 외부에 노출하지 않는다.</span></li>
             </ul>
           </div>
           <div class="atk-ref"><h4>MITRE ATT&CK</h4>

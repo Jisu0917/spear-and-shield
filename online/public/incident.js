@@ -81,7 +81,7 @@ const ATTACK = {
   mysqludf:   { id: 'T1505.001', nm: 'MySQL UDF 코드 실행',      ds: 'DBA 권한으로 UDF를 생성해 sys_exec()로 OS 명령을 실행, 호스트 파일시스템을 조작한다. 방어: DB 계정 최소 권한, plugin_dir 접근 제한, UDF 감사.' },
 };
 const KC_EXT = {
-  web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → 웹 서버 발견', 'nikto/curl → 로그인 페이지 접근', '사용자 이름 열거 → 유효 계정 확보', 'SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['웹 에러 메시지 통일 (계정 존재 여부 숨김)', '로그인 시도 속도 제한 + 계정 잠금', 'WAF 도입 — nikto/스캐너 시그니처 차단', '불필요한 사용자 정보 페이지 비공개'] },
+  web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → SMTP(25), finger(79), HTTP(80) 발견', 'SMTP VRFY / WP REST API / finger → 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['SMTP VRFY 비활성화 (disable_vrfy_command=yes)', 'WP REST API 사용자 엔드포인트 접근 제한', 'finger 서비스 비활성화 (79/tcp 차단)', '불필요 포트 방화벽 차단'] },
   brute_force: { nm: '🔑 비밀번호 크랙', steps: ['nmap → SSH 발견', '사용자 목록 확보', 'hydra/medusa → 사전 대입 공격', 'SSH 로그인'], atk: ['recon', 'bruteforce', 'valid'], def: ['SSH 키 인증 전환 (비밀번호 로그인 비활성화)', 'fail2ban — 연속 실패 IP 자동 차단', 'MFA 적용', '강한 비밀번호 정책 강제'] },
   web_vuln: { nm: '🐛 취약점 스캔', steps: ['nmap → 웹 서비스 발견', 'nikto → 취약점 스캔', '취약한 엔드포인트 식별', '익스플로잇 실행 → 접근'], atk: ['recon', 'webdisco', 'initacc'], def: ['웹 애플리케이션 패치 최신 유지', 'WAF로 알려진 익스플로잇 차단', '불필요한 엔드포인트 제거', '보안 헤더(CSP, HSTS) 적용'] },
   dir_enum: { nm: '📂 경로 탐색', steps: ['nmap → 웹 서버 발견', 'gobuster/dirb → 숨겨진 경로 탐색', '.env, backup 등 민감 파일 발견', '자격증명 획득 → SSH'], atk: ['recon', 'webdisco', 'cred'], def: ['디렉터리 인덱싱 차단', '민감 파일(.env, .git) 접근 제한', '불필요한 백업 파일 웹 루트에서 제거', '웹 서버 접근 로그 모니터링'] },
@@ -402,10 +402,20 @@ function genExtPhase(c) {
   const attackPath = EXT_PATHS[Math.floor(rng() * EXT_PATHS.length)];
   const sshUser = foot.u, w1 = th.words[Math.floor(rng() * th.words.length)];
   const sshPw = w1.toLowerCase() + (100 + Math.floor(rng() * 900));
-  const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><footer>담당: ${foot.who}(${foot.u}), ${tgt.who}(${tgt.u})</footer>`;
+  const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><p>인가된 직원만 접근할 수 있습니다.</p>`;
   const webPages = {};
-  const mainReveals = attackPath === 'web_recon' || attackPath === 'ftp_upload';
+  const mainReveals = false;
   webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: mainReveals };
+  // ── 사용자 열거: SMTP VRFY / WordPress REST API / finger ──
+  let smtpUsers = null;
+  if (attackPath === 'web_recon') {
+    const wpUsersJson = JSON.stringify([
+      { id: 1, name: 'admin', slug: 'admin', description: '', link: 'http://ubuntu-arena/?author=1' },
+      { id: 2, name: foot.who, slug: sshUser, description: th.svc + ' 담당자', link: 'http://ubuntu-arena/?author=2' }
+    ], null, 2);
+    webPages['http://ubuntu-arena/wp-json/wp/v2/users'] = webPages['http://' + ip + '/wp-json/wp/v2/users'] = { body: wpUsersJson, reveals: true };
+    smtpUsers = [sshUser, 'root', 'www-data', 'admin'];
+  }
   // 경로별 추가 웹 자원
   let niktoFinds = null, gobusterFinds = null;
   if (attackPath === 'web_vuln') {
@@ -467,6 +477,7 @@ function genExtPhase(c) {
   if (attackPath === 'ftp_upload') { if (!ports.some(p => p.port === 21)) ports.push({ port: 21, state: 'open', svc: 'ftp' }); }
   if (attackPath === 'sqli_login' || attackPath === 'sqli_union') { if (!ports.some(p => p.port === 3306)) ports.push({ port: 3306, state: 'open', svc: 'mysql' }); }
   if (attackPath === 'nosql_noauth') { ports.push({ port: 27017, state: 'open', svc: 'mongodb' }); }
+  if (attackPath === 'web_recon') { ports.push({ port: 25, state: 'open', svc: 'smtp' }); ports.push({ port: 79, state: 'open', svc: 'finger' }); }
   if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
   const seen = new Set(); const uniqPorts = ports.filter(p => seen.has(p.port) ? false : (seen.add(p.port), true));
   uniqPorts.sort((a, b) => a.port - b.port);
@@ -474,14 +485,14 @@ function genExtPhase(c) {
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
   const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증' };
-  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요' };
+  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
   const h1 = attackPath === 'web_recon'
-    ? [{ d: '🔎 웹 서비스에서 직원 정보가 노출되진 않나요? curl로 웹 페이지를 확인해 보세요.' }, { d: 'curl http://ubuntu-arena/ 를 보면 직원 이름과 계정이 표시돼 있어요.' }, { d: '이 명령으로 웹 페이지를 확인해요.', cmd: 'curl http://ubuntu-arena/' }]
+    ? [{ d: '🔎 사용자 열거 방법: SMTP VRFY(25/tcp), WordPress REST API, finger(79/tcp) 중 하나를 사용해 보세요.' }, { d: 'finger @ubuntu-arena, curl http://ubuntu-arena/wp-json/wp/v2/users, 또는 telnet ubuntu-arena 25 → VRFY 로 사용자를 열거할 수 있어요.' }, { d: 'WordPress REST API로 사용자를 열거해요.', cmd: 'curl http://ubuntu-arena/wp-json/wp/v2/users' }]
     : attackPath === 'brute_force'
-    ? [{ d: '🔎 사용자 이름은 웹에서 알 수 있어요. 비밀번호는? hydra로 사전 공격을 시도해 보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 약한 비밀번호를 찾을 수 있어요.' }, { d: '이 명령으로 비밀번호를 크랙해요.', cmd: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena' }]
+    ? [{ d: '🔎 사용자 이름은 finger @ubuntu-arena 로 알 수 있어요. 비밀번호는? hydra로 사전 공격을 시도해 보세요.' }, { d: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena 로 약한 비밀번호를 찾을 수 있어요.' }, { d: '이 명령으로 비밀번호를 크랙해요.', cmd: 'hydra -l ' + sshUser + ' -P wordlist ssh://ubuntu-arena' }]
     : attackPath === 'web_vuln'
     ? [{ d: '🔎 웹 서버에 취약점이 없나요? nikto -h ubuntu-arena 로 스캔해 보세요.' }, { d: 'nikto 결과에 /.env 파일이 노출되었다고 나와요. curl http://ubuntu-arena/.env 로 확인해 보세요.' }, { d: '이 명령으로 노출된 설정 파일을 확인해요.', cmd: 'curl http://ubuntu-arena/.env' }]
     : attackPath === 'snmp_enum'
@@ -503,10 +514,10 @@ function genExtPhase(c) {
   const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'] };
   const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess' };
   const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'] };
-  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프' };
+  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프' };
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
-    sqliData, nosqlData,
+    sqliData, nosqlData, smtpUsers,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -1074,7 +1085,7 @@ function goalN() { return redGoals().length; }
 const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'linpeas', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
@@ -1192,6 +1203,7 @@ function startRed(m) {
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
     M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
     M.sqliData = m.extPhase.sqliData; M.nosqlData = m.extPhase.nosqlData; M.sqliDone = false; M.mongoMode = false; M.sqlmapStage = 0;
+    M.smtpUsers = m.extPhase.smtpUsers; M.smtpMode = false;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
     const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth'].includes(M.attackPath);
     if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3 && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
@@ -1355,6 +1367,10 @@ function setPrompt() {
       byId('tpromptTop').innerHTML = ''; byId('tprompt').innerHTML = '<span class="pg">ftp&gt;</span> ';
       byId('termTitle').textContent = 'ftp: ubuntu-arena'; return;
     }
+    if (M.smtpMode) {
+      byId('tpromptTop').innerHTML = ''; byId('tprompt').innerHTML = '<span class="pg">smtp&gt;</span> ';
+      byId('termTitle').textContent = 'smtp: ubuntu-arena'; return;
+    }
     const top = '<span class="pg">┌──(</span><span class="pb b">kali㉿kali</span><span class="pg">)-[</span><span class="b">~</span><span class="pg">]</span>';
     const bot = '<span class="pg">└─</span><span class="pb b">$</span> ';
     byId('tpromptTop').innerHTML = top; byId('tprompt').innerHTML = bot;
@@ -1479,8 +1495,36 @@ function execExt(cmd) {
     if (fc.startsWith('get')) { out('550 Permission denied.', 'e'); return; }
     out('?Invalid command', 'e'); return;
   }
+  if (M.smtpMode) {
+    const sc = cmd.trim(), scl = sc.toUpperCase();
+    if (scl === 'QUIT') { M.smtpMode = false; out('221 2.0.0 Bye', 'g'); setPrompt(); return; }
+    if (scl.startsWith('HELO ') || scl.startsWith('EHLO ')) {
+      out('250 ubuntu-arena Hello [10.66.0.9]', 'g'); return;
+    }
+    if (scl.startsWith('VRFY ')) {
+      const user = sc.slice(5).trim().replace(/^<|>$/g, '');
+      const known = M.smtpUsers || [M.sshUser, 'root', 'www-data'];
+      if (known.includes(user)) {
+        out(`252 2.0.0 ${user} <${user}@ubuntu-arena>` + edu(`\n\n💡 SMTP VRFY(Verify)는 메일 서버에 사용자 존재 여부를 묻는 명령이에요.\n   252 응답 = 사용자가 존재함 → 사용자 열거(User Enumeration)에 악용!\n   Morris Worm(1988)도 SMTP를 이용해 사용자 목록을 수집했어요.\n   대책: smtpd_helo_restrictions에서 VRFY 비활성화 (disable_vrfy_command=yes).`), 'g');
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      } else {
+        out(`550 5.1.1 <${user}>: Recipient address rejected: User unknown in local recipient table`, 'e');
+      }
+      return;
+    }
+    if (scl.startsWith('EXPN ')) {
+      out('502 5.5.2 Error: command not recognized', 'e'); return;
+    }
+    if (scl.startsWith('MAIL') || scl.startsWith('RCPT') || scl.startsWith('DATA')) {
+      out('503 5.5.1 Error: not implemented in training environment', 'w'); return;
+    }
+    if (scl === 'HELP') {
+      out('214 2.0.0 Supported commands: HELO EHLO VRFY MAIL RCPT DATA QUIT HELP', 'g'); return;
+    }
+    out('500 5.5.2 Error: command not recognized', 'e'); return;
+  }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1763,7 +1807,10 @@ function execExt(cmd) {
     if (!t) return out('finger: 사용법 — finger @<대상> 또는 finger <사용자>@<대상>', 'e');
     const m = t.match(/@(\S+)/), host = m ? m[1] : t;
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`finger: ${host}: No route to host`, 'e');
-    out(`[${host}]\nLogin     Name       Tty   Idle  Login Time   Office\n${M.sshUser || 'ops'}  .         pts/0       Nov 29 09:12\nroot      root       tty1  3d    Nov 26 14:30` + edu('\n\n💡 finger(79/tcp)는 원격 사용자 정보를 조회하는 프로토콜이에요.\n   로그인 이름·실명·셸·최종 접속 시간 등이 노출되어\n   사용자 열거(User Enumeration)에 악용됩니다.\n   Morris Worm(1988)이 finger를 이용해 전파된 역사적 사례가 있어요.'), 'w');
+    const hasFinger = M.targetPorts.some(p => p.port === 79 && p.state === 'open');
+    if (!hasFinger) return out(`finger: connect: ${host} (79/tcp): Connection refused` + edu('\n\n💡 finger(79/tcp) 포트가 닫혀 있습니다.\n   nmap으로 열린 포트를 확인하세요.'), 'w');
+    out(`[${host}]\nLogin     Name       Tty   Idle  Login Time   Office\n${M.sshUser}${' '.repeat(Math.max(1, 10 - M.sshUser.length))}.         pts/0       Nov 29 09:12\nroot      root       tty1  3d    Nov 26 14:30` + edu('\n\n💡 finger(79/tcp)는 원격 사용자 정보를 조회하는 프로토콜이에요.\n   로그인 이름·실명·셸·최종 접속 시간 등이 노출되어\n   사용자 열거(User Enumeration)에 악용됩니다.\n   Morris Worm(1988)이 finger를 이용해 전파된 역사적 사례가 있어요.\n   대책: finger 서비스 비활성화, 방화벽에서 79/tcp 차단.'), 'g');
+    if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'rwho') {
     out(`${M.targetIP}  ${M.sshUser || 'ops'}    console  Nov 29 09:15  :00\n${M.targetIP}  root       tty1     Nov 26 14:30  3:12` + edu('\n\n💡 rwho는 LAN 내 로그인 사용자를 조회하는 r-service예요.\n   rwhod 데몬이 주기적으로 브로드캐스트하므로\n   인증 없이 누가 어디에 로그인했는지 알 수 있습니다.\n   rusers와 함께 내부 정찰에 사용됩니다.'), 'g');
@@ -1775,6 +1822,17 @@ function execExt(cmd) {
     if (hasSMB) out(`Doing NBT name scan for addresses in ${t}\n\nIP address       NetBIOS Name     Server    User             MAC address\n------------------------------------------------------------------------------\n${M.targetIP}   UBUNTU-ARENA     <server>  <unknown>        02:42:0a:42:01:64` + edu('\n\n💡 nbtscan은 NetBIOS(137/udp)를 이용한 호스트 발견 도구예요.\n   Windows 네트워크에서 호스트명·워크그룹·MAC을 빠르게 수집합니다.'), 'g');
     else out(`Doing NBT name scan for addresses in ${t}\n\n(no results — NetBIOS 비활성화)` + edu('\n\n💡 NetBIOS가 꺼져 있으면 nbtscan이 작동하지 않아요.\n   nmap -sU로 UDP 서비스를 확인하세요.'), 'w');
   }
+  else if (c === 'smtp-user-enum') {
+    const mm = arg.match(/-M\s+(\S+)/), um = arg.match(/-U\s+(\S+)/), tm = arg.match(/-t\s+(\S+)/);
+    const t = tm ? tm[1] : arg.replace(/-[MUu]\s+\S+\s*/g, '').trim();
+    if (!t) return out('smtp-user-enum: 사용법 — smtp-user-enum -M VRFY -U users.txt -t <대상>', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`smtp-user-enum: ${t} — 연결 실패`, 'e');
+    const hasSMTP = M.targetPorts.some(p => p.port === 25 && p.state === 'open');
+    if (!hasSMTP) return out(`smtp-user-enum: ${t}:25 — Connection refused (SMTP 포트 닫힘)`, 'w');
+    const method = mm ? mm[1].toUpperCase() : 'VRFY';
+    out(`Starting smtp-user-enum v1.2\n ===[ Scan Information ]===\nMode .............. ${method}\nWorker Processes .. 5\nTarget ............ ${t}\nPort .............. 25\n\n ===[ Scan started ]===\n${M.targetIP}: ${M.sshUser} exists\n${M.targetIP}: root exists\n${M.targetIP}: www-data exists\n ===[ Scan completed ]===\n3 results.` + edu(`\n\n💡 smtp-user-enum은 SMTP VRFY/EXPN/RCPT 명령으로\n   메일 서버의 사용자 존재 여부를 자동 열거하는 도구예요.\n   VRFY: 사용자 확인 요청 (가장 직접적)\n   EXPN: 메일링 리스트 확장 (그룹 멤버 노출)\n   RCPT: 수신자 확인 (가장 우회적이지만 차단이 어려움)\n   대책: disable_vrfy_command=yes, smtpd_reject_unlisted_recipient.`), 'g');
+    if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+  }
   // ── 추가 웹 도구 ──
   else if (c === 'whatweb') {
     const t = arg.trim();
@@ -1784,7 +1842,12 @@ function execExt(cmd) {
   else if (c === 'wpscan') {
     const um = arg.match(/--url\s+(\S+)/), t = um ? um[1] : arg.trim();
     if (!t) return out('wpscan: 사용법 — wpscan --url <url>', 'e');
-    out(`_______________________________________________________________\n        __          _______   _____\n        \\ \\        / /  __ \\ / ____|\n         \\ \\  /\\  / /| |__) | (___   ___  __ _ _ __\n          \\ \\/  \\/ / |  ___/ \\___ \\ / __|/ _\` | '_ \\\n           \\  /\\  /  | |     ____) | (__| (_| | | | |\n            \\/  \\/   |_|    |_____/ \\___|\\__,_|_| |_|\n\n[+] URL: ${t}\n[+] Interesting finding(s):\n[!] The WordPress site was not detected at this URL.\n[i] 이 서버는 WordPress를 사용하지 않습니다. nikto나 gobuster를 대신 써 보세요.`, 'w');
+    const wpBanner = `_______________________________________________________________\n        __          _______   _____\n        \\ \\        / /  __ \\ / ____|\n         \\ \\  /\\  / /| |__) | (___   ___  __ _ _ __\n          \\ \\/  \\/ / |  ___/ \\___ \\ / __|/ _\` | '_ \\\n           \\  /\\  /  | |     ____) | (__| (_| | | | |\n            \\/  \\/   |_|    |_____/ \\___|\\__,_|_| |_|\n\n[+] URL: ${t}`;
+    if (M.attackPath === 'web_recon') {
+      out(wpBanner + `\n[+] WordPress version 5.8.3 identified\n[+] WordPress theme in use: flavor\n[i] User(s) Identified:\n[+] admin\n | Found By: Author Id Brute Forcing - Author Pattern\n[+] ${M.sshUser}\n | Found By: Wp Json Api (Aggressive Detection)\n |  - http://ubuntu-arena/wp-json/wp/v2/users/\n\n[!] 사용자 열거 성공. curl http://ubuntu-arena/wp-json/wp/v2/users 로 상세 정보를 확인하세요.` + edu('\n\n💡 WPScan은 WordPress 전용 보안 스캐너예요.\n   wp-json/wp/v2/users REST API가 열려있으면\n   인증 없이 등록된 사용자 목록을 열거할 수 있습니다.\n   대책: REST API 접근 제한, 플러그인으로 사용자 열거 차단.'), 'g');
+    } else {
+      out(wpBanner + `\n[+] Interesting finding(s):\n[!] The WordPress site was not detected at this URL.\n[i] 이 서버는 WordPress를 사용하지 않습니다. nikto나 gobuster를 대신 써 보세요.`, 'w');
+    }
   }
   else if (c === 'sqlmap') {
     const um = arg.match(/-u\s+["']?(\S+?)["']?(?:\s|$)/), t = um ? um[1] : arg.replace(/--\S+/g, '').trim();
@@ -1886,8 +1949,13 @@ function execExt(cmd) {
     if (!host || !port) return out('nc: 사용법 — nc <대상> <포트> 또는 nc -zv <대상> <포트>', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`nc: connect to ${host}: No route to host`, 'e');
     const pp = parseInt(port), isOpen = M.targetPorts.some(p => p.port === pp && p.state === 'open');
-    if (isOpen) { let b = `Connection to ${host} ${port} port [tcp/*] succeeded!`; if (pp === 22) b += '\nSSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6'; else if (pp === 21) b += '\n220 (vsFTPd 3.0.5)'; else if (pp === 80) b += '\nHTTP/1.1 200 OK'; out(b, 'g'); }
-    else out(`nc: connect to ${host} port ${port} (tcp) failed: Connection refused`, 'e');
+    if (isOpen) {
+      if (pp === 25) {
+        out(`Connection to ${host} ${port} port [tcp/smtp] succeeded!\n220 ubuntu-arena ESMTP Postfix (Ubuntu)` + edu('\n\n💡 SMTP(25/tcp)에 접속했어요!\n   VRFY <사용자> → 사용자 존재 여부 확인\n   QUIT → 종료'), 'g');
+        M.smtpMode = true; setPrompt(); return;
+      }
+      let b = `Connection to ${host} ${port} port [tcp/*] succeeded!`; if (pp === 22) b += '\nSSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6'; else if (pp === 21) b += '\n220 (vsFTPd 3.0.5)'; else if (pp === 80) b += '\nHTTP/1.1 200 OK'; out(b, 'g');
+    } else out(`nc: connect to ${host} port ${port} (tcp) failed: Connection refused`, 'e');
   }
   else if (c === 'smbclient') {
     const t = arg.replace(/-L\s*/, '').replace(/-N\s*/, '').trim();
@@ -1928,13 +1996,17 @@ function execExt(cmd) {
     if (!host) return out('telnet: 사용법 — telnet <대상> [포트]', 'e');
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`telnet: ${host}: Name or service not known`, 'e');
     const isOpen = M.targetPorts.some(p => p.port === port && p.state === 'open');
+    if (!isOpen) { out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)` + edu('\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.'), 'w'); return; }
+    if (port === 25) {
+      out(`Trying ${M.targetIP}...\nConnected to ${host}.\nEscape character is '^]'.\n220 ubuntu-arena ESMTP Postfix (Ubuntu)` + edu('\n\n💡 SMTP(25/tcp)에 접속했어요!\n   HELO <도메인> → 인사\n   VRFY <사용자> → 사용자 존재 여부 확인 (사용자 열거!)\n   QUIT → 종료'), 'g');
+      M.smtpMode = true; setPrompt(); return;
+    }
     const rh = M.rabbitHoles && M.rabbitHoles.find(r => r.port === port);
     const banner = rh ? (rh.trap === 'proxy-auth' ? 'HTTP/1.1 407 Proxy Authentication Required\nProxy-Authenticate: Basic realm="Squid proxy-caching web server"\n\n(프록시 인증 필요 — 유효한 자격증명 없이는 진행 불가)'
       : rh.trap === 'self-signed' ? 'HTTP/1.1 200 OK\nContent-Type: text/html\n\n<html><body><h1>Certificate Error</h1><p>self-signed certificate — 브라우저가 차단합니다</p></body></html>'
       : rh.trap === 'fake-panel' ? '220 Zeus Admin Panel v3.0\nLogin: admin\nPassword: ****\nAccess Denied. (허니팟 — 실제 서비스 아님)'
       : '') : port === 22 ? 'SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6' : port === 80 ? 'HTTP/1.1 400 Bad Request' : port === 21 ? '220 ProFTPD Server' : '';
-    if (isOpen) out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}` + (rh ? edu('\n\n💡 이 포트는 디코이(미끼) 서비스입니다!\n   실제 공격에서도 허니팟이나 미끼 서비스가 있어요.\n   시간을 낭비하지 말고 nmap 결과에서 핵심 서비스를 집중 공략하세요.') : '') + edu('\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.'), 'g');
-    else out(`Trying ${M.targetIP}...\ntelnet: Unable to connect to remote host: Connection refused (${port}/tcp)` + edu('\n\n💡 Telnet은 최초의 원격 접속 프로토콜(1969)이에요.\n   모든 통신이 평문 전송 → SSH(1995)가 완전 대체.\n   배너 그래빙 용도로 다른 포트 연결도 가능합니다.'), 'w');
+    out(`Trying ${M.targetIP}...\nConnected to ${host}. Escape character is '^]'.\n${banner}` + (rh ? edu('\n\n💡 이 포트는 디코이(미끼) 서비스입니다!\n   실제 공격에서도 허니팟이나 미끼 서비스가 있어요.\n   시간을 낭비하지 말고 nmap 결과에서 핵심 서비스를 집중 공략하세요.') : '') + edu('\n\n💡 Telnet(23/tcp)은 1969년 개발된 최초의 원격 접속 프로토콜이에요.\n   모든 통신(비밀번호 포함)이 평문으로 전송되어,\n   같은 네트워크의 tcpdump로 계정이 그대로 노출됩니다.\n   배너 그래빙: telnet <호스트> <포트>로 서비스 버전 확인 가능.'), 'g');
   }
   else if (c === 'crackmapexec' || c === 'cme') {
     const proto = rest[0] || '', t = rest[1] || '';
