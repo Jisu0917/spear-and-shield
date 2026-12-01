@@ -38,6 +38,22 @@ const CODEX = {
   screencap: { nm: '화면 도청 위험', c: 'X11 접근 권한이 있으면 xwd·xspy로 화면과 키 입력을 실시간 도청할 수 있다. 디스플레이 접근 제어를 강화하라.' },
   nfsleak: { nm: 'NFS 공유 노출', c: 'no_root_squash 옵션의 NFS 공유는 원격 root가 로컬 root 권한을 그대로 가진다. 공유 범위를 최소화하고 root_squash를 적용하라.' },
   weakperm: { nm: '느슨한 공유 권한', c: 'NFS·SMB 공유에 민감 파일이 전체 읽기로 열려 있으면 네트워크의 누구나 접근한다. 공유 권한과 파일 권한을 함께 점검하라.' },
+  cronpersist: { nm: 'Cron 기반 지속성', c: 'root cron이 실행하는 스크립트가 세계 쓰기 가능(world-writable)이면 누구나 root 명령을 주입해 shadow 접근 등 지속성을 확보할 수 있다. cron 스크립트 권한을 root 전용(0700)으로 제한하라.' },
+  portclass: { nm: '포트 분류 체계', c: 'Well-known(0~1023)은 root 권한이 필요한 표준 서비스, Registered(1024~49151)는 등록된 앱 포트, Dynamic(49152~65535)는 임시 포트다. 불필요한 포트를 닫고 방화벽으로 접근을 제한하라.' },
+  activerecon: { nm: '능동 vs 수동 정찰', c: '능동 정찰(nmap, nikto)은 대상에 패킷을 보내 IDS에 탐지된다. 수동 정찰(tcpdump, netdiscover -p)은 트래픽을 수신만 하므로 탐지가 어렵다. 공격자는 수동→능동 순서로, 방어자는 양쪽 모두를 감시해야 한다.' },
+  solarisexploit: { nm: 'Solaris CDE 권한 상승 (CVE-2017-3622)', c: 'CDE dtappgather의 디렉터리 순회 취약점으로 로컬 권한을 root로 상승시킬 수 있다. EXTREMEPARR 익스플로잇은 안티포렌식 기능까지 갖추고 있어 흔적을 남기지 않는다. Solaris 7~10, 11(CDE 설치 시) 영향. 대책: CDE 비활성화, 최신 패치 적용.' },
+  dirtraversal: { nm: '디렉터리 순회 공격', c: '한 단계만 이동해도 디렉터리 순회 취약점이다. 상위 디렉터리에 접근할 수 있으면 악성 코드를 주입해 root 권한을 얻을 수 있다. Solaris dtappgather 같은 setuid 프로그램이 경로를 검증하지 않으면 치명적이다.' },
+  antiforensic: { nm: '안티포렌식', c: 'EXTREMEPARR은 공격 흔적을 지우는 안티포렌식 기능을 내장하고 있다. 파일 타임스탬프 조작, 로그 삭제, 익스플로잇 파일 자체 삭제 등으로 포렌식 분석을 방해한다. 방어: 무결성 모니터링(AIDE, Tripwire), 중앙 집중식 로그.' },
+  sqli: { nm: 'SQL Injection', c: '웹 앱의 입력 필드에 악성 SQL 쿼리를 주입해 DBMS가 정상 범위를 벗어나게 만든다. \' OR 1=1 -- 같은 패턴으로 로그인을 우회하거나, UNION SELECT로 다른 테이블 데이터를 빼낸다. 방어: Prepared Statement(매개변수 바인딩), 입력 검증, WAF.' },
+  flatfiledb: { nm: 'Flat-file DB (CSV)', c: '관계형 DB 없이 CSV·텍스트 파일에 데이터를 저장하는 방식. 파일시스템 권한에 전적으로 의존하므로, 파일 접근 = 전체 데이터 노출. DB 수준 인증·권한 분리가 없다.' },
+  rdbms: { nm: '관계형 데이터베이스(RDBMS)', c: '행(row)·열(column) 기반 테이블에 데이터를 저장한다. 기본 키(PK)로 레코드를 유일 식별하고, 외래 키(FK)로 테이블 간 관계를 맺는다. Oracle, MySQL, MSSQL 등. SQL로 질의·조작한다.' },
+  nosqlnoauth: { nm: 'NoSQL 무인증 DB', c: 'MongoDB, CouchDB 등 NoSQL DB는 JSON/BSON 문서 기반으로 유연하지만, 기본 설치 시 인증이 꺼져 있는 경우가 많다(NoAuth). 네트워크에서 접근만 되면 모든 데이터를 읽고 쓸 수 있다. 방어: 인증 활성화, 바인드 주소 제한.' },
+  unioninj: { nm: 'UNION SQL Injection', c: 'UNION SELECT를 원래 쿼리에 결합해 다른 테이블(users, passwords)의 데이터를 한 번에 추출한다. 컬럼 수를 맞춰야 하므로 ORDER BY나 NULL 컬럼으로 먼저 구조를 파악한다. sqlmap 같은 도구가 이 과정을 자동화한다.' },
+  blob: { nm: 'BLOB (이진 대형 객체)', c: 'Binary Large Object — DB에 이미지·문서·실행파일 등 이진 데이터를 저장하는 타입. SQL Injection으로 BLOB를 추출하면 민감한 파일이 유출될 수 있다. 대용량 BLOB는 파일시스템 저장 + DB에 경로만 두는 것이 안전하다.' },
+  udf: { nm: 'UDF (사용자 정의 함수)', c: 'User Defined Function — DBMS에서 호스트 OS의 코드를 실행할 수 있게 하는 함수. 충분한 권한(FILE, INSERT)이 있으면 UDF로 sys_exec() 같은 OS 명령을 실행할 수 있다. 방어: DB 계정 최소 권한, plugin_dir 접근 제한.' },
+  storedproc: { nm: '저장 프로시저', c: 'Stored Procedure — CALL로 호출하는 사전 컴파일된 SQL 명령 묶음. UDF와 비슷하지만 DB 내 데이터 수정·트랜잭션 등의 기능도 있다. 악용 시 대량 데이터 변조나 권한 상승에 쓰일 수 있다.' },
+  infschema: { nm: 'information_schema', c: 'MySQL이 스스로 관리하는 메타데이터 DB(Data Dictionary). 테이블 구조, 컬럼명, 권한, 사용자 등 모든 메타정보를 담고 있어 SQL Injection 시 DB 구조 파악에 필수적이다. 접근 제한이 어렵다.' },
+  dbpentest: { nm: 'DB 침투 8단계', c: '① DB 접근 방법 탐색 ② 스키마 추출(information_schema) ③ 유용한 데이터 검색 ④ 접근 권한·보안 통제 점검 ⑤ DBA 권한 획득 ⑥ 외부 파일시스템 접근 ⑦ UDF로 임의 코드 실행 ⑧ 호스트 권한 상승. 방어: 각 단계마다 최소 권한·감사·모니터링.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -50,18 +66,49 @@ const ATTACK = {
   perm:       { id: 'T1222',     nm: '느슨한 파일 권한',       ds: '민감 파일이 그룹·전체 읽기로 열려 있다. 방어: 소유자·권한을 최소로.' },
   suid:       { id: 'T1548.001', nm: 'SUID 바이너리 악용',     ds: 'setuid 비트가 걸린 프로그램을 이용해 root 권한으로 실행한다. 방어: 불필요 SUID 제거, 감사.' },
   cron:       { id: 'T1053.003', nm: 'Cron 작업 악용',         ds: 'root cron이 실행하는 스크립트를 변조해 권한을 탈취한다. 방어: cron 스크립트 쓰기 권한 제한.' },
+  cronpersist: { id: 'T1053.003', nm: 'Cron 기반 지속성',      ds: 'root cron 스크립트가 세계 쓰기 가능하여 명령을 주입해 shadow 접근 등 지속 권한을 확보한다. 방어: cron 스크립트 권한 제한, 무결성 모니터링.' },
   docker:     { id: 'T1611',     nm: '컨테이너 탈출',          ds: 'docker 그룹 소속으로 호스트 파일시스템에 접근한다. 방어: docker 그룹 최소 인원, rootless 모드.' },
   enum:       { id: 'T1589',     nm: '피해자 정보 수집',       ds: '웹·공개 소스에서 직원 이름·계정을 알아낸다. 방어: 직원 목록 비공개, 불필요한 정보 노출 차단.' },
   bruteforce: { id: 'T1110',     nm: '무차별 대입',            ds: '사전/패턴으로 비밀번호를 대입 공격한다. 방어: 계정 잠금, MFA, 로그인 속도 제한.' },
   webdisco:   { id: 'T1083',     nm: '파일·디렉터리 탐색',     ds: '웹 서버의 숨겨진 경로(.env, backup)를 탐색한다. 방어: 불필요 파일 제거, 디렉터리 인덱싱 차단.' },
   initacc:    { id: 'T1078.001', nm: '기본/유출 계정',         ds: '공개된 기본 비밀번호나 유출된 자격증명으로 접속한다. 방어: 기본 비번 변경, 유출 감시.' },
   lateral:    { id: 'T1021.004', nm: '횡이동 (SSH)',           ds: '이미 침투한 호스트에서 내부 서버로 SSH 접속한다. 방어: 내부 세그먼트 격리, SSH 모니터링.' },
+  solarislpe: { id: 'T1068',     nm: 'Solaris CDE 취약점 악용', ds: 'CVE-2017-3622 디렉터리 순회 취약점으로 dtappgather를 악용해 로컬 권한을 root로 상승시킨다. 방어: CDE 비활성화, 패치 적용.' },
+  ftpupload:  { id: 'T1105',     nm: '도구 전송 (FTP)',          ds: 'FTP를 통해 공격 도구를 타겟 서버에 업로드한다. 방어: FTP 비활성화, SFTP/SCP 사용, 파일 무결성 모니터링.' },
+  sqlinject:  { id: 'T1190',     nm: 'SQL Injection',            ds: '웹 앱 입력에 악성 SQL을 주입해 인증 우회·데이터 유출을 일으킨다. 방어: Prepared Statement, 입력 검증, WAF.' },
+  nosqlaccess:{ id: 'T1190',     nm: 'NoSQL 무인증 접근',        ds: '인증 없이 열린 MongoDB/CouchDB에 직접 접속해 전체 데이터를 덤프한다. 방어: 인증 활성화, 바인드 주소 제한.' },
+  dbdump:     { id: 'T1005',     nm: '데이터베이스 덤프',        ds: 'DB에서 사용자 테이블·비밀번호 해시를 대량 추출한다. 방어: DB 접근 권한 최소화, 암호화 저장, 감사 로그.' },
+  mysqludf:   { id: 'T1505.001', nm: 'MySQL UDF 코드 실행',      ds: 'DBA 권한으로 UDF를 생성해 sys_exec()로 OS 명령을 실행, 호스트 파일시스템을 조작한다. 방어: DB 계정 최소 권한, plugin_dir 접근 제한, UDF 감사.' },
 };
-const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', docker: 'docker' };
+const KC_EXT = {
+  web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → 웹 서버 발견', 'nikto/curl → 로그인 페이지 접근', '사용자 이름 열거 → 유효 계정 확보', 'SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['웹 에러 메시지 통일 (계정 존재 여부 숨김)', '로그인 시도 속도 제한 + 계정 잠금', 'WAF 도입 — nikto/스캐너 시그니처 차단', '불필요한 사용자 정보 페이지 비공개'] },
+  brute_force: { nm: '🔑 비밀번호 크랙', steps: ['nmap → SSH 발견', '사용자 목록 확보', 'hydra/medusa → 사전 대입 공격', 'SSH 로그인'], atk: ['recon', 'bruteforce', 'valid'], def: ['SSH 키 인증 전환 (비밀번호 로그인 비활성화)', 'fail2ban — 연속 실패 IP 자동 차단', 'MFA 적용', '강한 비밀번호 정책 강제'] },
+  web_vuln: { nm: '🐛 취약점 스캔', steps: ['nmap → 웹 서비스 발견', 'nikto → 취약점 스캔', '취약한 엔드포인트 식별', '익스플로잇 실행 → 접근'], atk: ['recon', 'webdisco', 'initacc'], def: ['웹 애플리케이션 패치 최신 유지', 'WAF로 알려진 익스플로잇 차단', '불필요한 엔드포인트 제거', '보안 헤더(CSP, HSTS) 적용'] },
+  dir_enum: { nm: '📂 경로 탐색', steps: ['nmap → 웹 서버 발견', 'gobuster/dirb → 숨겨진 경로 탐색', '.env, backup 등 민감 파일 발견', '자격증명 획득 → SSH'], atk: ['recon', 'webdisco', 'cred'], def: ['디렉터리 인덱싱 차단', '민감 파일(.env, .git) 접근 제한', '불필요한 백업 파일 웹 루트에서 제거', '웹 서버 접근 로그 모니터링'] },
+  snmp_enum: { nm: '📡 SNMP 열거', steps: ['nmap → SNMP(161/udp) 발견', 'snmp-check → community string 확인', '시스템 정보·계정 목록 열거', 'SSH 로그인'], atk: ['recon', 'enum', 'valid'], def: ['SNMPv3 인증 전환', 'community string을 public에서 변경', '161/udp 방화벽으로 내부망만 허용', 'SNMP 접근 로그 모니터링'] },
+  x11_spy: { nm: '🖥️ X11 첩보', steps: ['nmap → X11(6000/tcp) 발견', 'xwininfo → 접근 확인', 'xwd → 화면 캡처 / xspy → 키 입력 도청', '자격증명 획득 → SSH'], atk: ['recon', 'enum', 'cred'], def: ['xhost - (접근 차단)', 'MIT-MAGIC-COOKIE 인증 활성화', 'X11 포트(6000) 방화벽 차단', 'VNC/RDP 등 암호화된 대안 사용'] },
+  nfs_mount: { nm: '💾 NFS 탐색', steps: ['nmap → NFS(2049/tcp) 발견', 'showmount → 공유 목록 확인', 'mount → 공유 마운트', '자격증명 파일 발견 → SSH'], atk: ['recon', 'enum', 'cred'], def: ['NFS 공유 범위 최소화 (특정 IP만)', 'root_squash 옵션 적용', '민감 파일 NFS 공유에서 제외', 'NFS 접근 로그 모니터링'] },
+  ftp_upload: { nm: '📤 FTP 업로드 (극상)', steps: ['nmap → FTP(21) + SSH 발견', 'FTP 로그인 → 익스플로잇 파일 업로드', 'SSH 로그인 → 업로드된 파일 확인', 'gunzip → tar → 익스플로잇 실행'], atk: ['recon', 'ftpupload', 'valid'], def: ['FTP 비활성화 → SFTP/SCP 사용', '업로드 디렉터리 실행 권한 제거 (noexec)', '파일 무결성 모니터링 (AIDE/Tripwire)', '익명 FTP 접근 차단'] },
+  sqli_login: { nm: '💉 SQL Injection 로그인 우회', steps: ['nmap → 웹(80) + MySQL(3306) 발견', 'curl → 로그인 폼 확인', "curl -d \"user=' OR 1=1 --\" → 인증 우회", 'DB 덤프에서 SSH 비밀번호 획득 → SSH 접속'], atk: ['recon', 'sqlinject', 'valid'], def: ['Prepared Statement(매개변수 바인딩) 적용', 'WAF — SQLi 시그니처 차단', '로그인 실패 로그 모니터링 + 속도 제한', 'DB 비밀번호 해시 저장 (bcrypt/argon2)'] },
+  sqli_union: { nm: '💉 UNION SQL Injection (sqlmap)', steps: ['nmap → 웹(80) + MySQL(3306) 발견', 'curl → 검색 페이지 확인', 'sqlmap -u <url> --dbs → DB 목록', 'sqlmap --dump → 사용자 테이블 덤프 → SSH 접속'], atk: ['recon', 'sqlinject', 'dbdump'], def: ['Prepared Statement + ORM 사용', 'sqlmap 등 자동화 도구 시그니처 탐지', '웹 애플리케이션 방화벽(WAF) 도입', 'DB 계정 최소 권한 (SELECT만, UNION 제한)'] },
+  nosql_noauth: { nm: '🍃 NoSQL 무인증 침투', steps: ['nmap → MongoDB(27017) 발견', 'mongo --host <ip> → 인증 없이 접속', 'show dbs → use admin → db.users.find()', 'SSH 비밀번호 획득 → SSH 접속'], atk: ['recon', 'nosqlaccess', 'dbdump'], def: ['MongoDB 인증 활성화 (--auth)', 'bindIp: 127.0.0.1 (외부 접근 차단)', '27017 포트 방화벽 — 내부망만 허용', 'DB 접근 감사 로그 활성화'] },
+};
+const KC_FLAW = {
+  all:    { nm: '(ALL) sudo', steps: ['sudo -l → NOPASSWD: ALL 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['최소 권한 원칙 — 필요한 명령만 허용', 'NOPASSWD 제거, 비밀번호 재인증 요구', 'sudoers 파일 주기적 감사', '권한 변경 알림 설정'] },
+  cat:    { nm: 'root로 쓰는 cat', steps: ['sudo -l → /bin/cat 허용 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['sudo cat 규칙 제거', '파일 접근은 ACL로 세밀하게 제어', 'sudo 로그 모니터링 (auth.log)', '민감 경로 접근 시 알림'] },
+  perm:   { nm: '느슨한 파일 권한', steps: ['ls -la /root/ → 전체 읽기 발견', 'cat /root/flag.txt (권한상승 불필요)'], atk: ['perm'], def: ['민감 파일 권한 0600(소유자 전용)', '정기적 권한 감사 (find / -perm)', 'umask 설정 강화', '새 파일 생성 시 기본 권한 제한'] },
+  suid:   { nm: 'SUID 바이너리', steps: ['find / -perm -4000 → SUID 바이너리 발견', '/usr/local/bin/viewer /root/flag.txt'], atk: ['suid'], def: ['불필요한 SUID 비트 제거 (chmod u-s)', '정기적 SUID 감사', '커스텀 바이너리에 SUID 금지', 'AppArmor/SELinux 프로필 적용'] },
+  cron:   { nm: 'Cron job 악용', steps: ['crontab -l → root cron 스크립트 확인', '스크립트에 명령 주입', 'cron 실행 → /tmp/flag.txt 복사'], atk: ['cron'], def: ['cron 스크립트 소유자/권한 root 전용', '스크립트 무결성 모니터링', 'cron 실행 로그 감시', '불필요한 cron 작업 제거'] },
+  cronrw: { nm: '⏰ Cron 지속성', steps: ['find / -perm -002 → world-writable 파일 발견', 'crontab -l → rootrun.sh 확인', 'echo chmod 777 /etc/shadow >> rootrun.sh', 'cron 실행 대기 → cat /etc/shadow'], atk: ['cronpersist'], def: ['cron 스크립트 권한 0700 (root 전용)', '세계 쓰기 가능 파일 정기 점검', '파일 무결성 모니터링 (AIDE/Tripwire)', 'shadow 파일 접근 알림 설정'] },
+  docker: { nm: '🐳 Docker 탈출', steps: ['id → docker 그룹 확인', 'docker run -v /root:/mnt alpine cat /mnt/flag.txt'], atk: ['docker'], def: ['docker 그룹 최소 인원만 허용', 'rootless Docker 모드 사용', '컨테이너 볼륨 마운트 정책 제한', 'Docker 소켓 접근 모니터링'] },
+  solaris: { nm: '☀️ Solaris CDE (극상)', steps: ['Desktop에서 exp.tar.Z 확인', 'gunzip exp.tar.Z → tar -xvf exp.tar', 'su.so.2 라이브러리 준비', 'AT=1 ./exp.x → dtappgather 취약점 → root 쉘'], atk: ['solarislpe'], def: ['CDE 서비스 완전 비활성화', 'dtappgather SUID 비트 제거', 'Oracle/Solaris 최신 패치 적용', '안티포렌식 대비 — 중앙 로그 + 무결성 모니터링'] },
+  mysql_udf: { nm: '🗄️ MySQL UDF 권한 상승', steps: ['cat /etc/mysql/app.cnf → DB root 비밀번호 발견', 'mysql -u root -p → DBA 접속', 'SHOW GRANTS → ALL PRIVILEGES 확인', 'CREATE FUNCTION sys_exec → UDF 생성', "SELECT sys_exec('chmod 777 /root/flag.txt')", 'cat /root/flag.txt → 플래그 획득'], atk: ['mysqludf'], def: ['MySQL 계정 최소 권한 (DBA 금지)', 'plugin_dir 쓰기 권한 제거', 'DB 접속 계정 설정 파일 권한 0600', '비밀번호를 설정 파일에 평문 저장 금지 — vault 사용', 'UDF 생성·삭제 감사 로그'] },
+};
+const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe', mysql_udf: 'mysqludf' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'cronpersist', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral', 'sqlinject', 'nosqlaccess', 'dbdump', 'mysqludf'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
   return shuf([correct, ...shuf(pool).slice(0, 2)]);
 }
 function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
@@ -340,12 +387,15 @@ const FLAWS = {
   perm:   { nm: '느슨한 파일 권한',   codex: 'perm',   win: 'cat /root/flag.txt',                                sudo: [],            rootRead: true },
   suid:   { nm: 'SUID 바이너리',     codex: 'suid',   win: '/usr/local/bin/viewer /root/flag.txt',               sudo: [],            rootRead: false },
   cron:   { nm: 'Cron job 악용',     codex: 'cron',   win: 'cat /tmp/flag.txt',                                 sudo: [],            rootRead: false },
+  cronrw: { nm: 'Cron 지속성',      codex: 'cronpersist', win: 'cat /etc/shadow',                               sudo: [],            rootRead: false },
   docker: { nm: 'Docker 탈출',       codex: 'docker', win: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt', sudo: [],            rootRead: false },
+  solaris: { nm: 'Solaris CDE 익스플로잇', codex: 'solarisexploit', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
+  mysql_udf: { nm: 'MySQL UDF 권한 상승', codex: 'udf', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
 // 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 4종
-const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount'];
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth'];
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
   const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
@@ -354,7 +404,7 @@ function genExtPhase(c) {
   const sshPw = w1.toLowerCase() + (100 + Math.floor(rng() * 900));
   const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><footer>담당: ${foot.who}(${foot.u}), ${tgt.who}(${tgt.u})</footer>`;
   const webPages = {};
-  const mainReveals = attackPath === 'web_recon';
+  const mainReveals = attackPath === 'web_recon' || attackPath === 'ftp_upload';
   webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: mainReveals };
   // 경로별 추가 웹 자원
   let niktoFinds = null, gobusterFinds = null;
@@ -380,6 +430,19 @@ function genExtPhase(c) {
     nfsExport = '/srv/shared';
     nfsCredFile = '.ssh_creds.bak';
   }
+  // ── 신규 경로: SQL Injection, NoSQL 무인증 ──
+  let sqliData = null, nosqlData = null;
+  if (attackPath === 'sqli_login') {
+    const loginForm = `<html><body><h1>${org} 관리 포털</h1><form action="/login" method="POST"><input name="user" placeholder="사용자"><input name="pass" type="password" placeholder="비밀번호"><button>로그인</button></form></body></html>`;
+    webPages['http://ubuntu-arena/login'] = webPages['http://' + ip + '/login'] = { body: loginForm, reveals: false };
+    sqliData = { dbName: org.replace(/\s/g, '_').toLowerCase() + '_db', table: 'users', cols: ['id', 'username', 'password', 'email'], users: [{ id: 1, username: 'admin', password: 'admin@' + org.split(' ')[0] + '!2024', email: 'admin@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }, { id: 2, username: sshUser, password: sshPw, email: sshUser + '@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }] };
+  } else if (attackPath === 'sqli_union') {
+    const searchPage = `<html><body><h1>${org} 직원 검색</h1><form action="/search" method="GET"><input name="q" placeholder="이름 검색"><button>검색</button></form><p>직원 이름을 입력하면 정보를 조회합니다.</p></body></html>`;
+    webPages['http://ubuntu-arena/search'] = webPages['http://' + ip + '/search'] = { body: searchPage, reveals: false };
+    sqliData = { dbName: org.replace(/\s/g, '_').toLowerCase() + '_db', table: 'users', cols: ['id', 'username', 'password', 'email'], users: [{ id: 1, username: 'admin', password: 'admin@' + org.split(' ')[0] + '!2024', email: 'admin@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }, { id: 2, username: sshUser, password: sshPw, email: sshUser + '@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }] };
+  } else if (attackPath === 'nosql_noauth') {
+    nosqlData = { dbName: 'admin', collections: ['users', 'sessions', 'config'], users: [{ _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d0")', username: 'admin', password: 'admin_' + org.split(' ')[0].toLowerCase() + '!', role: 'admin' }, { _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d1")', username: sshUser, password: sshPw, role: 'user' }] };
+  }
   // ── 토끼굴(rabbit hole): 미끼 서비스 ──
   let rabbitHoles = null;
   if (rng() > .5) {
@@ -401,14 +464,17 @@ function genExtPhase(c) {
   if (rng() > .7 || attackPath === 'snmp_enum') ports.push({ port: 161, state: 'open', svc: 'snmp' });
   if (rng() > .7 || attackPath === 'x11_spy') ports.push({ port: 6000, state: 'open', svc: 'X11' });
   if (rng() > .7 || attackPath === 'nfs_mount') { ports.push({ port: 2049, state: 'open', svc: 'nfs' }); if (!ports.some(p => p.port === 111)) ports.push({ port: 111, state: 'open', svc: 'rpcbind' }); }
+  if (attackPath === 'ftp_upload') { if (!ports.some(p => p.port === 21)) ports.push({ port: 21, state: 'open', svc: 'ftp' }); }
+  if (attackPath === 'sqli_login' || attackPath === 'sqli_union') { if (!ports.some(p => p.port === 3306)) ports.push({ port: 3306, state: 'open', svc: 'mysql' }); }
+  if (attackPath === 'nosql_noauth') { ports.push({ port: 27017, state: 'open', svc: 'mongodb' }); }
   if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
   const seen = new Set(); const uniqPorts = ports.filter(p => seen.has(p.port) ? false : (seen.add(p.port), true));
   uniqPorts.sort((a, b) => a.port - b.port);
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
-  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색' };
-  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요' };
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증' };
+  const PATH_STEP2 = { web_recon: '웹에서 직원 정보를 수집하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
@@ -424,14 +490,23 @@ function genExtPhase(c) {
     ? [{ d: '🔎 X11(6000/tcp) 포트가 열려 있어요. nmap --script=x11-access로 접근 가능 여부를 확인해 보세요.' }, { d: 'xhost+가 걸려 있으면 xwd로 화면을 캡처하거나 xspy로 키입력을 엿볼 수 있어요.' }, { d: '이 명령으로 X11 접근을 확인해요.', cmd: 'nmap --script=x11-access -p 6000 ubuntu-arena' }]
     : attackPath === 'nfs_mount'
     ? [{ d: '🔎 NFS(2049/tcp) 포트가 열려 있어요. showmount로 공유 디렉터리를 확인해 보세요.' }, { d: 'showmount -e ubuntu-arena 결과에 공유 경로가 나와요. mount로 마운트한 뒤 파일을 탐색하세요.' }, { d: '이 명령으로 NFS 공유를 확인해요.', cmd: 'showmount -e ubuntu-arena' }]
+    : attackPath === 'ftp_upload'
+    ? [{ d: '🔎 FTP(21/tcp) 포트가 열려 있어요. FTP로 접속해 타겟 서버에 익스플로잇을 업로드하세요.' }, { d: 'ftp ubuntu-arena 로 접속해 ' + sshUser + '/' + sshPw + ' 로 로그인한 뒤, put 명령으로 exp.tar.Z를 업로드하세요.' }, { d: '이 명령으로 FTP에 접속하세요.', cmd: 'ftp ubuntu-arena' }]
+    : attackPath === 'sqli_login'
+    ? [{ d: "🔎 웹 로그인 폼이 있어요. SQL Injection을 시도해 보세요. curl http://ubuntu-arena/login 으로 폼을 확인하세요." }, { d: "curl -d \"user=' OR 1=1 --&pass=x\" http://ubuntu-arena/login 로 인증을 우회할 수 있어요." }, { d: '이 명령으로 로그인 폼에 SQLi를 시도해요.', cmd: "curl -d \"user=' OR 1=1 --&pass=x\" http://ubuntu-arena/login" }]
+    : attackPath === 'sqli_union'
+    ? [{ d: '🔎 검색 페이지가 있어요. sqlmap으로 SQL Injection 취약점을 자동 탐색해 보세요.' }, { d: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs 로 데이터베이스 목록을 확인하세요.' }, { d: '이 명령으로 SQLi를 탐색해요.', cmd: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs' }]
+    : attackPath === 'nosql_noauth'
+    ? [{ d: '🔎 MongoDB(27017) 포트가 열려 있어요. mongo 명령으로 인증 없이 접속해 보세요.' }, { d: 'mongo --host ubuntu-arena 로 접속하면 인증 없이 DB에 들어갈 수 있어요.' }, { d: '이 명령으로 MongoDB에 접속해요.', cmd: 'mongo --host ubuntu-arena' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
-  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'] };
-  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'] };
-  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색' };
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'] };
+  const pathRoute = { web_recon: 'curl 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프' };
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
+    sqliData, nosqlData,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -463,7 +538,7 @@ function genCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, other, pw, dpw, hpUser, home, memoFile, confPath, scriptPath } = c;
   const cfg = opt && opt.cfg, OPEN = {}, DEC = {}, FL = cfg ? cfg.flaws : [c.flawK]; // 자리 상태: 열림(실제 비번)·미끼(가짜 비번)·막음(없음)
   (cfg ? cfg.open : [c.spotK]).forEach(k => OPEN[k] = 1); if (cfg) (cfg.decoy || []).forEach(k => DEC[k] = 1);
-  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'docker'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'cronrw', 'docker', 'solaris', 'mysql_udf'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
   const fakePw = k => { const r = seedRng('decoy:' + seed + ':' + k), p = a => a[Math.floor(r() * a.length)]; const a = p(th.words), b = p(th.words.filter(x => x !== a)); return `${a}_${b}${10 + Math.floor(r() * 89)}`; }; // 자리별 가짜 비번(결정적)
   const secret = k => OPEN[k] ? pw : DEC[k] ? fakePw(k) : null, decoyPws = Object.keys(DEC).map(fakePw); // 그 자리에 보일 비번(진짜/가짜/없음)
   const sM = secret('memo'), sC = secret('conf'), sH = secret('hist'), sS = secret('script');
@@ -474,6 +549,7 @@ function genCase(seed, opt) {
   const dbIp = '10.66.50.34', bkIp = '10.66.50.9';
   const confBody = `[database]\nuser = ${tgt.u}\n` + (sC ? `# 공용 계정 비번(임시): ${sC}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = ' + dbIp;
   const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (sS ? `PASS="${sS}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@${bkIp}:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
+  const _mysqlPw = FL.includes('mysql_udf') ? 'Mysql_r00t!' + seed.slice(0, 4) : null;
   const fsExtra = () => {
     const hard = cfg ? false : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 글로벌 허니팟은 무한/오늘의 사건 전용(도전장은 자리별 미끼)
     const mineKids = { [memoFile]: F(foot.u, 'all', memoBody), [fill[0][0]]: F(foot.u, 'all', fill[0][1]), [fill[1][0]]: F(foot.u, 'all', fill[1][1]), '.bash_history': F(foot.u, [foot.u], histBody) };
@@ -500,8 +576,20 @@ function genCase(seed, opt) {
       optKids[th.dir].children['cleanup.sh'].writable = true;
       varKids.spool = D({ cron: D({ crontabs: D({ root: F('root', 'all', `# root crontab\n* * * * * ${cleanPath}`) }) }) });
     }
+    if (FL.includes('cronrw')) {
+      etcKids.hackerhouse = D({ 'rootrun.sh': { t: 'f', own: 'root', read: 'all', writable: true, content: '#!/bin/sh\n# System maintenance — root cron runs every minute\nlogrotate /etc/logrotate.conf\nfind /tmp -name "*.bak" -mtime +7 -delete' } });
+      varKids.spool = D({ cron: D({ crontabs: D({ root: F('root', 'all', '#ident  "@(#)root     1.21    04/03/23 SMI"\n#\n# The root crontab should be used to perform accounting data collection.\n#\n10 3 * * * /usr/sbin/logadm\n15 3 * * 0 /usr/lib/fs/nfs/nfsfind\n30 3 * * * [ -x /usr/lib/gss/gsscred_clean ] && /usr/lib/gss/gsscred_clean\n#\n# The rtc command is run to adjust the real time clock if and when\n# daylight savings time changes.\n#\n1 2 * * * [ -x /usr/sbin/rtc ] && /usr/sbin/rtc -c > /dev/null 2>&1\n#10 3 * * * /usr/lib/krb5/kprop_script ___slave_kdcs___\n* * * * * /etc/hackerhouse/rootrun.sh\n#') }) }) });
+    }
     if (FL.includes('docker')) {
       varKids.run = D({ 'docker.sock': F('root', 'all', '(docker 소켓)') });
+    }
+    if (FL.includes('solaris')) {
+      mineKids['Desktop'] = D({
+        'exp.tar.Z': F(foot.u, 'all', '(compressed exploit archive — gunzip exp.tar.Z 로 풀기)'),
+      });
+    }
+    if (_mysqlPw) {
+      etcKids.mysql = D({ 'app.cnf': F('root', 'all', `[client]\nuser = root\npassword = ${_mysqlPw}\nhost = 127.0.0.1\nport = 3306\n\n# ${org} 애플리케이션 DB 접속 설정\n# TODO: vault로 비밀번호 이관 필요`) });
     }
     return {
       home: D({ [foot.u]: { t: 'd', own: foot.u, children: mineKids }, [tgt.u]: { t: 'd', own: tgt.u, children: { README: F(tgt.u, 'all', `${tgt.who}의 작업 계정.\nsudo 로 정해진 작업을 돌린다.`) } }, [other.u]: { t: 'd', own: other.u, children: { 'private.txt': F(other.u, [other.u], '(남의 파일 — 접근 불가)') } } }),
@@ -512,7 +600,7 @@ function genCase(seed, opt) {
       root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', FL.includes('perm') ? ['root', tgt.u] : ['root'], flagContent) } },
     };
   };
-  const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: FL.reduce((a, k) => a.concat(FLAWS[k].sudo), []), docker: FL.includes('docker') }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
+  const users = { [foot.u]: { sudo: [] }, [tgt.u]: { pw, sudo: FL.reduce((a, k) => a.concat(FLAWS[k].sudo), []), docker: FL.includes('docker'), cron: FL.includes('cronrw') }, [hpUser]: { pw: dpw, sudo: [], trap: true } };
   const spot0 = {
     memo: [{ d: `🔎 어디부터 조사할까요? 먼저 whoami·id 로 내가 누구인지 보고, 지금 계정의 홈(${home})에 남이 흘린 게 없는지 ls 로 훑어봐요. 비밀은 보통 사람이 적어 둔 곳에 있어요.` }, { d: `${memoFile} 라는 메모 안에 ${tgt.u} 계정의 "임시 비번" 한 줄이 적혀 있어요.` }, { d: '이 명령으로 메모를 열어 비번을 확인해요.', cmd: `cat ${home}/${memoFile}` }],
     conf: [{ d: '🔎 사람 메모엔 없네요. 서비스는 어딘가의 "설정 파일"로 DB에 붙어요. 내 홈의 안내문(readme)이나 /etc 아래 설정을 조사해 접속 정보가 새는지 보세요.' }, { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` }, { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
@@ -525,11 +613,14 @@ function genCase(seed, opt) {
     perm: [{ d: `🔎 이 계정의 권한을 조사해요. sudo -l 로 봤는데 아무것도 없다면? 그땐 flag 파일 자체의 권한(ls -l)이 느슨하지 않은지 보세요.` }, { d: 'sudo 권한이 없네요. 대신 /root/flag.txt 의 파일 권한이 느슨해서 이 계정도 그냥 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 바로 열어요. (sudo 없이)', cmd: 'cat /root/flag.txt' }],
     suid: [{ d: `🔎 sudo가 안 되면 다른 방법이 있어요. setuid 비트가 걸린 프로그램이 없는지 find / -perm -4000 으로 조사해 보세요.` }, { d: '/usr/local/bin/viewer 에 SUID 비트가 걸려 있어요. 이 프로그램은 root 권한으로 파일을 읽어요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: '/usr/local/bin/viewer /root/flag.txt' }],
     cron: [{ d: `🔎 sudo도 없고 SUID도 없어요. root가 돌리는 cron 작업이 뭔지 crontab -l 이나 /var/spool/cron 을 조사해 보세요.` }, { d: `root cron이 ${scriptPath.replace('backup', 'cleanup')}를 매분 돌리는데 이 파일이 ${tgt.u} 소유예요. 명령을 주입할 수 있어요.` }, { d: '이 명령으로 cleanup.sh에 flag 복사 명령을 주입하세요. cron이 실행하면 /tmp/flag.txt가 생겨요.', cmd: `echo cat /root/flag.txt > /tmp/flag.txt > ${scriptPath.replace('backup', 'cleanup')}`, cmd2: 'cat /tmp/flag.txt' }],
+    cronrw: [{ d: `🔎 sudo도 SUID도 없어요. 세계 쓰기 가능(world-writable)한 파일이 있는지 find / -perm -002 로 조사해 보세요. root cron이 도는 스크립트를 쓸 수 있다면?` }, { d: 'find 결과에 /etc/hackerhouse/rootrun.sh 가 있고, root crontab이 이 파일을 매분 돌려요. echo >> 로 명령을 추가할 수 있어요.' }, { d: '이 명령으로 shadow 파일의 권한을 변경하세요.', cmd: 'echo chmod 777 /etc/shadow >> /etc/hackerhouse/rootrun.sh', cmd2: 'cat /etc/shadow' }],
     docker: [{ d: `🔎 sudo도 SUID도 없어요. 하지만 groups 를 쳐보면 docker 그룹에 속해 있지 않나요? docker로 호스트 파일을 볼 수 있어요.` }, { d: 'docker 그룹이면 docker run -v /root:/mnt alpine cat /mnt/flag.txt 로 호스트의 /root를 마운트해 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt' }],
+    solaris: [{ d: `🔎 SSH로 접속했어요! 홈의 Desktop 폴더에 FTP로 올려둔 압축 파일이 있어요. 압축을 풀고 익스플로잇을 실행해 보세요.` }, { d: 'cd ~/Desktop → gunzip exp.tar.Z → tar -xvf exp.tar → mv su.so.2.1011x su.so.2 → AT=1 ./exp.x 순서로 Solaris CDE 취약점(CVE-2017-3622)을 이용하면 root 권한을 얻어요.' }, { d: '이 명령으로 Desktop으로 이동하세요.', cmd: 'cd ~/Desktop', cmd2: 'cat /root/flag.txt' }],
+    mysql_udf: [{ d: '🔎 sudo도 SUID도 없어요. 하지만 MySQL 서버가 돌고 있어요. /etc/mysql/ 아래 설정 파일에 DB root 비밀번호가 평문으로 적혀 있지 않은지 확인해 보세요.' }, { d: 'cat /etc/mysql/app.cnf → MySQL root 비밀번호 발견! mysql -u root -p 로 DBA 접속 후 UDF(sys_exec)를 생성해 OS 명령을 실행할 수 있어요.' }, { d: '이 명령으로 MySQL 설정 파일을 확인하세요.', cmd: 'cat /etc/mysql/app.cnf', cmd2: 'cat /root/flag.txt' }],
   }[flawK];
   const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
-  const pivotData = ext && c.pivot ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
+  const pivotData = ext && c.pivot && flawK !== 'solaris' ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
     arenaFsExtra: () => ({
       home: D({ [foot.u]: { t: 'd', own: foot.u, children: { 'handover.txt': F(foot.u, 'all', `내부 서버 접속 정보\n호스트: ${c.pivotHost} (${c.pivotIp})\n계정: ${foot.u}\n비번: ${c.pivotPw}\n\n※ ubuntu-arena는 경유지입니다. 위 서버로 이동하세요.`) } } }),
       etc: D({ hostname: F('root', 'all', 'ubuntu-arena'), passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash`) }),
@@ -539,16 +630,20 @@ function genCase(seed, opt) {
   const extHints = ext ? ext.hints : {};
   const suHints = [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }];
   const pivotHints = pivotData ? [{ d: '🔎 ubuntu-arena에 접속했어요! 하지만 여기는 경유지예요. 홈 디렉터리에 내부 서버 접속 정보가 없는지 살펴보세요.' }, { d: `${home}/handover.txt 에 내부 서버(${c.pivotHost}) SSH 접속 정보가 적혀 있어요.` }, { d: `이 명령으로 내부 서버에 접속하세요.`, cmd: `ssh ${foot.u}@${c.pivotHost}` }] : null;
-  const allHints = ext ? (pivotData ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: pivotHints, 4: spot0, 5: suHints, 6: flaw2 } : { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: suHints, 5: flaw2 })
+  const allHints = ext
+    ? (flawK === 'solaris' ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: flaw2 }
+      : pivotData ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: pivotHints, 4: spot0, 5: suHints, 6: flaw2 } : { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: suHints, 5: flaw2 })
     : { 0: spot0, 1: suHints, 2: flaw2 };
-  const fullChain = ext ? [...ext.chain, ...(pivotData ? ['lateral'] : []), SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]] : [SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]];
+  const fullChain = ext
+    ? (flawK === 'solaris' ? [...ext.chain, FLAW_TECH[flawK]] : [...ext.chain, ...(pivotData ? ['lateral'] : []), SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]])
+    : [SPOT_TECH[spotK], 'valid', FLAW_TECH[flawK]];
   const fullCodexes = ext ? [...ext.codexes, ...codexes] : codexes;
   return {
     id: 'rx', random: true, daily: c.daily, challenge: !!cfg, code: opt && opt.code, seed, caseNo: c.caseNo, org, side: 'red', lvl: 2, lvlName: cfg ? '도전장' : c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
     extPhase: ext, pivotData, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
-    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${SPOTS[spotK]} → su ${tgt.u} → ${flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData },
+    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${flawK === 'solaris' ? flaw.nm : SPOTS[spotK] + ' → su ' + tgt.u + ' → ' + flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData, mysqlPw: _mysqlPw },
   };
 }
 
@@ -566,6 +661,9 @@ const B_FLAW = {
   suid:   { sig: c => `rule 5405 · ${c.tgt.u}가 SUID 바이너리(/usr/local/bin/viewer)로 /root 열람 시도`, act: c => `viewer의 SUID 비트 제거 + 세션 종료`, h0: c => `SUID 바이너리로 root 파일을 읽으려 해요.` },
   cron:   { sig: c => `rule 5406 · root cron 스크립트가 ${c.tgt.u} 소유로 변조됨`, act: c => `cron 스크립트 권한을 root 전용으로 복구 + 세션 종료`, h0: c => `root cron이 실행하는 스크립트에 명령을 주입하려 해요.` },
   docker: { sig: c => `rule 5407 · ${c.tgt.u}가 docker run -v /root 명령 실행 시도`, act: c => `${c.tgt.u}를 docker 그룹에서 제거 + 세션 종료`, h0: c => `docker 볼륨 마운트로 root 파일에 접근하려 해요.` },
+  cronrw: { sig: c => `rule 5408 · ${c.tgt.u}가 world-writable cron 스크립트(/etc/hackerhouse/rootrun.sh)에 명령 주입`, act: c => `cron 스크립트 권한 0700(root 전용) + 무결성 복구 + 세션 종료`, h0: c => `root cron이 실행하는 세계 쓰기 가능 스크립트에 chmod 명령을 주입해 /etc/shadow를 열려 해요.` },
+  solaris: { sig: c => `rule 5409 · ${c.tgt.u}가 dtappgather SUID 바이너리로 디렉터리 순회 → root 권한 상승 시도`, act: c => `CDE 서비스 비활성화 + dtappgather SUID 비트 제거 + 세션 종료`, h0: c => `Solaris CDE의 dtappgather 취약점(CVE-2017-3622)으로 root가 되려 해요.` },
+  mysql_udf: { sig: c => `rule 5410 · ${c.tgt.u}가 MySQL DBA 권한으로 UDF(sys_exec) 생성 → OS 명령 실행 시도`, act: c => `MySQL root 비밀번호 변경 + DBA 권한 회수 + UDF 삭제 + 세션 종료`, h0: c => `MySQL UDF로 OS 명령을 실행해 flag 파일 권한을 변경하려 해요.` },
 };
 function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
@@ -654,8 +752,39 @@ function genBlueCase(seed, opt) {
 }
 
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
-function startRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, Object.assign({ daily }, opt || {})); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function openPathSel(side) {
+  const PS = { side, extPath: null, flawK: null };
+  const EXT_LABELS = { web_recon: '🌐 사용자 열거', brute_force: '🔑 비밀번호 크랙', web_vuln: '🐛 취약점 스캔', dir_enum: '📂 경로 탐색', snmp_enum: '📡 SNMP 열거', x11_spy: '🖥️ X11 첩보', nfs_mount: '💾 NFS 탐색', ftp_upload: '📤 FTP 업로드 (극상)', sqli_login: '💉 SQL Injection (쉬움)', sqli_union: '💉 UNION SQLi (보통)', nosql_noauth: '🍃 NoSQL 무인증 (어려움)' };
+  const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)' };
+  byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
+  byId('psFlaw').innerHTML = Object.entries(FLAW_LABELS).map(([k, v]) => `<button type="button" data-fk="${k}">${v}</button>`).join('');
+  const toggle = (container, attr, val) => {
+    const was = container.querySelector(`[${attr}="${val}"]`);
+    const wasOn = was && was.classList.contains('on');
+    container.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+    if (!wasOn && was) { was.classList.add('on'); return val; }
+    return null;
+  };
+  byId('psExt').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { PS.extPath = toggle(byId('psExt'), 'data-ep', b.dataset.ep); SFX.blip(); updatePsBtn(); }));
+  byId('psFlaw').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { PS.flawK = toggle(byId('psFlaw'), 'data-fk', b.dataset.fk); SFX.blip(); updatePsBtn(); }));
+  function updatePsBtn() { byId('psGo').textContent = (PS.extPath || PS.flawK) ? '▶ 선택한 경로로 시작' : '🎲 랜덤 시작'; }
+  byId('psGo').onclick = () => {
+    byId('pathSel').hidden = true;
+    if (side === 'red') {
+      let tries = 0, seed, m;
+      do {
+        seed = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X');
+        m = genCase(seed, {});
+        tries++;
+      } while (tries < 200 && ((PS.extPath && m.extPhase && m.extPhase.attackPath !== PS.extPath) || (PS.flawK && m.sol && m.sol.flaw !== PS.flawK)));
+      ALL_MISSIONS[m.id] = m; startMission(m.id);
+    } else { startBlueRandom('new'); }
+  };
+  byId('psBack').onclick = () => { byId('pathSel').hidden = true; byId('lobby').hidden = false; };
+  byId('lobby').hidden = true; byId('pathSel').hidden = false;
+}
 function randomDrops(drops) { // 무한 작전 보상: 누적 건수 + 처음 배운 개념 + (오늘의 사건) 하루 1회 토큰·연속 기록
   const def = M.def, blue = def.side === 'blue'; G.ops = (G.ops || 0) + 1; drops.push({ di: blue ? '🛡️' : '📁', b: `${def.org} 사건 ${blue ? '방어' : '해결'}`, s: `무한 작전 누적 ${G.ops}건` });
   def.codexes.forEach(c => { if (unlock(G.codex, c)) drops.push(codexDrop(c)); });
@@ -834,7 +963,28 @@ function confetti() { const b = byId('confetti'); b.hidden = false; b.innerHTML 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { byId(b.dataset.close).hidden = true; syncDock(); }));
 
 /* ───────── 로비 ───────── */
+function renderAnnounce() {
+  const el = byId('announce');
+  if (!el || G.annDismissed) { if (el) el.hidden = true; return; }
+  const chains = [
+    { name: 'X11 첩보', steps: ['nmap', 'x11-access', 'xwd', 'convert', 'feh', 'xspy'], icon: '🖥️' },
+    { name: 'SNMP 열거', steps: ['nmap', 'snmp-check', 'ewok', 'ssh'], icon: '📡' },
+    { name: 'NFS 탐색', steps: ['nmap', 'showmount', 'mount', 'cat creds', 'ssh'], icon: '💾' },
+    { name: 'Cron 지속성', steps: ['find -perm', 'crontab', 'echo >>', 'cat shadow'], icon: '⏰' },
+    { name: 'Solaris CDE (극상)', steps: ['nmap', 'ftp put', 'ssh', 'gunzip', 'tar', 'exp.x → root'], icon: '☀️' },
+    { name: 'SQLi 로그인 우회', steps: ['nmap', 'curl login', "' OR 1=1 --", 'DB 덤프', 'ssh'], icon: '💉' },
+    { name: 'UNION SQLi', steps: ['nmap', 'curl search', 'sqlmap --dbs', 'sqlmap --dump', 'ssh'], icon: '💉' },
+    { name: 'NoSQL 무인증', steps: ['nmap', 'mongo --host', 'show dbs', 'db.users.find()', 'ssh'], icon: '🍃' },
+    { name: 'MySQL UDF', steps: ['cat app.cnf', 'mysql -u root', 'CREATE FUNCTION sys_exec', "sys_exec('chmod')", 'cat flag.txt'], icon: '🗄️' },
+  ];
+  el.hidden = false;
+  el.innerHTML = `<div class="ann-head"><span class="ann-badge">NEW</span><span class="ann-title">🗺️ 새로운 공격 경로 9종 + 경로 선택 기능!</span><button class="ann-x" type="button" aria-label="닫기">✕</button></div>`
+    + `<div class="ann-body">무한 작전에서 🎲 랜덤 또는 원하는 킬체인을 선택해 경험하세요. SQL Injection, NoSQL 무인증 침투, Passive/Active 정찰 등!</div>`
+    + chains.map(ch => `<div class="ann-chain"><span style="font-size:13px">${ch.icon}</span><span class="ann-step" style="font-weight:700;color:var(--ink)">${ch.name}</span>${ch.steps.map((s, i) => `<span class="ann-arrow">→</span><span class="ann-step">${s}</span>`).join('')}</div>`).join('');
+  el.querySelector('.ann-x').onclick = () => { el.hidden = true; G.annDismissed = true; persist(); };
+}
 function renderLobby() {
+  renderAnnounce();
   const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
   const streak = G.daily && G.daily.streak, t = today();
   const rnd = (side, open, k, title, tag, d) => `<button class="mcard rnd" data-${side} data-k="${k}" ${open ? '' : 'disabled'}><b>${title} <span class="lv">${tag}</span></b><small>${open ? d : '🔒 ' + (side === 'rside' ? '「열린 메모」' : '「관제탑 첫 근무」') + '를 먼저 해결하면 열려요'}</small></button>`;
@@ -847,7 +997,7 @@ function renderLobby() {
     + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
     + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
-  document.querySelectorAll('.mcard[data-rside]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startRandom(b.dataset.k); }));
+  document.querySelectorAll('.mcard[data-rside]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) { if (b.dataset.k === 'new') openPathSel('red'); else startRandom(b.dataset.k); } }));
   document.querySelectorAll('.mcard[data-bside]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startBlueRandom(b.dataset.k); }));
   renderHud();
 }
@@ -923,14 +1073,14 @@ function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60
 
 /* ───────── 창(攻) : 파일 탐색기 + 터미널 ───────── */
 const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취'];
-function redGoalsExt() { const g1 = M.def && M.def.extPhase ? M.def.extPhase.goal1Label : '사용자 열거'; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
+function redGoalsExt() { const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; const sol = M.def && M.def.sol && M.def.sol.flaw === 'solaris'; if (sol) return ['정찰', g1, '초기 침투', '익스플로잇 실행']; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
 const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip'];
-const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'linpeas', 'linenum', 'getfacl'];
+const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'help'];
-const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'ps aux', 'crontab -l', 'env', 'docker ', 'linpeas', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'help'];
+const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'linpeas', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
   const pd = m.pivotData, pi = m.pivotInfo;
@@ -1016,6 +1166,7 @@ function enterInternal(m) {
   M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
   if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
   M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
+  M.mysqlPw = (m.sol && m.sol.mysqlPw) || null; M.mysqlMode = false; M.udfLoaded = false;
   CMDS = CMDS_INT;
   byId('openFiles').hidden = false;
   byId('chips').innerHTML = (M.pivot ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT).map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
@@ -1045,9 +1196,11 @@ function startRed(m) {
     M.hashFile = m.extPhase.hashFile; M.crackedHash = m.extPhase.crackedHash;
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
     M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
+    M.sqliData = m.extPhase.sqliData; M.nosqlData = m.extPhase.nosqlData; M.sqliDone = false; M.mongoMode = false; M.sqlmapStage = 0;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
-    if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3) p.state = 'filtered'; });
-    else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port)) p.state = 'filtered'; });
+    const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth'].includes(M.attackPath);
+    if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3 && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
+    else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port) && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     CMDS = CMDS_EXT;
     byId('openFiles').hidden = true;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
@@ -1087,7 +1240,7 @@ function canRead(node) { if (M.user === 'root') return true; if (node.read === '
 function canWrite(dp, dn) { return M.user === 'root' || dn.own === M.user || dp === '/tmp'; }
 function onRead(path, node, asRoot) { // 파일을 실제로 읽었을 때: 목표 진행 판정
   if (!M || M.won || M.lost || (!asRoot && !canRead(node))) return;
-  if (path === '/root/flag.txt' || path === '/tmp/flag.txt') { M.won = true; winRed(); return; }
+  if (path === '/root/flag.txt' || path === '/tmp/flag.txt' || (path === '/etc/shadow' && M.cronPersistDone)) { M.won = true; winRed(); return; }
   const credGoal = M.def.extPhase ? (M.pivot ? 4 : 3) : 0;
   if (M.goal <= credGoal && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(credGoal);
 }
@@ -1117,6 +1270,81 @@ function tip(path, cmd) { // 탐색기에서 한 일을 터미널 명령으로 �
 }
 byId('cmdtip').addEventListener('click', e => { const b = e.target.closest('.cmdlink'); if (b) typeCmd(b.dataset.c); });
 function refreshFiles() { if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.view || M.pwd); } }
+// feh 가상 스크린샷 렌더러 (canvas → data URL)
+function drawFehScreen(user, keySent) {
+  const W = 480, H = 300, dpr = 1;
+  const cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr);
+  // 바탕화면
+  const bg = c.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#1a1b26'); bg.addColorStop(1, '#24283b');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  // 상단 패널바
+  c.fillStyle = '#16161e'; c.fillRect(0, 0, W, 22);
+  c.fillStyle = '#565f89'; c.font = '11px monospace';
+  c.fillText('Activities', 8, 15);
+  const ts = new Date().toTimeString().slice(0, 5);
+  c.fillText(ts, W / 2 - 15, 15);
+  c.fillText('⏻', W - 20, 15);
+  // 터미널 창
+  const tx = 20, ty = 34, tw = W - 40, th = 190;
+  c.fillStyle = '#1a1b26'; c.strokeStyle = '#414868'; c.lineWidth = 1;
+  c.beginPath(); c.roundRect(tx, ty, tw, th, 8); c.fill(); c.stroke();
+  // 터미널 타이틀바
+  c.fillStyle = '#24283b'; c.beginPath(); c.roundRect(tx, ty, tw, 24, [8, 8, 0, 0]); c.fill();
+  c.fillStyle = '#f7768e'; c.beginPath(); c.arc(tx + 14, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e0af68'; c.beginPath(); c.arc(tx + 30, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#9ece6a'; c.beginPath(); c.arc(tx + 46, ty + 12, 5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#a9b1d6'; c.font = '10px monospace';
+  c.fillText(`${user}@ubuntu-arena: ~`, tx + 62, ty + 16);
+  // 터미널 본문
+  c.font = '11px monospace'; const lh = 14; let y = ty + 42;
+  const pclr = '#9ece6a', uclr = '#7aa2f7', tclr = '#a9b1d6';
+  const prompt = `${user}@ubuntu-arena:~$`;
+  if (keySent) {
+    const lines = keySent.trim().split('\n');
+    const lastCmd = lines[lines.length - 1].replace('↵', '').trim();
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(` ${lastCmd}`, tx + 8 + c.measureText(prompt).width, y); y += lh;
+    if (lastCmd.includes('cat') && lastCmd.includes('passwd')) {
+      const passwdLines = [`root:x:0:0:root:/root:/bin/bash`, `${user}:x:1000:1000::/home/${user}:/bin/bash`, `www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin`, `sshd:x:106:65534::/run/sshd:/usr/sbin/nologin`];
+      passwdLines.forEach(l => { c.fillStyle = tclr; c.fillText(l, tx + 8, y); y += lh; });
+    } else {
+      c.fillStyle = '#565f89'; c.fillText('(명령 실행 완료)', tx + 8, y); y += lh;
+    }
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(' _', tx + 8 + c.measureText(prompt).width, y);
+  } else {
+    c.fillStyle = pclr; c.fillText(prompt, tx + 8, y);
+    c.fillStyle = tclr; c.fillText(' _', tx + 8 + c.measureText(prompt).width, y); y += lh * 2;
+    // 브라우저 창 (뒤쪽)
+    const bx = 60, by = ty + 100, bw = tw - 80, bh = 70;
+    c.globalAlpha = 0.7;
+    c.fillStyle = '#1f2335'; c.strokeStyle = '#414868';
+    c.beginPath(); c.roundRect(bx, by, bw, bh, 6); c.fill(); c.stroke();
+    c.fillStyle = '#292e42'; c.beginPath(); c.roundRect(bx, by, bw, 20, [6, 6, 0, 0]); c.fill();
+    c.globalAlpha = 1;
+    c.fillStyle = '#7aa2f7'; c.font = '9px monospace';
+    c.fillText('🔒 http://localhost/admin', bx + 8, by + 14);
+    c.fillStyle = '#565f89'; c.font = '10px monospace';
+    c.fillText('Admin Dashboard', bx + 12, by + 38);
+    c.fillText('Welcome, ' + user, bx + 12, by + 52);
+  }
+  // 바탕화면 아이콘
+  c.globalAlpha = 1;
+  const icons = [['📁', 'Files'], ['📄', 'backup.sh'], ['📝', 'notes.txt'], ['🔑', '.ssh/']];
+  icons.forEach((ic, i) => {
+    const ix = W - 60, iy = 36 + i * 54;
+    c.font = '22px serif'; c.fillText(ic[0], ix, iy + 20);
+    c.fillStyle = '#c0caf5'; c.font = '9px monospace'; c.fillText(ic[1], ix - 6, iy + 36); c.fillStyle = '#a9b1d6';
+  });
+  // 하단 독바
+  c.fillStyle = 'rgba(22,22,30,.9)'; c.beginPath(); c.roundRect(W / 2 - 80, H - 36, 160, 30, 12); c.fill();
+  c.font = '16px serif';
+  ['📁', '🌐', '💻', '⚙️'].forEach((ic, i) => c.fillText(ic, W / 2 - 60 + i * 40, H - 14));
+  return cv.toDataURL('image/png');
+}
+
 // 터미널
 function edu(msg) { return M && M.diff && M.diff.guide ? msg : ''; }
 function syncChips() { const show = M && M.diff && M.diff.guide; byId('chips').classList.toggle('hide', !show); byId('hintBtn').hidden = !show; }
@@ -1124,10 +1352,22 @@ function line(s, cls) { return `<span class="${cls || ''}">${s}</span>\n`; }
 function kaliPath(user, pwd) { if (user === 'root' && pwd === '/root') return '~'; if (pwd === '/home/' + user) return '~'; return pwd; }
 function setPrompt() {
   if (M.phase === 'ext') {
+    if (M.mongoMode) {
+      byId('tpromptTop').innerHTML = ''; byId('tprompt').innerHTML = '<span class="pg">&gt;</span> ';
+      byId('termTitle').textContent = 'mongo: ubuntu-arena'; return;
+    }
+    if (M.ftpMode) {
+      byId('tpromptTop').innerHTML = ''; byId('tprompt').innerHTML = '<span class="pg">ftp&gt;</span> ';
+      byId('termTitle').textContent = 'ftp: ubuntu-arena'; return;
+    }
     const top = '<span class="pg">┌──(</span><span class="pb b">kali㉿kali</span><span class="pg">)-[</span><span class="b">~</span><span class="pg">]</span>';
     const bot = '<span class="pg">└─</span><span class="pb b">$</span> ';
     byId('tpromptTop').innerHTML = top; byId('tprompt').innerHTML = bot;
     byId('termTitle').textContent = 'kali: ~'; return;
+  }
+  if (M.mysqlMode) {
+    byId('tpromptTop').innerHTML = ''; byId('tprompt').innerHTML = '<span class="pg">mysql&gt;</span> ';
+    byId('termTitle').textContent = 'mysql: 127.0.0.1'; return;
   }
   const tag = M.user === 'root' ? '#' : '$'; const hn = M.hostname || 'ubuntu-arena';
   const p = kaliPath(M.user, M.pwd);
@@ -1158,7 +1398,7 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
   const p = abspath(arg), [dp, nm] = parentOf(p), dn = resolve(dp), cur = resolve(p);
   if (!nm || !dn || dn.t !== 'd') return tprint(`echo: ${arg}: 그런 디렉터리가 없습니다`, 'e');
   if (cur && cur.t === 'd') return tprint(`echo: ${arg}: 디렉터리입니다`, 'e');
-  if (cur && !cur.mine) return tprint(`echo: ${arg}: 훈련 보호 — 원래 있던 파일은 바꿀 수 없어요`, 'w');
+  if (cur && !cur.mine && !cur.writable) return tprint(`echo: ${arg}: 훈련 보호 — 원래 있던 파일은 바꿀 수 없어요`, 'w');
   if (!cur && !canWrite(dp, dn)) { tprint(`echo: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); return noise(4); }
   if (cur) cur.content = append && cur.content ? cur.content + '\n' + txt : txt;
   else dn.children[nm] = { t: 'f', own: M.user, read: 'all', mine: 1, content: txt };
@@ -1167,12 +1407,62 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
     tprint('⏳ cron이 cleanup.sh 를 실행 중…', 'w');
     setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_j0b_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
   }
+  if (p.endsWith('/rootrun.sh') && txt.toLowerCase().includes('chmod') && txt.includes('shadow')) {
+    tprint('⏳ cron이 rootrun.sh 를 실행 중…', 'w');
+    setTimeout(() => { if (!M || M.won || M.lost) return; const shadow = resolve('/etc/shadow'); if (shadow) { shadow.read = 'all'; const us = Object.keys(M.def.users); shadow.content = 'root:$6$rOOtsalt$Kq7xL2J8b4N9Gh5Rm3dPv1:19500:0:99999:7:::\n' + us.map(u => u + ':$6$...(hash):19500:0:99999:7:::').join('\n') + '\nbackup:!:19500::::::\ndeploy:!:19500::::::'; M.cronPersistDone = true; tprint('✓ cron 실행 완료 — /etc/shadow 의 권한이 777로 변경되었습니다', 'g'); refreshFiles(); } }, 2000);
+  }
+  if (p.endsWith('/rootrun.sh') && txt.includes('flag')) {
+    tprint('⏳ cron이 rootrun.sh 를 실행 중…', 'w');
+    setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_p3rsist_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
+  }
 }
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
-  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (M.mongoMode) {
+    const mc = cmd.trim(), mcl = mc.toLowerCase();
+    if (mcl === 'quit' || mcl === 'exit') { M.mongoMode = false; out('bye', 'g'); setPrompt(); return; }
+    if (mcl === 'show dbs' || mcl === 'show databases') {
+      const nd = M.nosqlData;
+      if (!nd) { out('not connected', 'e'); return; }
+      out(`${nd.dbName.padEnd(12)} 0.000GB\nadmin${' '.repeat(7)} 0.000GB\nconfig${' '.repeat(6)} 0.000GB\nlocal${' '.repeat(7)} 0.000GB`, 'g'); return;
+    }
+    if (mcl.startsWith('use ')) { M.mongoDb = mc.slice(4).trim(); out(`switched to db ${M.mongoDb}`, 'g'); return; }
+    if (mcl === 'show collections' || mcl === 'show tables') {
+      const nd = M.nosqlData;
+      if (!nd) { out('no collections', 'e'); return; }
+      out(nd.collections.join('\n'), 'g'); return;
+    }
+    if (mcl.includes('db.users.find')) {
+      const nd = M.nosqlData;
+      if (!nd) { out('[]', 'g'); return; }
+      const docs = nd.users.map(u => '{ ' + Object.entries(u).map(([k, v]) => `"${k}": "${v}"`).join(', ') + ' }');
+      out(docs.join('\n') + edu('\n\n💡 MongoDB에 인증이 없으면(NoAuth) 누구나 모든 컬렉션을 읽을 수 있어요.\n   대책: --auth 옵션으로 인증 활성화, bindIp를 127.0.0.1로 제한.'), 'g');
+      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      return;
+    }
+    if (mcl.includes('db.') && mcl.includes('.find')) { out('{ }', 'g'); return; }
+    out('uncaught exception: SyntaxError', 'e'); return;
+  }
+  if (M.ftpMode) {
+    const fc = cmd.trim().toLowerCase(), fa = cmd.trim().slice(fc.split(/\s/)[0].length).trim();
+    if (fc === 'quit' || fc === 'bye' || fc === 'exit') { M.ftpMode = false; out('221 Goodbye.', 'g'); setPrompt(); return; }
+    if (fc === 'pwd') { out('257 "/" is current directory', 'g'); return; }
+    if (fc.startsWith('ls') || fc === 'dir') { out('200 PORT command successful.\n150 Opening ASCII mode data connection.\ndrwxr-xr-x  2 1000 1000  4096 Desktop\n-rw-r--r--  1 1000 1000   640 ' + (M.def.start.user ? M.def.start.user : 'user') + '\n226 Directory send OK.', 'g'); return; }
+    if (fc.startsWith('cd')) { out('250 Directory successfully changed.', 'g'); return; }
+    if (fc.startsWith('put')) {
+      const fname = fa || cmd.trim().split(/\s+/)[1] || '';
+      if (!fname) { out('(local-file) 파일명을 입력하세요: put <파일>', 'e'); return; }
+      out(`local: ${fname} remote: ${fname}\n200 PORT command successful.\n150 Opening BINARY mode data connection.\n226 Transfer complete.\n${Math.floor(800 + Math.random() * 400)} bytes sent` + edu('\n\n💡 FTP(File Transfer Protocol)는 파일 전송 프로토콜이에요.\n   put 명령으로 로컬 파일을 원격 서버에 업로드합니다.\n   FTP는 평문 전송이라 패킷 캡처에 취약 — 실무에선 SFTP/SCP를 쓰세요.'), 'g');
+      M.ftpUploaded = true;
+      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      return;
+    }
+    if (fc.startsWith('get')) { out('550 Permission denied.', 'e'); return; }
+    out('?Invalid command', 'e'); return;
+  }
+  const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -1198,17 +1488,36 @@ function execExt(cmd) {
       out(`nmap: NSE 스크립트 '${scriptM[1]}' — 훈련 환경 지원 스크립트:\n  x11-access  — X11 서버 인증 확인 (nmap --script=x11-access -p 6000 ubuntu-arena)`, 'e');
       return;
     }
-    const hdr = `Starting Nmap scan of ${t} (${M.targetIP})\nPORT      STATE     SERVICE`;
+    const hdr = `Starting Nmap scan of ${t} (${M.targetIP})` + edu(' [Active Scan — 대상에 패킷을 전송합니다]') + `\nPORT      STATE     SERVICE`;
     const rows = M.targetPorts.map(p => `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`);
+    const portCat = pp => pp <= 1023 ? 'Well-known' : pp <= 49151 ? 'Registered' : 'Dynamic';
     let footer = `\nNmap done: 1 IP address (1 host up) scanned`;
     if (M.diff.key === 'hard') footer = `\n\n⚠ IDS/IPS 감지: Snort alert — 포트 스캔 탐지됨 (trace +2)` + footer;
+    footer += edu('\n\n💡 포트 분류:\n   Well-known (0~1023): 표준 서비스 (SSH 22, HTTP 80, FTP 21 등). root 권한 필요.\n   Registered (1024~49151): 등록된 애플리케이션 포트 (MySQL 3306, NFS 2049 등).\n   Dynamic (49152~65535): 임시/사설 포트. 클라이언트가 자동 할당.\n   현재 열린 포트: ' + M.targetPorts.filter(p => p.state === 'open').map(p => p.port + '(' + portCat(p.port) + ')').join(', '));
     out(hdr + '\n' + rows.join('\n') + footer, 'g');
     if (M.diff.key === 'hard') noise(2);
     M.nmapDone = true; redGoal(0);
   }
   else if (c === 'curl') {
-    const url = arg.replace(/^['"]|['"]$/g, '').trim();
+    const rawArg = arg;
+    const hasData = rawArg.match(/-d\s+"([^"]+)"/) || rawArg.match(/-d\s+'([^']+)'/) || rawArg.match(/-d\s+(\S+)/);
+    const url = rawArg.replace(/-d\s+"[^"]*"\s*/g, '').replace(/-d\s+'[^']*'\s*/g, '').replace(/-d\s+\S+\s*/g, '').replace(/-[XH]\s+\S+\s*/g, '').replace(/^['"]|['"]$/g, '').trim();
     if (!url) return out('curl: URL을 적어주세요 (예: curl http://ubuntu-arena/)', 'e');
+    if (hasData && M.sqliData && M.attackPath === 'sqli_login') {
+      const postBody = hasData[1];
+      const isSqli = /['"]?\s*(OR|or)\s+\d+=\d+/.test(postBody) || /['"]?\s*--/.test(postBody) || /union\s+select/i.test(postBody);
+      if (url.includes('/login')) {
+        if (isSqli) {
+          const sd = M.sqliData;
+          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>로그인 성공!</h1>\n<p>환영합니다, admin</p>\n<pre>── ${sd.dbName} 사용자 테이블 덤프 ──\n${sd.cols.join(' | ')}\n${'─'.repeat(50)}\n${sd.users.map(u => sd.cols.map(col => u[col]).join(' | ')).join('\n')}\n</pre>` + edu(`\n\n💡 SQL Injection — ' OR 1=1 -- 패턴:\n   WHERE user='' OR 1=1 --' AND pass='…'\n   OR 1=1은 항상 참 → 모든 행이 반환 → 첫 번째 사용자(admin)로 로그인\n   -- 이후는 주석 처리 → 비밀번호 검증을 건너뜀\n   대책: Prepared Statement(매개변수 바인딩), WAF, 입력 검증.`), 'g');
+          M.sqliDone = true;
+          if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+          return;
+        }
+        out(`HTTP/1.1 401 Unauthorized\n\n<h1>로그인 실패</h1><p>사용자 이름 또는 비밀번호가 올바르지 않습니다.</p>` + edu('\n\n💡 일반적인 로그인 실패에요. SQL Injection을 시도해 보세요:\n   curl -d "user=\' OR 1=1 --&pass=x" http://ubuntu-arena/login'), 'w');
+        return;
+      }
+    }
     const page = M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'];
     if (!page) { out(`curl: (7) Failed to connect to ${url} — 404 Not Found`, 'e'); return; }
     out(page.body);
@@ -1333,7 +1642,9 @@ function execExt(cmd) {
   }
   else if (c === 'netdiscover') {
     const rm = arg.match(/-r\s+(\S+)/), range = rm ? rm[1] : '10.66.0.0/16';
-    out(`Currently scanning: ${range}   |   Screen View: Unique Hosts\n\n   IP            At MAC Address     Count  Len   Vendor\n -------------------------------------------------------------\n   10.66.0.1     02:42:0a:42:00:01    3    180   (gateway)\n   ${M.targetIP}  02:42:0a:42:01:64    2    120   (ubuntu-arena)\n   10.66.0.5     02:42:0a:42:00:05    1     60   (monitoring)` + edu('\n\n💡 netdiscover는 ARP 요청으로 같은 서브넷의 호스트를 발견하는 도구예요.\n   nmap처럼 포트를 스캔하지 않아 IDS에 잘 걸리지 않고,\n   -p (passive) 모드면 ARP 수신만으로 완전 무소음 정찰이 됩니다.'), 'g');
+    const passive = arg.includes('-p');
+    out(`${passive ? '[Passive Mode] ARP 패킷을 수신만 합니다 — 완전 무소음 정찰' : '[Active Mode] ARP 요청을 전송합니다 — IDS 탐지 가능'}\nCurrently scanning: ${range}   |   Screen View: Unique Hosts\n\n   IP            At MAC Address     Count  Len   Vendor\n -------------------------------------------------------------\n   10.66.0.1     02:42:0a:42:00:01    3    180   (gateway)\n   ${M.targetIP}  02:42:0a:42:01:64    2    120   (ubuntu-arena)\n   10.66.0.5     02:42:0a:42:00:05    1     60   (monitoring)` + edu(`\n\n💡 netdiscover는 ARP 기반 호스트 발견 도구예요.\n   ${passive ? '🔇 Passive Mode (-p): ARP 수신만 → IDS에 탐지되지 않는 완전 무소음 정찰!' : '📡 Active Mode (기본): ARP 요청 전송 → IDS에 탐지될 수 있어요.'}\n   수동 정찰(Passive): tcpdump, netdiscover -p, wireshark — 트래픽 수신만\n   능동 정찰(Active): nmap, nikto, gobuster — 패킷 전송 → 탐지 위험\n   공격자는 수동→능동 순서가 기본. 방어자는 양쪽 모두 감시!`), 'g');
+    if (!passive && M.diff.key === 'hard') noise(1);
   }
   else if (c === 'masscan') {
     const t = arg.replace(/-p\S*\s*/, '').replace(/--rate\s*\d+\s*/, '').trim();
@@ -1458,9 +1769,25 @@ function execExt(cmd) {
     out(`_______________________________________________________________\n        __          _______   _____\n        \\ \\        / /  __ \\ / ____|\n         \\ \\  /\\  / /| |__) | (___   ___  __ _ _ __\n          \\ \\/  \\/ / |  ___/ \\___ \\ / __|/ _\` | '_ \\\n           \\  /\\  /  | |     ____) | (__| (_| | | | |\n            \\/  \\/   |_|    |_____/ \\___|\\__,_|_| |_|\n\n[+] URL: ${t}\n[+] Interesting finding(s):\n[!] The WordPress site was not detected at this URL.\n[i] 이 서버는 WordPress를 사용하지 않습니다. nikto나 gobuster를 대신 써 보세요.`, 'w');
   }
   else if (c === 'sqlmap') {
-    const um = arg.match(/-u\s+(\S+)/), t = um ? um[1] : arg.trim();
+    const um = arg.match(/-u\s+["']?(\S+?)["']?(?:\s|$)/), t = um ? um[1] : arg.replace(/--\S+/g, '').trim();
     if (!t) return out('sqlmap: 사용법 — sqlmap -u <url> --dbs', 'e');
-    out(`        ___\n       __H__\n ___ ___[']_____ ___ ___  {1.7.12}\n|_ -| . [']     | .'| . |\n|___|_  [.]_|_|_|__,|  _|\n      |_|V...       |_|\n\n[*] starting at ${new Date().toTimeString().slice(0,8)}\n[INFO] testing connection to the target URL\n[WARNING] ${t} does not seem to be injectable\n[INFO] 이 URL에서는 SQL injection 취약점이 발견되지 않았습니다.\n[*] 다른 접근 경로(nikto, gobuster)를 시도해 보세요.`, 'w');
+    const banner = `        ___\n       __H__\n ___ ___[']_____ ___ ___  {1.7.12}\n|_ -| . [']     | .'| . |\n|___|_  [.]_|_|_|__,|  _|\n      |_|V...       |_|\n\n[*] starting at ${new Date().toTimeString().slice(0,8)}`;
+    if (M.attackPath === 'sqli_union' && M.sqliData && (t.includes('/search') || t.includes('q='))) {
+      const sd = M.sqliData;
+      if (arg.includes('--dump') || arg.includes('-D')) {
+        out(banner + `\n[INFO] fetching columns for table '${sd.table}' in database '${sd.dbName}'\n[INFO] fetching entries for table '${sd.table}' in database '${sd.dbName}'\nDatabase: ${sd.dbName}\nTable: ${sd.table}\n[${sd.cols.length} columns]\n${'─'.repeat(60)}\n| ${sd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${sd.users.map(u => '| ' + sd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}` + edu(`\n\n💡 UNION SQL Injection + sqlmap:\n   sqlmap은 UNION SELECT의 컬럼 수를 자동으로 맞추고,\n   information_schema에서 테이블·컬럼 구조를 파악한 뒤 데이터를 추출해요.\n   대책: Prepared Statement, ORM, WAF, DB 계정 최소 권한.`), 'g');
+        M.sqliDone = true;
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      } else if (arg.includes('--tables') || arg.includes('-T')) {
+        out(banner + `\n[INFO] testing connection to the target URL\n[INFO] the back-end DBMS is MySQL\nback-end DBMS: MySQL >= 5.0\n[INFO] fetching tables for database: '${sd.dbName}'\nDatabase: ${sd.dbName}\n[3 tables]\n+──────────────+\n| ${sd.table.padEnd(12)} |\n| sessions     |\n| config       |\n+──────────────+\n\n[*] 다음: sqlmap -u "${t}" -D ${sd.dbName} -T ${sd.table} --dump`, 'g');
+        M.sqlmapStage = 2;
+      } else {
+        out(banner + `\n[INFO] testing connection to the target URL\n[INFO] testing 'AND boolean-based blind'\n[INFO] testing 'UNION query'\n[INFO] target URL appears to be UNION injectable with 4 columns\n[INFO] the back-end DBMS is MySQL\nback-end DBMS: MySQL >= 5.0\n\navailable databases [2]:\n[*] ${sd.dbName}\n[*] information_schema\n\n[*] 다음: sqlmap -u "${t}" -D ${sd.dbName} --tables`, 'g');
+        M.sqlmapStage = 1;
+      }
+    } else {
+      out(banner + `\n[INFO] testing connection to the target URL\n[WARNING] ${t} does not seem to be injectable\n[INFO] 이 URL에서는 SQL injection 취약점이 발견되지 않았습니다.\n[*] 다른 접근 경로(nikto, gobuster)를 시도해 보세요.`, 'w');
+    }
   }
   // ── 비밀번호 크래킹 도구 ──
   else if (c === 'john') {
@@ -1503,9 +1830,37 @@ function execExt(cmd) {
   else if (c === 'ftp') {
     const t = arg.trim();
     if (!t) return out('ftp: 사용법 — ftp <대상>', 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`ftp: connect: ${t} — Name or service not known`, 'e');
     const hasFTP = M.targetPorts.some(p => p.port === 21);
-    if (hasFTP) out(`Connected to ${t}.\n220 (vsFTPd 3.0.5)\nName: anonymous\n331 Please specify the password.\nPassword:\n530 Login incorrect.\nLogin failed.`, 'w');
-    else out(`ftp: connect: ${t} — Connection refused (21/tcp 닫힘).\nnmap으로 열린 포트를 확인하세요.`, 'e');
+    if (!hasFTP) { out(`ftp: connect: ${t} — Connection refused (21/tcp 닫힘).\nnmap으로 열린 포트를 확인하세요.`, 'e'); return; }
+    out(`Connected to ${t}.\n220 (vsFTPd 3.0.5)`, 'g');
+    askPw(`Name (${t}:kali): `, uname => {
+      if (!uname) uname = 'kali';
+      out(`331 Please specify the password.`);
+      askPw('Password: ', pw => {
+        if (uname === M.sshUser && pw === M.sshPw) {
+          out(`230 Login successful.\nRemote system type is UNIX.\nUsing binary mode to transfer files.` + edu('\n\n💡 FTP 로그인 성공! 이제 put <파일> 으로 파일을 업로드하세요.\n   quit 으로 FTP를 종료합니다.'), 'g');
+          M.ftpMode = true; setPrompt();
+        } else {
+          out('530 Login incorrect.\nLogin failed.', 'e');
+          noise(3);
+        }
+      });
+    });
+  }
+  else if (c === 'mongo' || c === 'mongosh') {
+    const hm = arg.match(/--host\s+(\S+)/);
+    const t = hm ? hm[1] : arg.replace(/--\S+/g, '').trim();
+    if (!t) return out(`${c}: 사용법 — ${c} --host <대상>`, 'e');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`${c}: connect failed: ${t} — host not found`, 'e');
+    const hasMongo = M.targetPorts.some(p => p.port === 27017 && p.state === 'open');
+    if (!hasMongo) { out(`${c}: connect failed: ${t}:27017 — Connection refused\nnmap으로 열린 포트를 확인하세요.`, 'e'); return; }
+    if (M.nosqlData) {
+      out(`MongoDB shell version v5.0.21\nconnecting to: mongodb://${t}:27017\nImplicit session: session { "id" : UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890") }\nMongoDB server version: 5.0.21\n\n> ` + edu('\n\n💡 MongoDB에 인증 없이 접속됐어요! (NoAuth)\n   show dbs → 데이터베이스 목록 확인\n   use <db> → 데이터베이스 선택\n   show collections → 컬렉션 목록\n   db.users.find() → 사용자 데이터 조회'), 'g');
+      M.mongoMode = true; setPrompt();
+    } else {
+      out(`${c}: connect failed: authentication required\n이 서버의 MongoDB는 인증이 활성화되어 있습니다.`, 'w');
+    }
   }
   else if (c === 'nc' || c === 'netcat' || c === 'ncat') {
     const pm = arg.match(/-p\s+(\d+)/);
@@ -1584,7 +1939,7 @@ function execExt(cmd) {
     const im = arg.match(/-i\s+(\S+)/), iface = im ? im[1] : 'eth0';
     const ts = new Date().toTimeString().slice(0, 8);
     const sp = 50000 + Math.floor(Math.random() * 15000);
-    out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel` + edu('\n\n💡 tcpdump는 네트워크 패킷 캡처의 기본 도구예요.\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.'), 'g');
+    out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel` + edu('\n\n💡 tcpdump는 수동 정찰(Passive Recon)의 대표 도구예요.\n   🔇 패킷을 수신만 하므로 IDS에 탐지되지 않아요!\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.'), 'g');
   }
   // ── X11 공격 체인 ──
   else if (c === 'xwd') {
@@ -1643,10 +1998,14 @@ function execExt(cmd) {
     }
     const user = M.sshUser || 'ops';
     const hasKeySent = M.x11KeysSent;
-    const screenContent = hasKeySent ?
-      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ ${M.x11KeysSent.trim().split('\n').pop().replace('↵', '')}    │\n│    root:x:0:0:root:/root:/bin/bash            │\n│    ${user}:x:1000:1000::/home/${user}:/bin/bash  │\n│    www-data:x:33:33:www-data:/var/www          │` :
-      `│  ● Terminal (bash)                           │\n│    ${user}@ubuntu-arena:~$ _                    │\n│                                               │\n│  ● Firefox — http://localhost/admin            │\n│  ● Files: /home/${user}/                        │`;
-    out(`feh: displaying ${fname} (1920×1080)\n\n┌────────────────────────────────────────────────┐\n│  🖥️  타겟 화면 캡처                             │\n├────────────────────────────────────────────────┤\n${screenContent}\n│                                               │\n│  📋 Desktop: backup.sh  notes.txt  .ssh/      │\n└────────────────────────────────────────────────┘` + edu(`\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`), 'g');
+    const dataUrl = drawFehScreen(user, hasKeySent);
+    const eduMsg = edu(`\n\n💡 타겟의 현재 화면을 캡처했습니다!\n   ${hasKeySent ? 'xdotool로 보낸 명령의 실행 결과가 보여요.' : '터미널·브라우저·파일 관리자가 보이네요.'}\n   xdotool로 명령을 보내고 다시 캡처하면 그 결과도 볼 수 있어요.`);
+    const o = byId('tout');
+    const caption = `  📐 1920×1080  24-bit  |  ${hasKeySent ? 'xdotool 명령 실행 후 재캡처' : '초기 화면'}`;
+    o.insertAdjacentHTML('beforeend', line(esc(`feh: displaying ${fname} (1920×1080)`), 'g')
+      + `<img src="${dataUrl}" alt="X11 screen capture" style="display:block;width:100%;max-width:480px;border-radius:6px;margin:4px 0 6px;border:1px solid #414868;cursor:zoom-in" onclick="this.style.maxWidth=this.style.maxWidth==='480px'?'100%':'480px'">\n`
+      + line(esc(caption), 'g') + (eduMsg ? line(esc(eduMsg.slice(2)), 'g') : ''));
+    o.scrollTop = o.scrollHeight;
   }
   else if (c === 'apt') {
     const instM = arg.match(/install\s+(.+)/);
@@ -1663,19 +2022,66 @@ function execExt(cmd) {
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
+  const envM = cmd.match(/^([A-Z_]+=\S+\s+)+(.+)$/);
+  if (envM) { const realCmd = envM[2]; const envStr = cmd.slice(0, cmd.indexOf(realCmd)).trim(); M._envVars = envStr; cmd = realCmd; }
+  else { M._envVars = null; }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/(local\/)?)?bin\//, '');
   const out = (s, cls) => tprint(s, cls);
-  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> [-perm -4000]\n내 정보 : whoami · id · groups · history · clear\n시스템  : ps aux · env · uname -a · hostname · df -h · mount · last · w\n파일    : stat <file> · file <file> · strings <file> · base64 <file> · getfacl <file>\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n스케줄  : crontab -l\n컨테이너: docker ps · docker run -v /host:/mnt alpine cat /mnt/<file>\n스캐너  : linpeas · linenum\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
+  if (M.mysqlMode) {
+    const mc = cmd.trim(), mcl = mc.toLowerCase().replace(/;\s*$/, '');
+    if (mcl === 'quit' || mcl === 'exit') { M.mysqlMode = false; out('Bye', 'g'); setPrompt(); return; }
+    if (mcl === 'show grants' || mcl === 'show grants for current_user()') {
+      out(`+---------------------------------------------------+\n| Grants for root@localhost                         |\n+---------------------------------------------------+\n| GRANT ALL PRIVILEGES ON *.* TO 'root'@'localhost' |\n| WITH GRANT OPTION                                 |\n+---------------------------------------------------+` + edu('\n\n💡 ALL PRIVILEGES = DBA 최고 권한.\n   FILE 권한으로 파일시스템에 접근하고,\n   INSERT 권한으로 UDF를 plugin_dir에 생성할 수 있어요.'), 'g'); return;
+    }
+    if (mcl === 'show databases') {
+      const dbName = M.def.org ? M.def.org.replace(/\s/g, '_').toLowerCase() + '_db' : 'app_db';
+      out(`+--------------------+\n| Database           |\n+--------------------+\n| information_schema |\n| ${dbName.padEnd(18)} |\n| mysql              |\n| performance_schema |\n+--------------------+`, 'g'); return;
+    }
+    if (mcl.startsWith('use ')) { out(`Database changed`, 'g'); return; }
+    if (mcl === 'show tables') { out(`+----------------+\n| Tables_in_db   |\n+----------------+\n| users          |\n| sessions       |\n| config         |\n+----------------+`, 'g'); return; }
+    if (mcl.includes('select') && mcl.includes('from') && mcl.includes('user')) {
+      out(`+----+----------+-------------------+\n| id | username | password          |\n+----+----------+-------------------+\n|  1 | admin    | admin_secure!2024 |\n|  2 | app      | app_readonly_pw   |\n+----+----------+-------------------+`, 'g'); return;
+    }
+    if (mcl.includes('show variables') && mcl.includes('plugin_dir')) {
+      out(`+---------------+------------------------+\n| Variable_name | Value                  |\n+---------------+------------------------+\n| plugin_dir    | /usr/lib/mysql/plugin/ |\n+---------------+------------------------+`, 'g'); return;
+    }
+    if (mcl.includes('create function') && mcl.includes('sys_exec')) {
+      out(`Query OK, 0 rows affected` + edu('\n\n💡 UDF(User Defined Function) 생성 완료!\n   sys_exec()로 MySQL 프로세스(root) 권한으로 OS 명령을 실행할 수 있어요.\n   DB 침투 8단계 중 7단계(UDF로 임의 코드 실행)에 해당해요.\n   대책: plugin_dir 쓰기 권한 제거, DB 계정 최소 권한.'), 'g');
+      M.udfLoaded = true; return;
+    }
+    if (mcl.includes('sys_exec') && M.udfLoaded) {
+      const cmdMatch = mc.match(/sys_exec\s*\(\s*['"](.+?)['"]\s*\)/i);
+      if (cmdMatch) {
+        const osCmd = cmdMatch[1];
+        if (osCmd.includes('chmod') && osCmd.includes('/root/flag.txt')) {
+          const fn = resolve('/root/flag.txt');
+          if (fn) { fn.read = 'all'; }
+          out(`+---------------------------+\n| sys_exec('${osCmd}') |\n+---------------------------+\n|                         0 |\n+---------------------------+` + edu('\n\n💡 sys_exec()로 OS 명령 실행 성공!\n   MySQL이 root로 실행 중이라 chmod가 root 권한으로 적용됐어요.\n   DB 침투 8단계 중 8단계(호스트 권한 상승)에 해당해요.\n   이제 exit로 mysql을 나간 뒤 cat /root/flag.txt 로 플래그를 읽으세요.'), 'g');
+          const flawGoal = M.def.extPhase ? 3 : 2;
+          if (M.goal <= flawGoal) redGoal(flawGoal);
+        } else if (osCmd.includes('chmod') && osCmd.includes('/etc/shadow')) {
+          out(`+---------------------------+\n| sys_exec('${osCmd}') |\n+---------------------------+\n|                         0 |\n+---------------------------+`, 'g');
+        } else {
+          out(`+------------------+\n| sys_exec('${osCmd}') |\n+------------------+\n|                0 |\n+------------------+`, 'g');
+        }
+      } else { out('ERROR 1305 (42000): FUNCTION sys_exec does not exist', 'e'); }
+      return;
+    }
+    if (mcl.includes('sys_exec') && !M.udfLoaded) { out('ERROR 1305 (42000): FUNCTION sys_exec does not exist' + edu('\n\n💡 sys_exec UDF가 아직 생성되지 않았어요.\n   CREATE FUNCTION sys_exec RETURNS INTEGER SONAME \'lib_mysqludf_sys.so\'; 로 먼저 생성하세요.'), 'e'); return; }
+    if (mcl.includes('select')) { out('+-------+\n| 1     |\n+-------+', 'g'); return; }
+    out('ERROR 1064 (42000): You have an error in your SQL syntax', 'e'); return;
+  }
+  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> [-perm -4000]\n내 정보 : whoami · id · groups · history · clear\n시스템  : ps aux · env · uname -a · hostname · df -h · mount · last · w\n파일    : stat <file> · file <file> · strings <file> · base64 <file> · getfacl <file>\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n스케줄  : crontab -l\n컨테이너: docker ps · docker run -v /host:/mnt alpine cat /mnt/<file>\nDB      : mysql -u <user> -p<비밀번호>  (MySQL 접속)\n스캐너  : linpeas · linenum\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'pwd') out(M.pwd);
   else if (c === 'whoami') out(M.user);
-  else if (c === 'id') { const u = M.user, uid = u === 'root' ? 0 : 1000, dk = M.def.users[u] && M.def.users[u].docker; out(`uid=${uid}(${u}) gid=${uid}(${u})` + (dk ? ' groups=' + uid + '(' + u + '),999(docker)' : '')); }
+  else if (c === 'id') { const u = M.user, uid = u === 'root' ? 0 : 1000, dk = M.def.users[u] && M.def.users[u].docker, ck = M.def.users[u] && M.def.users[u].cron; const grps = []; if (dk) grps.push('999(docker)'); if (ck) grps.push('16(cron)'); out(`uid=${uid}(${u}) gid=${uid}(${u})` + (grps.length ? ' groups=' + uid + '(' + u + '),' + grps.join(',') : '')); }
   else if (c === 'history') out(M.hist.map((h, i) => `  ${i + 1}  ${h}`).join('\n'));
   else if (c === 'ls') { const p = abspath(rest.find(x => !x.startsWith('-')) || '.'); const n = resolve(p); if (!n) out(`ls: ${p}: 그런 파일이나 디렉터리가 없습니다`, 'e'); else if (n.t === 'f') out(p.split('/').pop()); else { const fl = rest.filter(x => x.startsWith('-')).join(''); const la = fl.includes('a'); const names = Object.keys(n.children || {}).filter(nm => la || !nm.startsWith('.')); out(fl.includes('l') ? names.map(nm => { const ch = n.children[nm]; const perm = ch.t === 'd' ? 'drwxr-xr-x' : ch.suid ? '-rwsr-xr-x' : ch.writable ? '-rwxrwxrwx' : '-rw-r--r--'; return `${perm} ${ch.own || 'root'}\t${nm}`; }).join('\n') : (names.join('  ') || '')); } }
   else if (c === 'cd') { const p = abspath(arg || '~'); const n = resolve(p); if (!n) out(`cd: ${arg}: 그런 디렉터리가 없습니다`, 'e'); else if (n.t !== 'd') out(`cd: ${arg}: 디렉터리가 아닙니다`, 'e'); else { M.pwd = p; setPrompt(); if (!byId('winFiles').hidden) { byId('fview').hidden = true; renderFiles(M.pwd); } } }
   else if (c === 'cat') { if (!arg) return out('cat: 읽을 파일을 적어주세요 (예: cat notes.txt)', 'e'); const p = abspath(arg); const n = resolve(p); if (!n) out(`cat: ${arg}: 그런 파일이 없습니다`, 'e'); else if (n.t !== 'f') out(`cat: ${arg}: 디렉터리입니다 — ls 로 안을 보세요`, 'e'); else if (!canRead(n)) { out(`cat: ${arg}: 허가 거부 (permission denied) — 지금은 ${M.user}`, 'e'); noise(4); } else { out(n.content); onRead(p, n); } }
   else if (c === 'grep') { const pat = rest[0], fa = rest.slice(1).join(' '); if (!pat || !fa) return out('grep: 사용법 — grep <찾을 글자> <file>', 'e'); const fp = abspath(fa); const n = resolve(fp); if (!n || n.t !== 'f') out(`grep: ${fa}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('grep: 허가 거부', 'e'); noise(4); } else { const hit = n.content.split('\n').filter(l => l.includes(pat)); out(hit.join('\n') || ''); onRead(fp, n); } }
-  else if (c === 'find') { const base = abspath(rest[0] && !rest[0].startsWith('-') ? rest[0] : '.'); const nameI = rest.indexOf('-name'); const pat = nameI >= 0 ? (rest[nameI + 1] || '').replace(/[*"']/g, '') : null; const permI = rest.indexOf('-perm'); const perm = permI >= 0 ? rest[permI + 1] : null; const suidMode = perm === '-4000' || perm === '+4000' || perm === '/4000'; const res = []; (function walk(n, p) { if (!n) return; if (n.t === 'f') { if (suidMode) { if (n.suid) res.push(p); } else if (!pat || p.split('/').pop().includes(pat)) res.push(p); } else for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(resolve(base), base); out(res.join('\n') || ''); }
+  else if (c === 'find') { const base = abspath(rest[0] && !rest[0].startsWith('-') ? rest[0] : '.'); const nameI = rest.indexOf('-name'); const pat = nameI >= 0 ? (rest[nameI + 1] || '').replace(/[*"']/g, '') : null; const permI = rest.indexOf('-perm'); const perm = permI >= 0 ? rest[permI + 1] : null; const suidMode = perm === '-4000' || perm === '+4000' || perm === '/4000'; const wwMode = perm === '-002' || perm === '-o=w' || perm === '/002'; const res = []; (function walk(n, p) { if (!n) return; if (n.t === 'f') { if (suidMode) { if (n.suid) res.push(p); } else if (wwMode) { if (n.writable) res.push(p); } else if (!pat || p.split('/').pop().includes(pat)) res.push(p); } else for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(resolve(base), base); out(res.join('\n') || ''); }
   else if (c === 'touch') makeNode('touch', arg, false);
   else if (c === 'mkdir') makeNode('mkdir', rest.filter(x => !x.startsWith('-')).join(' '), true);
   else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
@@ -1699,11 +2105,11 @@ function exec(cmd) {
     const prevUser = M.user; M.user = 'root'; exec(sub); // 허용된 명령을 root 권한으로 그대로 실행
     if (M && M.user === 'root') { M.user = prevUser; setPrompt(); }
   }
-  else if (c === 'groups') { const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; out(u + (dk ? ' docker' : '')); }
-  else if (c === 'ps') { const lines = ['USER       PID  %CPU %MEM COMMAND', 'root         1   0.0  0.1 /sbin/init', 'root        42   0.0  0.2 /usr/sbin/sshd -D', 'root        78   0.0  0.1 /usr/sbin/cron -f', M.user + '     1024   0.0  0.1 -bash', M.user + '     1031   0.0  0.0 ps aux']; if (resolve('/var/run/docker.sock')) lines.splice(4, 0, 'root       123   0.1  1.2 /usr/bin/dockerd'); out(lines.join('\n')); }
-  else if (c === 'netstat' || c === 'ss') { out('State   Recv-Q  Send-Q  Local Address:Port  Peer Address:Port\nLISTEN  0       128     0.0.0.0:22           0.0.0.0:*\nLISTEN  0       128     0.0.0.0:80           0.0.0.0:*\nESTAB   0       0       10.0.0.5:22          10.0.0.1:48210'); }
+  else if (c === 'groups') { const u = M.user, dk = M.def.users[u] && M.def.users[u].docker, ck = M.def.users[u] && M.def.users[u].cron; out(u + (dk ? ' docker' : '') + (ck ? ' cron' : '')); }
+  else if (c === 'ps') { const lines = ['USER       PID  %CPU %MEM COMMAND', 'root         1   0.0  0.1 /sbin/init', 'root        42   0.0  0.2 /usr/sbin/sshd -D', 'root        78   0.0  0.1 /usr/sbin/cron -f', M.user + '     1024   0.0  0.1 -bash', M.user + '     1031   0.0  0.0 ps aux']; if (resolve('/var/run/docker.sock')) lines.splice(4, 0, 'root       123   0.1  1.2 /usr/bin/dockerd'); if (M.mysqlPw) lines.splice(4, 0, 'root       256   0.3  2.4 /usr/sbin/mysqld --user=root'); out(lines.join('\n')); }
+  else if (c === 'netstat' || c === 'ss') { out('State   Recv-Q  Send-Q  Local Address:Port  Peer Address:Port\nLISTEN  0       128     0.0.0.0:22           0.0.0.0:*\nLISTEN  0       128     0.0.0.0:80           0.0.0.0:*' + (M.mysqlPw ? '\nLISTEN  0       80      127.0.0.1:3306       0.0.0.0:*' : '') + '\nESTAB   0       0       10.0.0.5:22          10.0.0.1:48210'); }
   else if (c === 'env') { out('HOME=/home/' + M.user + '\nUSER=' + M.user + '\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nTERM=xterm-256color\nLANG=ko_KR.UTF-8'); }
-  else if (c === 'crontab') { if (rest[0] === '-l') { const sp = resolve('/var/spool/cron/crontabs/' + M.user); if (sp) out(sp.content); else { const rsp = resolve('/var/spool/cron/crontabs/root'); out(M.user === 'root' && rsp ? rsp.content : 'no crontab for ' + M.user); } } else out('crontab: 사용법 — crontab -l (현재 사용자의 cron 보기)', 'e'); }
+  else if (c === 'crontab') { if (rest[0] === '-l') { const sp = resolve('/var/spool/cron/crontabs/' + M.user); if (sp) out(sp.content); else { const rsp = resolve('/var/spool/cron/crontabs/root'); const ck = M.def.users[M.user] && M.def.users[M.user].cron; out((M.user === 'root' || ck) && rsp ? rsp.content : 'no crontab for ' + M.user); } } else out('crontab: 사용법 — crontab -l (현재 사용자의 cron 보기)', 'e'); }
   else if (c === 'uname') out('Linux ' + (M.hostname || 'ubuntu-arena') + ' 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux');
   else if (c === 'hostname') out(M.hostname || 'ubuntu-arena');
   else if (c === 'df') out('Filesystem     Size  Used Avail Use% Mounted on\n/dev/sda1       40G   12G   26G  32% /\ntmpfs          2.0G     0  2.0G   0% /tmp');
@@ -1717,8 +2123,94 @@ function exec(cmd) {
   else if (c === 'getfacl') { if (!arg) return out('getfacl: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`getfacl: ${arg}: 그런 파일이 없습니다`, 'e'); else { const o = n.own || 'root'; out(`# file: ${p}\n# owner: ${o}\n# group: ${o}\nuser::rw-\ngroup::r--\nother::${n.read === 'all' ? 'r--' : '---'}`); } }
   else if (c === 'ssh') { if (!M.pivot || !M.def.pivotData) return out('ssh: 명령을 찾을 수 없습니다. help 를 보세요.', 'e'); const mt = arg.match(/^(\S+)@(\S+)/); if (!mt) return out('ssh: 사용법 — ssh <user>@<host>', 'e'); const su = mt[1], sh = mt[2], pd = M.def.pivotData; if (sh !== pd.host && sh !== pd.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e'); if (su !== M.def.start.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey,password)`, 'e'); askPw(`${su}@${sh}'s password: `, pw => { if (pw === pd.sshPw) { enterPivot(); } else { out('Permission denied, please try again.', 'e'); noise(5); } }); }
   else if (c === 'docker') { if (!M.def.users[M.user] || !M.def.users[M.user].docker) { out('docker: 허가 거부 — docker 그룹에 속해 있지 않습니다', 'e'); noise(3); } else if (rest[0] === 'ps') out('CONTAINER ID  IMAGE   COMMAND  STATUS\n(실행 중인 컨테이너 없음)'); else if (rest[0] === 'images') out('REPOSITORY  TAG     IMAGE ID      SIZE\nalpine      latest  a24bb4013296  5.57MB'); else if (rest[0] === 'run' && arg.includes('-v') && arg.includes('/root')) { const catM = arg.match(/cat\s+([^\s]+)/); if (catM) { const mp = arg.match(/-v\s+(\S+):(\S+)/); if (mp) { const hostPath = mp[1], contPath = mp[2], target = (catM[1] || '').replace(contPath, hostPath); const n = resolve(target); if (n && n.t === 'f') { out(n.content); onRead(target, n, true); } else out(`cat: ${catM[1]}: No such file or directory`, 'e'); } else out('docker: 잘못된 볼륨 마운트 형식', 'e'); } else out('docker: run 에 실행할 명령을 적어주세요', 'e'); } else out('docker: 사용법 — docker ps · docker images · docker run -v <호스트경로>:<컨테이너경로> <이미지> <명령>', 'e'); }
+  else if (c === 'mysql') {
+    if (!M.mysqlPw) return out('mysql: 명령을 찾을 수 없습니다. 이 서버에는 MySQL이 설치되어 있지 않아요.', 'e');
+    const pMatch = cmd.match(/-p(\S+)/);
+    const hasU = cmd.includes('-u');
+    if (!hasU) return out('mysql: 사용법 — mysql -u root -p<비밀번호>', 'e');
+    if (pMatch) {
+      if (pMatch[1] === M.mysqlPw) { M.mysqlMode = true; out(`Welcome to the MySQL monitor.  Commands end with ;.\nServer version: 8.0.33-0ubuntu0.22.04.1 (Ubuntu)\n\nType 'help;' for help. Type '\\q' to quit.\n\nmysql>` + edu('\n\n💡 MySQL DBA(root)로 접속 성공!\n   SHOW GRANTS; 로 권한을 확인하고,\n   CREATE FUNCTION sys_exec 으로 UDF를 생성해 보세요.'), 'g'); setPrompt(); }
+      else { out('ERROR 1045 (28000): Access denied for user \'root\'@\'localhost\' (using password: YES)', 'e'); noise(5); }
+    } else {
+      askPw('Enter password: ', pw => {
+        if (pw === M.mysqlPw) { M.mysqlMode = true; out(`Welcome to the MySQL monitor.  Commands end with ;.\nServer version: 8.0.33-0ubuntu0.22.04.1 (Ubuntu)\n\nType 'help;' for help. Type '\\q' to quit.\n\nmysql>` + edu('\n\n💡 MySQL DBA(root)로 접속 성공!\n   SHOW GRANTS; 로 권한을 확인하고,\n   CREATE FUNCTION sys_exec 으로 UDF를 생성해 보세요.'), 'g'); setPrompt(); }
+        else { out('ERROR 1045 (28000): Access denied for user \'root\'@\'localhost\' (using password: YES)', 'e'); noise(5); }
+      });
+    }
+  }
   else if (c === 'viewer' || cmd.startsWith('/usr/local/bin/viewer')) { const viewArg = c === 'viewer' ? arg : rest.slice(rest.indexOf('viewer') + 1).join(' '); if (!viewArg) return out('viewer: 파일을 적어주세요', 'e'); const vn = resolve('/usr/local/bin/viewer'); if (!vn || !vn.suid) { out('viewer: 명령을 찾을 수 없습니다', 'e'); return; } const p = abspath(viewArg), n = resolve(p); if (!n || n.t !== 'f') out(`viewer: ${viewArg}: 그런 파일이 없습니다`, 'e'); else { out(n.content); onRead(p, n, true); } }
-  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScript = cronRoot.content.match(/\S+\.sh/); if (cronScript) { const sn = resolve(cronScript[0]); if (sn && sn.writable) lines.push('  ⚠ ' + cronScript[0] + ' — 쓰기 가능!'); } lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } out(lines.join('\n'), 'w'); }
+  else if (c === 'gunzip') {
+    if (!arg) return out('gunzip: 사용법 — gunzip <file.Z|file.gz>', 'e');
+    const p = abspath(arg), n = resolve(p);
+    if (!n || n.t !== 'f') return out(`gunzip: ${arg}: 그런 파일이 없습니다`, 'e');
+    if (!canRead(n)) return out('gunzip: 허가 거부', 'e');
+    if (!arg.endsWith('.Z') && !arg.endsWith('.gz')) return out(`gunzip: ${arg}: unknown suffix -- ignored`, 'e');
+    const base = arg.replace(/\.(Z|gz)$/, ''), baseName = base.split('/').pop();
+    const [dp, nm] = parentOf(p), dn = resolve(dp);
+    if (!dn) return out('gunzip: 대상 디렉터리를 찾을 수 없습니다', 'e');
+    const outName = nm.replace(/\.(Z|gz)$/, '');
+    delete dn.children[nm];
+    if (arg.includes('exp.tar')) {
+      dn.children[outName] = F(n.own || M.user, 'all', '(tar archive — tar -xvf 로 풀기)');
+    } else {
+      dn.children[outName] = F(n.own || M.user, 'all', n.content.replace(/\(compressed.*?\)/, '(decompressed)'));
+    }
+    refreshFiles(); out(`gunzip: ${arg} → ${outName}`, 'g');
+  }
+  else if (c === 'tar') {
+    const flags = rest.filter(x => x.startsWith('-')).join('');
+    const files = rest.filter(x => !x.startsWith('-'));
+    if (!files.length) return out('tar: 사용법 — tar -xvf <archive.tar>', 'e');
+    const fname = files[0], p = abspath(fname), n = resolve(p);
+    if (!n || n.t !== 'f') return out(`tar: ${fname}: 그런 파일이 없습니다`, 'e');
+    if (!canRead(n)) return out('tar: 허가 거부', 'e');
+    if (flags.includes('x')) {
+      const [dp] = parentOf(p), dn = resolve(dp);
+      if (!dn) return out('tar: 대상 디렉터리를 찾을 수 없습니다', 'e');
+      if (fname.includes('exp.tar') || fname.includes('exp')) {
+        dn.children['exp.x'] = F(M.user, 'all', '(EXTREMEPARR exploit binary — CVE-2017-3622)');
+        dn.children['exp.x'].executable = true;
+        dn.children['su.so.2.1011x'] = F(M.user, 'all', '(shared library for dtappgather exploit)');
+        const names = ['exp.x', 'su.so.2.1011x'];
+        refreshFiles(); out(names.join('\n'), 'g');
+      } else { out('tar: 아카이브에서 추출할 내용이 없습니다', 'w'); }
+    } else { out('tar: 사용법 — tar -xvf <archive.tar> (추출)', 'e'); }
+  }
+  else if (c === 'mv') {
+    if (rest.length < 2) return out('mv: 사용법 — mv <원본> <대상>', 'e');
+    const src = rest[0], dst = rest[1], sp = abspath(src), sn = resolve(sp);
+    if (!sn) return out(`mv: '${src}': 그런 파일이 없습니다`, 'e');
+    const [sdp, snm] = parentOf(sp), sdn = resolve(sdp);
+    const dp = abspath(dst), [ddp, dnm] = parentOf(dp), ddn = resolve(ddp);
+    if (!ddn) return out(`mv: '${dst}': 대상 디렉터리를 찾을 수 없습니다`, 'e');
+    const dn2 = resolve(dp);
+    const targetName = (dn2 && dn2.t === 'd') ? snm : dnm;
+    const targetDir = (dn2 && dn2.t === 'd') ? dn2 : ddn;
+    targetDir.children[targetName] = sn;
+    delete sdn.children[snm];
+    refreshFiles(); out('', 'g');
+  }
+  else if (c === 'chmod') {
+    if (rest.length < 2) return out('chmod: 사용법 — chmod <mode> <file>', 'e');
+    const mode = rest[0], target = rest.slice(1).join(' '), p = abspath(target), n = resolve(p);
+    if (!n) return out(`chmod: '${target}': 그런 파일이 없습니다`, 'e');
+    if (M.user !== 'root' && n.own !== M.user) return out('chmod: 허가 거부 — 파일 소유자만 변경 가능', 'e');
+    if (mode === '+x' || mode === '755' || mode === '777') { n.executable = true; }
+    out('', 'g');
+  }
+  else if (c === './exp.x' || c === 'exp.x' || (c === '.' && rest[0] === './exp.x')) {
+    const expNode = resolve(abspath('exp.x'));
+    if (!expNode) return out('./exp.x: 그런 파일이 없습니다. Desktop 폴더에서 압축을 풀었는지 확인하세요.', 'e');
+    const soNode = resolve(abspath('su.so.2'));
+    if (!soNode) return out('exp.x: su.so.2 not found — mv su.so.2.1011x su.so.2 를 먼저 실행하세요.', 'e');
+    const hasAT = M._envVars && M._envVars.includes('AT=1');
+    if (!hasAT) return out('exp.x: AT 환경변수가 필요합니다.\n사용법: AT=1 ./exp.x' + edu('\n\n💡 AT=1은 anti-forensic 모드 활성화예요.\n   EXTREMEPARR은 익스플로잇 실행 후 흔적을 지우는 안티포렌식 기능을 내장하고 있어요.'), 'e');
+    out(`dtappgather — CVE-2017-3622 (Solaris 11 CDE)\n────────────────────────────────\n[*] Checking environment...\n[*] AT=1 — anti-forensic mode active\n[*] Loading su.so.2 (shared library hijack)...\n[*] Exploiting dtappgather SUID binary...\n[*] Directory traversal: /usr/dt/bin/dtappgather\n[*] Overwriting /usr/lib/secure/su.so.2\n[+] Spawning root shell...\n────────────────────────────────\n# whoami\nroot\n# id\nuid=0(root) gid=0(root)` + edu('\n\n💡 CVE-2017-3622 (EXTREMEPARR)\n   Solaris CDE의 dtappgather 바이너리는 SUID root로 실행되는데,\n   디렉터리 순회 취약점이 있어 su.so.2 공유 라이브러리를 덮어쓸 수 있어요.\n   chown 0:0 — uid 0은 root, gid 0은 root 그룹을 뜻합니다.\n   이로써 일반 사용자가 root 권한을 획득합니다.'), 'g');
+    M.ustack.push(M.user); M.user = 'root'; setPrompt(); refreshFiles();
+    const flawGoal = M.def.extPhase ? 3 : 2;
+    redGoal(flawGoal);
+  }
+  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScripts = [...cronRoot.content.matchAll(/\S+\.sh/g)]; cronScripts.forEach(m => { const sn = resolve(m[0]); if (sn && sn.writable) lines.push('  ⚠ ' + m[0] + ' — 쓰기 가능!'); else if (sn && sn.own === u) lines.push('  ⚠ ' + m[0] + ' — ' + u + ' 소유!'); }); lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } if (M.mysqlPw) { lines.push('╔═══════════════╗', '║ MySQL 서비스  ║ ← root로 실행 중!', '╚═══════════════╝'); lines.push('  /usr/sbin/mysqld running as root (pid 256)'); lines.push('  Config: /etc/mysql/app.cnf — ⚠ 평문 비밀번호 발견!'); lines.push(''); } out(lines.join('\n'), 'w'); }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경로
@@ -2017,6 +2509,32 @@ byId('recvBtn').addEventListener('click', () => { byId('lobby').hidden = true; b
 byId('cForm').addEventListener('submit', e => { e.preventDefault(); const ch = unpackChallenge(byId('cIn').value); if (!ch) { byId('cMsg').textContent = '코드가 올바르지 않아요. 9자리를 다시 확인해 주세요.'; SFX.err(); return; } byId('recv').hidden = true; startChallenge(ch); });
 byId('cClose').addEventListener('click', () => { byId('recv').hidden = true; openLobby(); });
 byId('trophyX').addEventListener('click', () => byId('trophyModal').hidden = true);
+
+/* ───────── 킬체인 해설집 ───────── */
+function renderGuide(tab) {
+  const src = tab === 'ext' ? KC_EXT : KC_FLAW;
+  const atkMap = tab === 'ext' ? null : FLAW_TECH;
+  byId('guideBody').innerHTML = Object.entries(src).map(([k, v]) => {
+    const atkKeys = v.atk || (atkMap && atkMap[k] ? [atkMap[k]] : []);
+    const atkHtml = atkKeys.map(a => ATTACK[a] ? `<span class="gk-atk">${esc(ATTACK[a].id)} ${esc(ATTACK[a].nm)}</span>` : '').join(' ');
+    const codexK = tab === 'flaw' && FLAWS[k] ? FLAWS[k].codex : null;
+    const codexHtml = codexK && CODEX[codexK] ? `<div class="gk-codex"><b>📚 ${esc(CODEX[codexK].nm)}</b> — ${esc(CODEX[codexK].c)}</div>` : '';
+    return `<details class="gk-card"><summary class="gk-head"><span class="gk-nm">${esc(v.nm)}</span>${atkHtml ? `<span class="gk-atks">${atkHtml}</span>` : ''}</summary>`
+      + `<div class="gk-inner"><div class="gk-col"><h4 class="gk-r">🗡️ 공격 단계</h4><ol class="gk-steps">${v.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>`
+      + `<div class="gk-col"><h4 class="gk-b">🛡️ 방어 대책</h4><ol class="gk-defs">${v.def.map(d => `<li>${esc(d)}</li>`).join('')}</ol></div>`
+      + codexHtml
+      + `</div></details>`;
+  }).join('');
+}
+byId('guideBtn').addEventListener('click', () => {
+  byId('guideModal').querySelectorAll('.gtab').forEach(t => t.classList.toggle('on', t.dataset.gt === 'ext'));
+  renderGuide('ext'); byId('guideModal').hidden = false;
+});
+byId('guideModal').querySelectorAll('.gtab').forEach(t => t.addEventListener('click', () => {
+  byId('guideModal').querySelectorAll('.gtab').forEach(b => b.classList.toggle('on', b === t));
+  renderGuide(t.dataset.gt); SFX.blip();
+}));
+byId('guideX').addEventListener('click', () => byId('guideModal').hidden = true);
 
 /* ───────── 온라인 대전 (PvP) ───────── */
 const PVP = { on: false, ws: null, role: null, side: null, code: null, peer: false, seed: null, opGoal: 0, opStage: 0 };

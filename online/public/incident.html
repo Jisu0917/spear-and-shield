@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/incident.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/incident.js" defer></script>
 </head>
@@ -96,13 +97,23 @@
   <div class="sheet lobby">
     <h2>작전을 고르세요</h2>
     <p class="sub">창은 보석까지의 길을 찾고, 방패는 그 길을 막아요. 쉬운 단계부터 차례로 열려요.</p>
+    <div class="announce" id="announce" hidden></div>
     <div class="cols">
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
       <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
-    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><span class="lf"><button class="pill" id="guideBtn" type="button">📖 킬체인 해설집</button><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></span></div>
   </div>
 </div>
+
+<!-- 경로 선택 -->
+<div class="modal" id="pathSel" hidden><div class="sheet pspanel">
+  <h2>공격 경로 선택</h2>
+  <p class="sub">랜덤 또는 원하는 킬체인을 골라 시작하세요.</p>
+  <div class="ps-sec"><h3>외부 공격 경로</h3><div class="ps-opts" id="psExt"></div></div>
+  <div class="ps-sec"><h3>내부 권한 상승</h3><div class="ps-opts" id="psFlaw"></div></div>
+  <div class="row"><button class="btn main" id="psGo" type="button">🎲 랜덤 시작</button><button class="btn" id="psBack" type="button">돌아가기</button></div>
+</div></div>
 
 <!-- 작전 브리핑 -->
 <div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="diffsel" id="diffSel"><span class="dlbl">난이도</span><div class="dopts" id="dOpts"></div><div class="dhint" id="dHint"></div></div><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
@@ -153,6 +164,7 @@
 <!-- 결과 / 보상 / 전리품 -->
 <div class="modal" id="result" hidden><div class="sheet rpanel"><div class="seal" id="rSeal"></div><h2 id="rTitle"></h2><p class="sub" id="rSub"></p><div class="stats" id="rStats"></div><div class="drops" id="rDrops"></div><div class="lesson" id="rLesson"></div><div class="chain" id="rChain" hidden></div><div class="aar" id="rAAR" hidden><h3>After-Action Review</h3><div id="aarBody"></div></div><div class="row"><button class="btn main" id="rNext" type="button"></button><button class="btn" id="rLobby" type="button">작전 선택</button><button class="btn" id="rShare" type="button" hidden>📋 결과 복사</button></div></div></div>
 <div class="modal" id="trophyModal" hidden><div class="sheet"><h2>🎖️ 전리품</h2><p class="sub" id="insightNote"></p><div class="shelf" id="items"></div><h3 style="margin:16px 0 6px">배운 것</h3><ul class="codexlist" id="codex"></ul><div class="row"><button class="btn" id="trophyX" type="button">닫기</button></div></div></div>
+<div class="modal" id="guideModal" hidden><div class="sheet guidepanel"><h2>📖 킬체인 해설집</h2><p class="sub">모든 공격 경로와 방어 대책을 한눈에 — 창이 진화하면 방패도 진화해요.</p><div class="guide-tabs"><button class="gtab on" data-gt="ext" type="button">🗡️ 외부 공격 경로</button><button class="gtab" data-gt="flaw" type="button">⬆️ 내부 권한 상승</button></div><div class="guide-body" id="guideBody"></div><div class="row"><button class="btn" id="guideX" type="button">닫기</button></div></div></div>
 <div class="modal" id="concept" hidden><div class="sheet cxpanel"><h2>🧠 복기 — 왜 뚫렸나?</h2><p class="sub" id="cxQ"></p><div class="cxopts" id="cxOpts"></div><div class="cxwhy" id="cxWhy"></div><div class="row"><button class="btn main" id="cxGo" type="button" hidden>보상 받기 ▶</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>
