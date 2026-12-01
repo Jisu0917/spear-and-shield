@@ -254,3 +254,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 }
 @media (max-width:480px){.top{gap:7px;padding:10px} .top .hud{display:none} #sound{margin-left:auto}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ── 공격 경로 선택 ── */
+.pspanel{max-width:540px}
+.ps-sec{margin:12px 0}
+.ps-sec h3{font-size:13px;color:var(--muted);margin-bottom:6px}
+.ps-opts{display:flex;flex-wrap:wrap;gap:6px}
+.ps-opts button{font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid #334;background:#181e28;color:var(--ink);cursor:pointer;transition:.15s}
+.ps-opts button:hover{border-color:var(--blue)}
+.ps-opts button.on{background:var(--blue);color:#0e131c;border-color:var(--blue);font-weight:700}

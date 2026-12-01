@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/incident.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/incident.js" defer></script>
 </head>
@@ -104,6 +105,15 @@
     <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button></div>
   </div>
 </div>
+
+<!-- 경로 선택 -->
+<div class="modal" id="pathSel" hidden><div class="sheet pspanel">
+  <h2>공격 경로 선택</h2>
+  <p class="sub">랜덤 또는 원하는 킬체인을 골라 시작하세요.</p>
+  <div class="ps-sec"><h3>외부 공격 경로</h3><div class="ps-opts" id="psExt"></div></div>
+  <div class="ps-sec"><h3>내부 권한 상승</h3><div class="ps-opts" id="psFlaw"></div></div>
+  <div class="row"><button class="btn main" id="psGo" type="button">🎲 랜덤 시작</button><button class="btn" id="psBack" type="button">돌아가기</button></div>
+</div></div>
 
 <!-- 작전 브리핑 -->
 <div class="modal" id="brief" hidden><div class="sheet bpanel"><div class="btag" id="bTag"></div><h2 id="bTitle"></h2><p class="btext" id="bText"></p><ul class="bhow" id="bHow"></ul><div class="diffsel" id="diffSel"><span class="dlbl">난이도</span><div class="dopts" id="dOpts"></div><div class="dhint" id="dHint"></div></div><div class="row"><button class="btn main" id="bGo" type="button">작전 개시 ▶</button><button class="btn" id="bBack" type="button">돌아가기</button></div></div></div>
