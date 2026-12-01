@@ -967,20 +967,15 @@ function renderAnnounce() {
   const el = byId('announce');
   if (!el || G.annDismissed) { if (el) el.hidden = true; return; }
   const chains = [
-    { name: 'X11 첩보', steps: ['nmap', 'x11-access', 'xwd', 'convert', 'feh', 'xspy'], icon: '🖥️' },
-    { name: 'SNMP 열거', steps: ['nmap', 'snmp-check', 'ewok', 'ssh'], icon: '📡' },
-    { name: 'NFS 탐색', steps: ['nmap', 'showmount', 'mount', 'cat creds', 'ssh'], icon: '💾' },
-    { name: 'Cron 지속성', steps: ['find -perm', 'crontab', 'echo >>', 'cat shadow'], icon: '⏰' },
-    { name: 'Solaris CDE (극상)', steps: ['nmap', 'ftp put', 'ssh', 'gunzip', 'tar', 'exp.x → root'], icon: '☀️' },
-    { name: 'SQLi 로그인 우회', steps: ['nmap', 'curl login', "' OR 1=1 --", 'DB 덤프', 'ssh'], icon: '💉' },
-    { name: 'UNION SQLi', steps: ['nmap', 'curl search', 'sqlmap --dbs', 'sqlmap --dump', 'ssh'], icon: '💉' },
-    { name: 'NoSQL 무인증', steps: ['nmap', 'mongo --host', 'show dbs', 'db.users.find()', 'ssh'], icon: '🍃' },
-    { name: 'MySQL UDF', steps: ['cat app.cnf', 'mysql -u root', 'CREATE FUNCTION sys_exec', "sys_exec('chmod')", 'cat flag.txt'], icon: '🗄️' },
+    { name: 'X11 첩보', icon: '🖥️' }, { name: 'SNMP 열거', icon: '📡' }, { name: 'NFS 탐색', icon: '💾' },
+    { name: 'Cron 지속성', icon: '⏰' }, { name: 'Solaris CDE (극상)', icon: '☀️' },
+    { name: 'SQLi 로그인 우회', icon: '💉' }, { name: 'UNION SQLi', icon: '💉' },
+    { name: 'NoSQL 무인증', icon: '🍃' }, { name: 'MySQL UDF', icon: '🗄️' },
   ];
   el.hidden = false;
   el.innerHTML = `<div class="ann-head"><span class="ann-badge">NEW</span><span class="ann-title">🗺️ 새로운 공격 경로 9종 + 경로 선택 기능!</span><button class="ann-x" type="button" aria-label="닫기">✕</button></div>`
     + `<div class="ann-body">무한 작전에서 🎲 랜덤 또는 원하는 킬체인을 선택해 경험하세요. SQL Injection, NoSQL 무인증 침투, Passive/Active 정찰 등!</div>`
-    + chains.map(ch => `<div class="ann-chain"><span style="font-size:13px">${ch.icon}</span><span class="ann-step" style="font-weight:700;color:var(--ink)">${ch.name}</span>${ch.steps.map((s, i) => `<span class="ann-arrow">→</span><span class="ann-step">${s}</span>`).join('')}</div>`).join('');
+    + `<div class="ann-chains">${chains.map(ch => `<span class="ann-tag">${ch.icon} ${ch.name}</span>`).join('')}</div>`;
   el.querySelector('.ann-x').onclick = () => { el.hidden = true; G.annDismissed = true; persist(); };
 }
 function renderLobby() {
