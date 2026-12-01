@@ -89,7 +89,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .prompt-top{color:var(--kali-green);line-height:1.4;white-space:nowrap;overflow:hidden}
 .prompt-row{display:flex;align-items:center;gap:0}
 .term .prompt{color:var(--kali-green);white-space:nowrap}
-.term input{flex:1;min-width:0;background:none;border:0;outline:0;color:#d3d7cf;font-family:var(--mono);font-size:13px;caret-color:var(--kali-green)}
+.term input{flex:1;min-width:0;background:none;border:0;outline:0;color:#d3d7cf;font-family:var(--mono);font-size:16px;caret-color:var(--kali-green)}
 .term header{background:#2d2d2d;border-bottom:1px solid #444;font-size:12.5px;color:#ccc}
 
 /* 네트워크 맵 */
