@@ -1,4 +1,4 @@
-<title>창과 방패 아레나</title>
+<title>창과 방패</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -125,16 +125,27 @@ button{font:inherit;color:inherit;cursor:pointer}
   box-shadow:0 10px 36px rgba(232,85,63,.45);transition:transform .15s,box-shadow .15s}
 .startbig:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 14px 44px rgba(242,179,61,.5)}
 .startbig svg{width:26px;height:26px}
-.tmenu{display:flex;flex-direction:column;gap:11px;width:min(430px,calc(100vw - 40px))}
+.tmenu{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(660px,calc(100vw - 32px))}
+.tmain{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%}
+@media (max-width:560px){.tmain{grid-template-columns:1fr;grid-auto-rows:1fr;gap:11px}}
 .tm{display:flex;align-items:center;gap:15px;text-align:left;color:var(--ink);text-decoration:none;border:1.5px solid var(--line);background:var(--panel);border-radius:16px;padding:14px 20px;
   backdrop-filter:blur(6px);transition:transform .15s,box-shadow .15s,border-color .15s}
 .tm:hover{transform:translateY(-2px);border-color:var(--honey)}
 .tm .tmi{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:rgba(242,179,61,.14);color:var(--honey)} .tm .tmi svg{width:23px;height:23px}
 .tm .tmt{display:flex;flex-direction:column;gap:2px;min-width:0} .tm b{font-family:var(--display);font-weight:400;font-size:clamp(19px,2.8vw,23px);letter-spacing:.02em}
 .tm small{font-size:12.5px;color:var(--muted);font-weight:500}
-.tm.main{color:var(--night);background:linear-gradient(100deg,var(--red),var(--honey));border-color:transparent;padding:17px 20px;box-shadow:0 10px 36px rgba(232,85,63,.45)}
-.tm.main:hover{transform:translateY(-3px) scale(1.01);box-shadow:0 14px 44px rgba(242,179,61,.5)}
-.tm.main .tmi{background:rgba(14,19,28,.2);color:var(--night)} .tm.main small{color:rgba(14,19,28,.78);font-weight:700} .tm.main b{font-size:clamp(22px,3.2vw,27px)}
+.tm.main{flex-direction:column;align-items:flex-start;gap:10px;color:var(--night);border-color:transparent;padding:18px 20px;min-height:100%}
+.tm.main.a{background:linear-gradient(120deg,var(--red),var(--honey));box-shadow:0 10px 36px rgba(232,85,63,.4)}
+.tm.main.i{background:linear-gradient(120deg,var(--blue),var(--ok));box-shadow:0 10px 36px rgba(79,179,232,.4)}
+.tm.main:hover{transform:translateY(-3px);border-color:transparent}
+.tm.main.a:hover{box-shadow:0 14px 44px rgba(242,179,61,.5)} .tm.main.i:hover{box-shadow:0 14px 44px rgba(111,212,154,.5)}
+.tm.main .tmi{background:rgba(14,19,28,.2);color:var(--night)} .tm.main small{color:rgba(14,19,28,.8);font-weight:700} .tm.main b{font-size:clamp(23px,3.2vw,28px)}
+.tm.main .tmf{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
+.tm.main .tmf span{font-size:11.5px;font-weight:700;color:var(--night);background:rgba(14,19,28,.14);border-radius:999px;padding:3px 9px}
+@media (max-width:560px){.tm.main{flex-direction:row;flex-wrap:wrap;align-items:center;padding:14px 16px}.tm.main .tmt{flex:1}.tm.main .tmf{width:100%}}
+.tm.sub{padding:8px 18px 8px 10px;border-radius:999px;gap:10px}
+.tm.sub .tmi{width:32px;height:32px;border-radius:999px} .tm.sub .tmi svg{width:18px;height:18px}
+.tm.sub .tmt{flex-direction:row;align-items:baseline;gap:8px;flex-wrap:wrap} .tm.sub b{font-family:var(--body);font-weight:700;font-size:15px;letter-spacing:0}
 .thint{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}.thint svg{width:15px;height:15px}
 .tlinks{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}
 .tsec{gap:8px}
@@ -142,7 +153,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 a.howbtn,a.btn{color:var(--ink);text-decoration:none}
 .tsec .howbtn svg{color:var(--honey)}
 #select{gap:13px}
-#select .tsub,#select .difflbl,#modeHint{text-shadow:0 1px 7px rgba(8,12,18,.9)}
+#title .tsub,#title .thint,#select .tsub,#select .difflbl,#modeHint{text-shadow:0 1px 7px rgba(8,12,18,.9)}
 #modeHint{color:var(--ink);opacity:.82}
 .modeseg{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px}
 .modeseg button{border:0;background:none;color:var(--muted);border-radius:999px;padding:7px 18px;font-size:14px;font-weight:700}
@@ -441,11 +452,13 @@ html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animati
 
 <div class="screen" id="title" hidden>
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
-  <p class="tsub">RED TEAM vs BLUE TEAM · 보안 공방 아레나</p>
+  <p class="tsub">RED TEAM vs BLUE TEAM · 두 개의 보안 공방전</p>
   <nav class="tmenu" aria-label="메인 메뉴">
-    <button class="tm main" id="startGame" type="button"></button>
-    <a class="tm" id="incMenu" href="/incident.html"></a>
-    <button class="tm" id="studyBtn2" type="button"></button>
+    <div class="tmain">
+      <button class="tm main a" id="startGame" type="button"></button>
+      <a class="tm main i" id="incMenu" href="/incident.html"></a>
+    </div>
+    <button class="tm sub" id="studyBtn2" type="button"></button>
   </nav>
   <div class="thint" id="startHint"></div>
 </div>
@@ -2057,8 +2070,8 @@ $('#netHostB').addEventListener('click',()=>netCreate('blue'));
 $('#netJoin').addEventListener('click',netJoin);
 $('#netCode').addEventListener('keydown',ev=>{if(ev.key==='Enter')netJoin();});
 $('#codexTabs').addEventListener('click',ev=>{const b=ev.target.closest('button[data-c]');if(b){codexCat=b.dataset.c;renderCodex();}});$('#studyX').innerHTML=svg('x');
-const tmItem=(ic,t,d)=>'<span class="tmi">'+svg(ic)+'</span><span class="tmt"><b>'+t+'</b><small>'+d+'</small></span>';
-$('#startGame').innerHTML=tmItem('flag','전투 아레나','창과 방패가 맞붙는 3D 실시간 공방');$('#incMenu').innerHTML=tmItem('search','사건 조사실','가상 서버에 직접 침투하고, 관제탑에서 막아 보기');$('#studyBtn2').innerHTML=tmItem('book','보안 공부','공격과 방어 사전으로 개념 익히기');
+const tmItem=(ic,t,d,f)=>'<span class="tmi">'+svg(ic)+'</span><span class="tmt"><b>'+t+'</b><small>'+d+'</small></span>'+(f?'<span class="tmf">'+f.map(x=>'<span>'+x+'</span>').join('')+'</span>':'');
+$('#startGame').innerHTML=tmItem('flag','전투 아레나','창과 방패가 한 전장에서 맞붙는 3D 실시간 공방',['실시간 2분 30초','캠페인 6라운드','온라인 1:1']);$('#incMenu').innerHTML=tmItem('search','사건 조사실','가상 서버에 직접 침투하고, 관제탑에서 막아 내는 작전',['터미널 침투','관제 대응','온라인 1:1']);$('#studyBtn2').innerHTML=tmItem('book','보안 공부','공격·방어 사전');
 $('#startHint').innerHTML=svg('vol')+'전투 아레나는 전체화면·배경음악과 함께 시작해요';
 $('#studyBtn2').addEventListener('click',()=>openKB());
 $('#startGame').addEventListener('click',goToSelect);
