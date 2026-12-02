@@ -1631,7 +1631,7 @@ function lootFile(kind){
       {path:'NFS /data/internal_report.html',body:'<html><!-- 분기 백업 보고서 -->\n<img src="http://cdn-assets.arena/logo.png">\n<h1>내부 백업 현황</h1> ...',
         note:'<small style="color:var(--muted)">관련 강의: 11-24 NFS</small><br><b>미끼(HT-11 비콘 문서)</b>였어요. NFS 공유의 이 문서를 여는 순간 외부 이미지 참조로 신호가 갔어요. 단서: 공유 안 다른 파일과 작성 방식이 다르고 외부 이미지를 참조해요.'}];
     return pool[Math.floor(Math.random()*pool.length)];}
-  if(kind==='vault')return {path:'db-backup:3306 › backup.customers',body:'mysql> SELECT id, name, email FROM customers LIMIT 3;\n+----+--------+----------------------+\n| id | name   | email                |\n+----+--------+----------------------+\n|  1 | 김민준 | minjun@example.com   |\n|  2 | 이서연 | seoyeon@example.com  |\n|  3 | 박도윤 | doyun@example.com    |\n+----+--------+----------------------+\n3 rows in set',
+  if(kind==='vault')return {path:'db-backup:3306 › backup.customers',body:'mysql> SELECT id, name, email FROM customers LIMIT 3;\n+----+----------+------------------------+\n| id | name     | email                  |\n+----+----------+------------------------+\n|  1 | user_a01 | testa01@example.com    |\n|  2 | user_b02 | testb02@example.com    |\n|  3 | user_c03 | testc03@example.com    |\n+----+----------+------------------------+\n3 rows in set',
     note:'<small style="color:var(--muted)">관련 강의: 10-20 HoneyPot</small><br><b>허니팟</b>이었어요. 데이터는 전부 가짜(example.com)이고, 접속한 순간부터 출발지와 입력한 명령이 모두 녹화됐어요. 단서: 백업 DB인데 데이터가 세 줄뿐이에요.'};
   return {path:'/root/flag',body:'FLAG{R'+ROUND+'-'+fakeHex(16)+'}',note:'목표 달성. 실제 아레나에서는 이 값을 심판에게 제출해 BREACH를 증명해요. 값이 라운드마다 달라 재사용할 수 없어요.'};
 }
