@@ -428,6 +428,53 @@ const BLUE = [
     codex: 'detect', drop: 'siem', chain: ['recon', 'cred', 'sudo'],
     teach: '좋은 탐지는 오탐을 줄이는 데서 시작해요. 정상 잡음을 치지 않고 진짜 공격 연쇄(정찰→자격증명→권한상승)만 끊는 연습이 관제의 핵심.',
   },
+  {
+    id: 'b3', side: 'blue', lvl: 3, lvlName: '중급', title: '열린 데이터베이스 관제',
+    brief: '외부에 노출된 MySQL로 창이 침투해 결제 데이터와 서버 파일을 노려요. DB 공격의 단계를 읽고 — 격리·세션 차단·비번 회전·FILE 권한 회수 — 알맞은 방어로 막으세요.',
+    rise: 2.2,
+    stages: [
+      { name: 'DB 노출·무차별 대입', tech: 'bruteforce',
+        sig: [{ src: 'suricata', k: 'attack', t: 'ET SCAN MySQL 3306 probe ← 10.66.0.9 (외부 대역)' }, { src: 'wazuh', k: 'attack', t: 'rule 100301 · mysqld 인증 실패 급증(user=root) 420회/분' }, { src: 'wazuh', k: 'normal', t: 'rule 5501 · app_ro 정상 조회 쿼리(주문 조회)' }],
+        q: '외부에서 MySQL root로 무차별 대입이 들어와요. 지금 맞는 방어는?', correct: 'isolate_db',
+        acts: [{ v: 'isolate_db', t: '3306 외부 차단(방화벽·VLAN) + root 외부 접속 차단·계정 잠금', ok: true }, { v: 'watch', t: '관찰만 계속', ok: false, why: 'MySQL은 로그인 실패 제한이 없으면 뚫려요. 관찰만으론 늦어요.' }, { v: 'stop_app', t: '쇼핑몰 전체 중단', ok: false, why: '과잉 대응 — 정상 서비스까지 멈춰요. DB만 격리하면 돼요.' }],
+        pass: 'DB를 외부에서 격리하고 root 대입을 차단했어요.' },
+      { name: '데이터 유출', tech: 'dbdump',
+        sig: [{ src: 'wazuh', k: 'attack', t: "rule 100302 · MySQL root@'%' 로그인 성공 (외부 IP 10.66.0.9)" }, { src: 'wazuh', k: 'attack', t: 'rule 100303 · shop_db.payment 전 행 SELECT (대량 열람)' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /health (정상 헬스체크)' }],
+        q: 'root가 외부에서 로그인해 결제 데이터를 통째로 읽고 있어요. 대응은?', correct: 'kill_session',
+        acts: [{ v: 'kill_session', t: "유출 세션 강제 종료 + root@'%' 계정 제거·비번 회전", ok: true }, { v: 'rotate_app', t: '앱 계정(app_ro) 비번만 회전', ok: false, why: '공격 세션은 root예요. 앱 계정 회전으론 못 막아요.' }, { v: 'watch', t: '관찰', ok: false, why: '지금도 데이터가 빠져나가요. 세션을 끊어야 해요.' }],
+        pass: '유출 세션을 끊고 외부 root 계정을 없앴어요.' },
+      { name: '계정 해시 덤프', tech: 'dbdump',
+        sig: [{ src: 'wazuh', k: 'attack', t: 'rule 100304 · SELECT user,password FROM mysql.user (계정 해시 덤프)' }, { src: 'wazuh', k: 'normal', t: 'rule 5715 · 백업 작업 정상 완료' }],
+        q: 'DB 계정 해시가 통째로 덤프됐어요. 지금은?', correct: 'rotate_db',
+        acts: [{ v: 'rotate_db', t: '모든 DB 계정 비번 회전 + 외부(%) host 제거 + 계정 잠금', ok: true }, { v: 'block_ip', t: '출발지 IP만 차단', ok: false, why: '해시는 이미 유출됐어요 — 오프라인 크랙은 IP 차단으로 못 막아요.' }, { v: 'watch', t: '관찰', ok: false, why: '곧 크랙한 계정이나 FILE 권한으로 더 깊이 들어가요.' }],
+        pass: '해시가 유출됐으니 DB 계정 비번을 전부 회전했어요.' },
+      { name: 'FILE 권한 남용', tech: 'dbdump',
+        sig: [{ src: 'wazuh', k: 'attack', t: "rule 100305 · mysqld load_file('/etc/passwd') 실행 (general_log)" }, { src: 'wazuh', k: 'attack', t: 'rule 100306 · mysqld(uid=0 root) /root/flag.txt 읽기 시도' }, { src: 'suricata', k: 'normal', t: 'HTTP 200 /static/app.css' }],
+        q: 'DB가 FILE 권한으로 서버 파일을 읽어 flag에 닿기 직전이에요. 마지막 방어는?', correct: 'drop_file_priv',
+        acts: [{ v: 'drop_file_priv', t: 'FILE 권한 회수 + secure_file_priv 지정 + mysqld를 비root 계정으로 격하', ok: true }, { v: 'rotate_db', t: '또 비번 회전', ok: false, why: '이미 세션 내부예요. 문제는 과도한 FILE 권한과 root 실행이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 /root/flag.txt 읽기예요. 지금 끊어야 해요.' }],
+        pass: '🛡️ FILE 권한을 회수하고 DB를 비root로 격하했어요. 서버 파일을 지켰어요!' },
+    ],
+    hints: {
+      0: [
+        { d: '외부 대역에서 3306으로 스캔·무차별 대입이 들어와요. MySQL은 실패 횟수 제한이 없으면 결국 뚫려요.' },
+        { d: '3306을 외부에서 차단(방화벽·VLAN)하고 root 외부 접속·계정 잠금을 거세요. 앱 전체 중단은 과해요.' },
+      ],
+      1: [
+        { d: "root@'%'로 외부 로그인에 성공해 payment 테이블을 통째로 읽고 있어요." },
+        { d: '공격 세션은 root예요 — 앱 계정 회전이 아니라 "세션 강제 종료 + 외부 root 계정 제거"를 고르세요.' },
+      ],
+      2: [
+        { d: 'mysql.user의 계정 해시가 덤프됐어요. 해시는 이미 빠져나가 오프라인 크랙이 가능해요.' },
+        { d: 'IP 차단으론 늦어요. 모든 DB 계정 비번을 회전하고 외부(%) host를 제거하세요.' },
+      ],
+      3: [
+        { d: "mysqld가 load_file로 /etc/passwd를 읽고, 다음은 /root/flag.txt예요. root로 실행 중이라 서버 파일을 다 읽어요." },
+        { d: 'FILE 권한을 회수하고 secure_file_priv를 지정, mysqld를 비root 계정으로 격하하세요.' },
+      ],
+    },
+    codex: 'detect', drop: 'siem', chain: ['recon', 'dbdump', 'filepriv'],
+    teach: 'DB 공격도 단계가 있어요: 외부 노출·대입엔 격리·계정 잠금, 데이터 유출엔 세션 차단, 해시 덤프엔 비번 회전, FILE 권한 남용엔 권한 회수·비root 격하. 특히 DB를 외부에 두지 않고(VLAN·방화벽), root에 FILE 권한을 주지 않는 것이 근본 방어예요.',
+  },
 ];
 const ALL_MISSIONS = {}; [...RED, ...BLUE].forEach(m => ALL_MISSIONS[m.id] = m);
 function unlocked(m) { // 난이도 ramp: lvl1은 항상, lvl2는 같은 진영 lvl1 클리어 시
