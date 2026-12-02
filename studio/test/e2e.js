@@ -325,6 +325,20 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     okGif && lastE.rule === 'I-07', gifResults.map(g => `${g.scene} ${g.n}프레임 가림 ${g.darkAll ? '전 프레임' : '빠짐'}`).join(' · '));
   await page.click('#redactClear');
 
+  // ── 판정 배지: 진영 입장의 말 · 미끼 회피 ──
+  await open();
+  const optText = () => page.$$eval('#verdict option', os => os.map(o => o.textContent).join(' / '));
+  await page.selectOption('#side', 'red'); const redOpts = await optText();
+  await page.selectOption('#side', 'blue'); const blueOpts = await optText();
+  await page.selectOption('#side', 'honey'); await page.selectOption('#verdict', 'EVADED'); await frame();
+  const evadedSig = await sig();
+  await page.selectOption('#verdict', 'TRAPPED'); await frame();
+  const trappedSig = await sig();
+  record('EXTRA-10', '판정 배지 목록이 진영 입장으로 바뀌고(창: 침투 실패 · 방패: 방어 실패), 미끼 회피(EVADED)를 고를 수 있다',
+    redOpts.includes('BLOCKED 침투 실패') && redOpts.includes('BREACH 침투 성공') && blueOpts.includes('BREACH 방어 실패') && blueOpts.includes('BLOCKED 방어 성공') && evadedSig !== trappedSig,
+    `창 「${redOpts.slice(0, 40)}」 · 방패 「${blueOpts.slice(0, 40)}」`);
+  await page.selectOption('#side', 'red'); await page.selectOption('#verdict', 'BREACH');
+
   // ── 붙여넣기(Ctrl+V) — 캡처한 그림을 붙여넣으면 파일과 같은 검사를 거쳐 배경이 된다 ──
   await open();
   const pasteBefore = await sig();

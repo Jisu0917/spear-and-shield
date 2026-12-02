@@ -5,7 +5,7 @@ import {
   LIMITS, RATIOS, inspectImage, scanMetadata, parseTemplateFile, buildTemplateFile,
   validateRedaction, decodeRecord, recordToDraft, toHex
 } from './validate.js';
-import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, ZOOM_MIN, ZOOM_MAX } from './render.js';
+import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, ZOOM_MIN, ZOOM_MAX, verdictWord } from './render.js';
 import { events, templates, draft } from './store.js';
 import { scanFields, blocking, summarize } from './dlp.js';
 import { planFrames, renderFrames, SCENES } from './replay.js';
@@ -83,6 +83,7 @@ function syncUI() {
   document.body.dataset.side = S.side;
   $('fit').value = S.fit; $('dim').value = S.dim; $('dimOut').textContent = Math.round(S.dim * 100) + '%';
   $('side').value = S.side; $('verdict').value = S.verdict;
+  for (const o of $('verdict').options) if (o.value !== 'NONE') o.textContent = `${o.value} ${verdictWord(o.value, S.side)}`;   // 목록도 진영 입장의 말로
   $('tag').value = S.tag; $('text').value = S.text; $('note').value = S.note;
   $('size').value = S.size; $('sizeOut').textContent = S.size + 'px';
   $('align').value = S.align; $('color').value = S.color;
