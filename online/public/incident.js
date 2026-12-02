@@ -2479,7 +2479,7 @@ function winRed() {
   if (rnd) randomDrops(drops);
   else {
     if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '침투 훈장', s: M.def.title }); }
-    const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+    const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '전투 아레나 버프' });
     G.cleared[M.def.id] = 1; checkCrown(drops);
   }
   persist(); SFX.brk(); const me = M;
@@ -2646,7 +2646,7 @@ function winBlue() {
   if (rnd) randomDrops(drops);
   else {
     if (!G.cleared[M.def.id]) { if (unlock(G.items, M.def.drop)) drops.push(dropOf(M.def.drop)); if (!M.usedHint && !M.diff.guide && unlock(G.items, 'lens')) drops.push(dropOf('lens')); if (unlock(G.codex, M.def.codex)) drops.push(codexDrop(M.def.codex)); G.medals++; drops.push({ di: '🎖️', b: '수호 훈장', s: M.def.title }); }
-    const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '본 게임 버프' });
+    const tk = gainTokens('m_' + M.def.id, (M.usedHint || M.diff.guide) ? 1 : 2); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '전투 아레나 버프' });
     G.cleared[M.def.id] = 1; checkCrown(drops);
   }
   persist(); finishMission('🛡️', '침입 저지!', rnd ? '방어 성공! 막은 경로: ' + M.def.route : '단계마다 맞는 방어로 보석을 지켰어요.', drops, M.def.teach, false, blueStats());
@@ -2902,7 +2902,7 @@ byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.
 
 /* ───────── 전리품 ───────── */
 function renderTrophy() {
-  byId('insightNote').textContent = G.tokens > 0 ? `통찰 토큰 ${G.tokens}개 — 본 게임 시작 화면에서 1회용 버프로 써요.` : '아직 통찰 토큰이 없어요.';
+  byId('insightNote').textContent = G.tokens > 0 ? `통찰 토큰 ${G.tokens}개 — 전투 아레나 자유 대전에서 1회용 버프로 써요.` : '아직 통찰 토큰이 없어요.';
   byId('items').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div class="item${G.items[id] ? '' : ' locked'}"><div class="ic">${G.items[id] ? it.ic : '❔'}</div><div class="nm">${G.items[id] ? esc(it.nm) : '미획득'}</div><div class="ds">${esc(it.ds)}</div></div>`).join('');
   const got = Object.keys(G.codex).filter(id => CODEX[id]); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
 }
