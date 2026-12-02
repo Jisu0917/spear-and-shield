@@ -35,7 +35,6 @@ export const RATIOS = Object.freeze({ '1:1': [1080, 1080], '4:5': [1080, 1350], 
 export const SIDES = ['red', 'blue', 'honey'];
 export const VERDICTS = ['BREACH', 'BLOCKED', 'TRAPPED', 'NONE'];
 export const ALIGNS = ['left', 'center'];
-export const FRAMES = ['classic', 'athena'];
 export const FILE_SCHEMA = 'ss-studio/templates@1';
 
 const fail = (rule, reason) => ({ ok: false, rule, reason });
@@ -227,17 +226,17 @@ const TEMPLATE_FIELDS = {
   updatedAt: v => isNum(v, 0, 8.64e15) || '수정 시각이 숫자가 아닙니다'
 };
 export const TEMPLATE_KEYS = Object.keys(TEMPLATE_FIELDS);
-// 나중에 추가된 항목은 "있어도 되고 없어도 되는" 항목으로 둔다. 없으면 기본값을 쓴다.
-// 그래야 이 항목이 생기기 전에 내보낸 JSON도 그대로 가져올 수 있다.
-const OPTIONAL_FIELDS = {
-  frame: { check: v => FRAMES.includes(v) || '카드 스타일은 classic · athena 중 하나여야 합니다', fallback: 'classic' }
+// 예전 판에서 쓰던 항목은 가져오기를 막지 않도록 받아 주되(값은 검사), 결과에는 넣지 않는다.
+//   frame — 이전에 있던 카드 스타일(classic · athena). 지금은 스타일이 하나뿐이라 무시한다.
+const LEGACY_FIELDS = {
+  frame: v => ['classic', 'athena'].includes(v) || '카드 스타일 값이 올바르지 않습니다'
 };
 
 /** 템플릿 한 건 검증. 통과하면 허용 필드만 담은 새 객체를 돌려준다(원본 객체를 그대로 쓰지 않는다). */
 export function validateTemplate(t, where = '템플릿') {
   if (!t || typeof t !== 'object' || Array.isArray(t)) return fail('R-06', `${where}: 객체가 아닙니다.`);
   for (const k of Object.keys(t)) {
-    if (!Object.hasOwn(TEMPLATE_FIELDS, k) && !Object.hasOwn(OPTIONAL_FIELDS, k)) return fail('R-06', `${where}: 허용되지 않은 항목 "${k.slice(0, 30)}"이(가) 있습니다.`);
+    if (!Object.hasOwn(TEMPLATE_FIELDS, k) && !Object.hasOwn(LEGACY_FIELDS, k)) return fail('R-06', `${where}: 허용되지 않은 항목 "${k.slice(0, 30)}"이(가) 있습니다.`);
   }
   const out = {};
   for (const k of TEMPLATE_KEYS) {
@@ -246,11 +245,10 @@ export function validateTemplate(t, where = '템플릿') {
     if (r !== true) return fail('R-06', `${where}: "${k}" — ${r}.`);
     out[k] = t[k];
   }
-  for (const [k, f] of Object.entries(OPTIONAL_FIELDS)) {
-    if (!Object.hasOwn(t, k)) { out[k] = f.fallback; continue; }
-    const r = f.check(t[k]);
+  for (const [k, check] of Object.entries(LEGACY_FIELDS)) {
+    if (!Object.hasOwn(t, k)) continue;
+    const r = check(t[k]);
     if (r !== true) return fail('R-06', `${where}: "${k}" — ${r}.`);
-    out[k] = t[k];
   }
   return { ok: true, template: out };
 }

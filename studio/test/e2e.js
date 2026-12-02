@@ -235,26 +235,6 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
   ev = await lastEvent(); st = await status('#tplStatus');
   record('T03-C24', '필수 항목이 빠진 JSON은 저장 전에 거부되고 기존 템플릿이 유지된다', ev.rule === 'R-06' && (await snapshot()) === snap && st.text.includes('ratio'), st.text.slice(0, 60));
 
-  // ── 아테나 프레임 카드 스타일 ──
-  await open();
-  const fBefore = await sig();
-  await page.click('#frameSeg [data-frame="athena"]'); await page.waitForTimeout(300);
-  const fAfter = await sig();
-  await page.click('#ratioSeg [data-ratio="9:16"]'); await frame();
-  const fd = await download('#dlPng'), fcmp = await diffWithPreview(fd.buf);
-  await setText('#tplName', '아테나 카드'); await page.click('#tplCreate');
-  const savedFrame = await page.evaluate(() => JSON.parse(localStorage.getItem('ss_studio_templates_v1')).find(t => t.name === '아테나 카드').frame);
-  await page.click('#frameSeg [data-frame="classic"]');
-  await page.click('#tplList li:has(.nm:text-is("아테나 카드")) [data-act="load"]'); await frame();
-  const pressed = await page.getAttribute('#frameSeg [data-frame="athena"]', 'aria-pressed');
-  await open();
-  const keptAfterReload = await page.getAttribute('#frameSeg [data-frame="athena"]', 'aria-pressed');
-  const L2 = await layoutOf({ frame: 'athena', text: '창이 성문을 두드리면 방패는 로그를 읽는다. '.repeat(24).slice(0, 600) });
-  record('EXTRA-5', '아테나 프레임: 미리보기=저장 파일, 템플릿·새로고침 뒤 유지, 긴 문구가 틀 안에 머문다',
-    fBefore !== fAfter && fcmp.diff === 0 && fcmp.h === 1920 && savedFrame === 'athena' && pressed === 'true' && keptAfterReload === 'true' && L2.inside,
-    `9:16 다른 픽셀 ${fcmp.diff}개 · 템플릿 frame=${savedFrame} · 긴 문구 ${L2.fontSize}px`);
-  await page.click('#frameSeg [data-frame="classic"]');
-
   // ── 그림 확대·이동 — 가림 사각형이 그림을 따라가는지 ──
   await open();
   await upload('zoom.png', 'image/png', png(1600, 900, x => [40 + (x % 200), 90, 140, 255]));

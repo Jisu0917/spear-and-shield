@@ -70,11 +70,12 @@ test('템플릿 JSON: 형식·상한 위반을 전부 거부한다', () => {
   assert.equal(parseTemplateFile(' '.repeat(LIMITS.JSON_BYTES + 1)).rule, 'R-08');
   assert.equal(parseTemplateFile(JSON.stringify({ schema: 'ss-studio/templates@1', templates: [good], constructor: {} })).rule, 'R-07');
 });
-test('템플릿: 카드 스타일(frame)은 선택 항목 — 없으면 classic, 잘못된 값은 거부', () => {
+test('템플릿: 예전 판의 카드 스타일(frame) 항목은 받아 주되 결과에 넣지 않고, 잘못된 값은 거부', () => {
   const good = parseTemplateFile(sample('valid-templates.json')).templates[0];
-  assert.equal(good.frame, 'classic');                                   // 예전 JSON(frame 없음)도 통과
+  assert.equal(Object.hasOwn(good, 'frame'), false);
   const file = t => JSON.stringify({ schema: 'ss-studio/templates@1', templates: [t] });
-  assert.equal(parseTemplateFile(file({ ...good, frame: 'athena' })).templates[0].frame, 'athena');
+  const old = parseTemplateFile(file({ ...good, frame: 'athena' }));
+  assert.equal(old.ok, true); assert.equal(Object.hasOwn(old.templates[0], 'frame'), false);
   for (const bad of ['gold', '', 1, null]) assert.equal(parseTemplateFile(file({ ...good, frame: bad })).rule, 'R-06');
 });
 test('템플릿: 검증 결과는 허용 필드만 담은 새 객체다', () => {
