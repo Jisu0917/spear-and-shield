@@ -32,22 +32,41 @@ export function parseHash(hash) {
   return { record: params.get('record') || '', nonce: h && NONCE.test(h) ? h : null, badNonce: !!h && !NONCE.test(h) };
 }
 
+export const HL_LIMITS = Object.freeze({ MIN: 2, MAX: 40, FRAME_BYTES: 400 * 1024, TOTAL_BYTES: 12 * 1024 * 1024, DELAY_MIN: 4, DELAY_MAX: 200 });
+
 /**
  * 게임이 보낸 메시지의 형식을 검사한다(출처·보낸 창 확인은 부르는 쪽에서 먼저 한다).
- * 허용 형식: { type: 'ss-card-handoff', v: 1, nonce, image: { mime: 'image/png'|'image/jpeg', bytes: ArrayBuffer } }
+ * 판 1: { type: 'ss-card-handoff', v: 1, nonce, image: { mime: 'image/png'|'image/jpeg', bytes: ArrayBuffer } }
+ * 판 2: 판 1 + highlight: { mime: 'image/jpeg', delay: 1/100초, frames: ArrayBuffer[] }  — 움직이는 하이라이트 장면
  */
 export function validateHandoff(d, nonce) {
   if (!d || typeof d !== 'object' || Array.isArray(d) || Object.getPrototypeOf(d) !== Object.prototype) return fail('R-12', '메시지가 평범한 객체가 아닙니다.');
   const keys = Object.keys(d).sort().join(',');
-  if (keys !== 'image,nonce,type,v') return fail('R-12', `허용되지 않은 항목 구성입니다 (${keys.slice(0, 60)}).`);
-  if (d.type !== 'ss-card-handoff' || d.v !== 1) return fail('R-12', '메시지 종류나 판이 다릅니다.');
+  const want = d.v === 2 ? 'highlight,image,nonce,type,v' : 'image,nonce,type,v';
+  if (d.type !== 'ss-card-handoff' || (d.v !== 1 && d.v !== 2)) return fail('R-12', '메시지 종류나 판이 다릅니다.');
+  if (keys !== want) return fail('R-12', `허용되지 않은 항목 구성입니다 (${keys.slice(0, 60)}).`);
   if (typeof d.nonce !== 'string' || d.nonce !== nonce) return fail('R-12', '일회용 값이 이번에 열린 창과 맞지 않습니다.');
   const im = d.image;
   if (!im || typeof im !== 'object' || Array.isArray(im) || Object.keys(im).sort().join(',') !== 'bytes,mime') return fail('R-12', '그림 항목의 구성이 다릅니다.');
   if (im.mime !== 'image/png' && im.mime !== 'image/jpeg') return fail('R-12', '그림 형식은 PNG·JPEG만 받습니다.');
   if (!(im.bytes instanceof ArrayBuffer)) return fail('R-12', '그림 데이터가 바이트가 아닙니다.');
   if (im.bytes.byteLength === 0 || im.bytes.byteLength > LIMITS.FILE_BYTES) return fail('R-02', `그림 크기(${im.bytes.byteLength}바이트)가 허용 범위를 벗어났습니다.`);
-  return { ok: true, image: { mime: im.mime, bytes: im.bytes } };
+  const out = { ok: true, image: { mime: im.mime, bytes: im.bytes }, highlight: null };
+  if (d.v === 2) {
+    const h = d.highlight, L = HL_LIMITS;
+    if (!h || typeof h !== 'object' || Array.isArray(h) || Object.keys(h).sort().join(',') !== 'delay,frames,mime') return fail('R-12', '하이라이트 항목의 구성이 다릅니다.');
+    if (h.mime !== 'image/jpeg') return fail('R-12', '하이라이트 장면은 JPEG만 받습니다.');
+    if (!Number.isInteger(h.delay) || h.delay < L.DELAY_MIN || h.delay > L.DELAY_MAX) return fail('R-12', '하이라이트 장면 간격이 허용 범위를 벗어났습니다.');
+    if (!Array.isArray(h.frames) || h.frames.length < L.MIN || h.frames.length > L.MAX) return fail('R-12', `하이라이트 장면은 ${L.MIN}~${L.MAX}장이어야 합니다.`);
+    let total = 0;
+    for (const f of h.frames) {
+      if (!(f instanceof ArrayBuffer) || f.byteLength === 0 || f.byteLength > L.FRAME_BYTES) return fail('R-12', `하이라이트 장면 한 장의 크기가 허용 범위(최대 ${L.FRAME_BYTES / 1024}KB)를 벗어났습니다.`);
+      total += f.byteLength;
+    }
+    if (total > L.TOTAL_BYTES) return fail('R-12', `하이라이트 장면 전체 크기가 ${L.TOTAL_BYTES / 1048576}MB를 넘습니다.`);
+    out.highlight = { mime: h.mime, delay: h.delay, frames: h.frames };
+  }
+  return out;
 }
 
 /** 이 메시지가 우리 형식을 흉내 낸 것인지(=기록할 가치가 있는지). 확장 프로그램 등이 보내는 무관한 메시지는 조용히 무시한다. */

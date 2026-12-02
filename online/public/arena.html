@@ -2088,6 +2088,7 @@ function frame(now){
     const sh=shake>0&&!RM&&!PAUSED&&!READHOLD?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
   else{const a=RM?.6:now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
   renderer.render(scene,camera);
+  if(MODE==='play'&&!PAUSED&&!READHOLD)SSKit.hl.tick(renderer.domElement);   // 하이라이트: 렌더 직후 0.1초 간격으로 작게 찍어 최근 4초만 보관(일시정지 중은 빼고)
   cameraUp.setFromMatrixColumn(camera.matrixWorld,1);
   placeWeaponBadge(ENT.red);placeWeaponBadge(ENT.blue);
   if(S)placeBubbles();
@@ -2371,6 +2372,7 @@ $('#fsBtn').addEventListener('click',()=>{toggleFS();setTimeout(updateFSBtn,100)
 document.addEventListener('fullscreenchange',updateFSBtn);document.addEventListener('webkitfullscreenchange',updateFSBtn);
 function goToSelect(){enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');$('#title').hidden=true;$('#select').hidden=false;buildThemes();}
 function start(team){
+  if(!TUTOR)SSKit.hl.reset({keep:40,every:100,w:640,delay:10,realTime:true});
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(NET.on?NET.theme:THEME_ORDER[Math.floor(Math.random()*THEME_ORDER.length)]);}
@@ -2451,7 +2453,7 @@ const LOG_OPT={diffLabel:{'2':'쉬움','4':'보통','6':'어려움',R1:'캠페�
 function matchInfo(){return CAMP?{mode:'camp',diff:'R'+CAMP.round,label:'캠페인 R'+CAMP.round+' · '+TH.name}:NET.on?{mode:'online',diff:String(NET.diff),label:'온라인 대전 · '+TH.name}:{mode:'free',diff:String(CUR_DIFF),label:'자유 대전 · '+TH.name};}
 function logMatch(result,note){if(TUTOR||!S)return;const e=SSKit.log.add(LOG_KEY,Object.assign(matchInfo(),{side:PLAYER,result,dur:S.t||0,note:note||''}));
   // 카드 스튜디오로 넘길 결과 화면: 전장을 한 번 더 그린 직후에 찍는다(WebGL은 그린 직후에만 읽힌다)
-  if(e)SSKit.snapshot(e.at,()=>{renderer.render(scene,camera);return renderer.domElement;});}
+  if(e){SSKit.snapshot(e.at,()=>{renderer.render(scene,camera);return renderer.domElement;});SSKit.hl.freeze(e.at);}}
 function canPause(){return MODE==='play'&&!!S&&!S.over&&!NET.on;}
 function syncSoundUI(){$('#sound').innerHTML=svg(AU.on?'vol':'mute');const b=$('#pzSnd');b.innerHTML=svg(AU.on?'vol':'mute')+'소리 '+(AU.on?'켬':'끔');b.setAttribute('aria-pressed',AU.on?'true':'false');}
 function syncMotionUI(){const t=svg('wave')+'움직임 줄이기 '+(RM?'켬':'끔');['#pzMotion','#motionBtn'].forEach(q=>{const b=$(q);b.innerHTML=t;b.setAttribute('aria-pressed',RM?'true':'false');});}

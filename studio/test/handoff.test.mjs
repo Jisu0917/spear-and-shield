@@ -1,7 +1,7 @@
 // 게임 → 스튜디오 그림 전달(교차 출처 메시지) 단위 검사 — 브라우저 없이
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, allowedOrigins, validateHandoff, looksLikeHandoff, GAME_ORIGIN } from '../js/handoff.js';
+import { parseHash, allowedOrigins, validateHandoff, looksLikeHandoff, GAME_ORIGIN, HL_LIMITS } from '../js/handoff.js';
 import { LIMITS } from '../js/validate.js';
 
 const NONCE = 'AbCdEfGhIjKlMnOpQrStUvWx';
@@ -51,4 +51,21 @@ test('우리 형식을 흉내 낸 메시지만 기록 대상으로 본다', () =
   assert.equal(looksLikeHandoff(good()), true);
   assert.equal(looksLikeHandoff({ type: 'webpackHotUpdate' }), false);
   assert.equal(looksLikeHandoff('hello'), false);
+});
+
+test('판 2: 하이라이트 장면 묶음 — 정상 통과와 상한 위반 거부', () => {
+  const v2 = (h = {}) => ({ ...good(), v: 2, highlight: { mime: 'image/jpeg', delay: 10, frames: [new ArrayBuffer(10), new ArrayBuffer(10)], ...h } });
+  const r = validateHandoff(v2(), NONCE);
+  assert.equal(r.ok, true); assert.equal(r.highlight.frames.length, 2); assert.equal(r.highlight.delay, 10);
+  assert.equal(validateHandoff(good(), NONCE).highlight, null);                                  // 판 1은 하이라이트 없음
+  const bad = [
+    { ...good(), v: 2 },                                                                             // 판 2인데 highlight 없음
+    { ...good(), highlight: v2().highlight },                                                        // 판 1인데 highlight 있음
+    v2({ mime: 'image/png' }), v2({ delay: 1 }), v2({ delay: 9.5 }), v2({ delay: 500 }),
+    v2({ frames: [new ArrayBuffer(10)] }), v2({ frames: Array.from({ length: HL_LIMITS.MAX + 1 }, () => new ArrayBuffer(10)) }),
+    v2({ frames: [new ArrayBuffer(10), 'not-bytes'] }), v2({ frames: [new ArrayBuffer(10), new ArrayBuffer(HL_LIMITS.FRAME_BYTES + 1)] }),
+    v2({ frames: Array.from({ length: 35 }, () => new ArrayBuffer(HL_LIMITS.FRAME_BYTES)) }),       // 합계 12MB 초과
+    { ...v2(), highlight: { ...v2().highlight, url: 'x' } }
+  ];
+  for (const m of bad) assert.equal(validateHandoff(m, NONCE).rule, 'R-12');
 });

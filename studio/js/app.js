@@ -25,6 +25,8 @@ let layout = null;               // 마지막 렌더 배치 결과
 let pending = null;              // 그리는 중인 가림 사각형
 let redacting = false;
 let panning = false;             // 「그림 옮기기」 모드
+let highlight = null;            // 게임에서 받은 하이라이트 장면 { frames: ImageBitmap[], delay, width, height }
+let previewFrame = -1;           // 「장면 미리보기」로 보고 있는 하이라이트 장면 번호(-1 = 정지 그림)
 let view = { zoom: 1, cx: 0.5, cy: 0.5 };   // 그림 확대 배율 · 카드 가운데에 오는 그림의 지점(그림 기준 0~1)
 const resetView = () => { view = { zoom: 1, cx: 0.5, cy: 0.5 }; };
 let currentTplId = null;
@@ -34,7 +36,7 @@ let catalog = [];
 let raf = 0;
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderNow(); }); }
 function renderNow() {
-  layout = renderCard(canvas, S, { image, view, pending });
+  layout = renderCard(canvas, S, { image: previewFrame >= 0 && highlight ? highlight.frames[previewFrame] : image, view, pending });
   const [w, h] = RATIOS[S.ratio];
   $('sizeLabel').textContent = `저장 크기 ${w}×${h}px`;
   const warn = $('fitWarn');
@@ -101,8 +103,46 @@ function syncRedactUI() {
   $('redactToggle').setAttribute('aria-pressed', String(redacting));
   $('redactToggle').textContent = redacting ? '그리기 끝내기' : '가릴 영역 그리기';
   canvas.classList.toggle('redacting', redacting);
-  syncImageUI();
+  syncImageUI(); syncHighlightUI();
 }
+function syncHighlightUI() {
+  const opt = $('gifScene').querySelector('option[value="highlight"]'), n = highlight ? highlight.frames.length : 0;
+  opt.disabled = !highlight;
+  opt.textContent = highlight ? `게임 하이라이트 — ${n}장 · ${(n * highlight.delay / 100).toFixed(1)}초` : '게임 하이라이트 — 게임에서 받은 뒤';
+  if (!highlight && $('gifScene').value === 'highlight') $('gifScene').value = 'intro';
+  $('hlRow').hidden = !highlight;
+  if (highlight) { $('hlScrub').max = String(n - 1); $('hlScrub').value = String(previewFrame); $('hlOut').textContent = previewFrame < 0 ? '정지 그림' : `${previewFrame + 1} / ${n}장`; }
+  $('hlWarn').hidden = !(highlight && S.redactions.length && $('gifScene').value === 'highlight');
+}
+function clearHighlight() {
+  if (highlight) highlight.frames.forEach(f => f.close && f.close());
+  highlight = null; previewFrame = -1; syncHighlightUI();
+}
+// 게임에서 받은 하이라이트 장면: 장마다 매직 바이트(JPEG)·해상도를 검사하고 크기가 모두 같아야 받는다. 하나라도 틀리면 전부 버린다.
+async function acceptHighlight(h, origin) {
+  const bitmaps = [];
+  let w = 0, ht = 0;
+  try {
+    for (let i = 0; i < h.frames.length; i++) {
+      const r = inspectImage(new Uint8Array(h.frames[i]), { name: `장면${i + 1}.jpg`, type: 'image/jpeg' });
+      if (!r.ok) throw Object.assign(new Error(`${i + 1}번째 장면: ${r.reason}`), { rule: r.rule });
+      if (r.format !== 'JPEG') throw Object.assign(new Error(`${i + 1}번째 장면이 JPEG가 아닙니다.`), { rule: 'R-12' });
+      if (i === 0) { w = r.width; ht = r.height; } else if (r.width !== w || r.height !== ht) throw Object.assign(new Error(`${i + 1}번째 장면의 크기가 다른 장면과 다릅니다.`), { rule: 'R-12' });
+      bitmaps.push(await createImageBitmap(new Blob([h.frames[i]], { type: 'image/jpeg' })));
+    }
+  } catch (e) {
+    bitmaps.forEach(b => b.close());
+    events.blocked({ rule: e.rule || 'R-04', reason: `하이라이트 장면을 쓰지 않습니다 — ${e.message}` }, '정지 그림만 사용');
+    return;
+  }
+  clearHighlight();
+  highlight = { frames: bitmaps, delay: h.delay, width: w, height: ht };
+  $('gifScene').value = 'highlight';
+  events.pass('I-10', `게임 하이라이트 수신 — ${bitmaps.length}장 검사 통과`, `${origin} · ${w}×${ht}px · 장면 간격 ${h.delay / 100}초`, '움직이는 카드(GIF) 「게임 하이라이트」 장면으로 사용');
+  syncHighlightUI();
+}
+$('hlScrub').addEventListener('input', e => { previewFrame = Math.max(-1, Math.min(Number(e.target.value), highlight ? highlight.frames.length - 1 : -1)); syncHighlightUI(); render(); });
+$('gifScene').addEventListener('change', syncHighlightUI);
 function syncImageUI() {
   const has = !!image;
   if (!has) panning = false;
@@ -252,7 +292,7 @@ async function handleFile(file) {
   const meta = scanMetadata(bytes);
   const hadRedactions = S.redactions.length;
   if (image && image.close) image.close();
-  image = bmp; S.redactions = []; lastExport = null; resetView();
+  image = bmp; S.redactions = []; lastExport = null; resetView(); clearHighlight();
   source = { name, format: r.format, width: r.width, height: r.height, bytes: bytes.length, sha256: await sha256(bytes), metadata: meta.items };
   const metaMsg = meta.count ? `원본에서 메타데이터 ${meta.count}건(${[...new Set(meta.items)].join(', ')})을 발견했습니다. 저장 파일에는 따라가지 않습니다.` : '원본 메타데이터 0건.';
   setStatus(status, meta.gps ? 'warn' : 'ok', `${r.format} ${r.width}×${r.height}px · ${kb(bytes.length)}`, `${metaMsg}${hadRedactions ? ' 이전 이미지의 가림 사각형은 지웠습니다.' : ''}`);
@@ -281,7 +321,7 @@ drop.addEventListener('drop', e => handleFile(e.dataTransfer && e.dataTransfer.f
 for (const t of ['dragover', 'drop']) window.addEventListener(t, e => e.preventDefault());
 $('imageRemove').addEventListener('click', () => {
   if (image && image.close) image.close();
-  image = null; source = null; lastExport = null; S.redactions = []; resetView(); panning = false;
+  image = null; source = null; lastExport = null; S.redactions = []; resetView(); panning = false; clearHighlight();
   $('imageRemove').disabled = true;
   setStatus($('fileStatus'), '', '', '이미지를 뺐습니다. 진영 색 배경으로 카드를 만듭니다.');
   syncRedactUI(); render(); renderEvidence();
@@ -372,12 +412,14 @@ async function exportGif() {
   setStatus(status, '', '', `「${SCENES[scene]}」 GIF를 만드는 중입니다…`);
   try {
     await new Promise(r => requestAnimationFrame(() => r()));
-    const plan = planFrames({ ...S, redactions: S.redactions.slice() }, scene);
-    const { frames, width: w, height: h } = renderFrames(plan, { image, view, width });
+    const useHl = scene === 'highlight' && highlight;
+    const plan = planFrames({ ...S, redactions: S.redactions.slice() }, useHl ? 'highlight' : (scene === 'highlight' ? 'intro' : scene), useHl ? { count: highlight.frames.length, delay: highlight.delay } : null);
+    const bg = useHl ? highlight.frames : null;
+    const { frames, width: w, height: h } = renderFrames(plan, { image, view, width, frames: bg });
     let out;
     try { out = await encodeInWorker(frames, w, h); }
     catch (e) {                                        // Worker를 못 쓰는 환경이면 화면 스레드에서 만든다
-      const again = renderFrames(plan, { image, view, width });
+      const again = renderFrames(plan, { image, view, width, frames: bg });
       out = encodeGif(again.frames, w, h);
     }
     const bytes = out.bytes instanceof Uint8Array ? out.bytes : new Uint8Array(out.bytes);
@@ -388,7 +430,7 @@ async function exportGif() {
     lastExport = { name, format: 'GIF', width: w, height: h, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now(), frames: info.frames };
     downloadBlob(new Blob([bytes], { type: 'image/gif' }), name);
     setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`, `${w}×${h}px · ${info.frames}프레임 · ${secs}초 · ${kb(bytes.length)} · 메타데이터 ${meta.count}건 · SHA-256 ${hash.slice(0, 16)}…`);
-    events.pass('I-07', `GIF 저장 — ${SCENES[scene]} · 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${info.frames}프레임 ${secs}초 · 가림 ${S.redactions.length}개(모든 프레임) · SHA-256 ${hash.slice(0, 16)}…`, '같은 렌더러로 프레임 생성 · 256색 GIF');
+    events.pass('I-07', `GIF 저장 — ${SCENES[scene]} · 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${info.frames}프레임 ${secs}초 · 가림 ${S.redactions.length}개(모든 프레임${useHl && S.redactions.length ? ' · 움직이는 장면이라 장면별 확인 필요' : ''}) · SHA-256 ${hash.slice(0, 16)}…`, '같은 렌더러로 프레임 생성 · 256색 GIF');
     renderEvidence();
   } catch (e) {
     setStatus(status, 'err', 'GIF를 만들지 못했습니다', String(e && e.message || e).slice(0, 120));
@@ -658,6 +700,7 @@ function receiveGameImage(nonce) {
       if (S.dim < 0.5) { S.dim = 0.5; syncUI(); changed(); }          // 게임 화면은 밝은 편이라 글자가 잘 보이게 조금 어둡게
       events.pass('I-08', '게임 결과 화면 수신 — 출처 · 창 · 일회용 값 · 형식 확인', `${ev.origin} · ${kb(r.image.bytes.byteLength)}`, '배경으로 사용');
       toast('게임 결과 화면을 배경으로 넣었습니다.');
+      if (r.highlight) { await acceptHighlight(r.highlight, ev.origin); if (highlight) toast(`게임 결과 화면과 하이라이트 ${highlight.frames.length}장을 받았습니다. 「움직이는 카드」에서 「게임 하이라이트」를 고르세요.`); }
     }
   };
   addEventListener('message', handoffListener);

@@ -1221,6 +1221,7 @@ function beginMission() {
   const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
   M = { def: m, hintI: 0, usedHint: false, hintGoal: -1, hintStage: 0, diff: DIFFS[G.diff] || DIFFS.normal, t0: Date.now(), errs: 0 };
   missionChrome(m); SFX.go();
+  SSKit.hl.reset({ keep: 12, w: 960, delay: 75 });   // 킬체인 슬라이드: 명령 결과가 나올 때마다 한 장
   if (m.side === 'red') startRed(m); else startBlue(m);
   saveRun();
 }
@@ -1586,6 +1587,8 @@ function runCmd(raw) {
   byId('tout').innerHTML += promptHtml() + ' ' + esc(cmd) + '\n';
   if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
   saveRun();
+  const title = M.def.title;   // 결과가 다 찍힌 뒤 한 장(일부 명령은 출력이 조금 늦게 붙는다)
+  setTimeout(() => { if (M && renderer) SSKit.hl.capture(() => { renderer.render(scene, camera); return byId('stage'); }, (g, w, h) => drawCardOverlay(g, w, h, title)); }, 450);
 }
 function makeNode(c, arg, dir) { // touch / mkdir
   if (!arg) return tprint(`${c}: 이름을 적어주세요 (예: ${c} ${dir ? 'work' : 'memo.txt'})`, 'e');
@@ -3083,7 +3086,7 @@ function logRun(result) {
   const note = d.side === 'red' ? `명령 ${M.cmds || 0} · 소음 ${M.errs || 0} · 힌트 ${M.hintI || 0}` : `단계 ${done}/${n} · 오탐 ${M.fp || 0} · 오판 ${M.wrong || 0} · 힌트 ${M.hintI || 0}`;
   const e = SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
   // 카드 스튜디오로 넘길 결과 화면: 3D 작전실을 다시 그린 직후 찍고, 그 위에 터미널 글자를 직접 그린다(터미널은 HTML이라 그냥은 안 찍힌다)
-  if (e && renderer) SSKit.snapshot(e.at, () => { renderer.render(scene, camera); return byId('stage'); }, (g, w, h) => drawCardOverlay(g, w, h, d.title));
+  if (e && renderer) { SSKit.snapshot(e.at, () => { renderer.render(scene, camera); return byId('stage'); }, (g, w, h) => drawCardOverlay(g, w, h, d.title)); SSKit.hl.freeze(e.at); }
 }
 function drawCardOverlay(g, w, h, title) {
   const k = w / 1600, lines = (byId('tout').textContent || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, '')).filter((l, i, a) => l || (i > 0 && a[i - 1])).slice(-18);
@@ -3098,7 +3101,8 @@ function drawCardOverlay(g, w, h, title) {
     g.font = `400 ${Math.round(17 * k)}px "IBM Plex Mono",ui-monospace,monospace`;
     const maxW = pw - 36 * k; let y = py + 52 * k;
     for (const l of lines.slice(-Math.floor((ph - 66 * k) / lh))) {
-      let t = l; while (t && g.measureText(t).width > maxW) t = t.slice(0, -1);
+      let t = l.replace(/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/g, '•••.•••.•••.•••');   // 카드로 나가는 그림에는 IP를 자동으로 가린다(움직이는 장면은 가림 사각형으로 따라잡을 수 없다)
+      while (t && g.measureText(t).width > maxW) t = t.slice(0, -1);
       g.fillStyle = /^[┌└]|\$\s|@kali/.test(l) ? '#6fd49a' : /open|성공|root/i.test(l) ? '#f2b33d' : '#dfe6ef';
       g.fillText(t, px + 18 * k, y); y += lh;
     }
