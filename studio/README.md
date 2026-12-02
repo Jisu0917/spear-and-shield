@@ -14,6 +14,7 @@
 |---|---|
 | 이미지 + 문구 합성 | PNG·JPEG를 불러와 문구의 위치·크기·색상을 바꾸면 미리보기에 바로 반영 |
 | 3가지 화면비 | 1:1(1080×1080) · 4:5(1080×1350) · 9:16(1080×1920). 미리보기와 저장 파일이 **같은 캔버스** |
+| 움직이는 카드(GIF) | **등장**(타자 → 판정 도장 → 스캔선) · **공방 전환**(BREACH → 하드닝 스캔 → BLOCKED). 540px 기본 · 1080px 선택. 외부 라이브러리 없이 직접 만든 GIF 인코더(팔레트 · 바뀐 영역 프레임 · LZW)를 Web Worker에서 실행. 가림은 모든 프레임에, 저장 전 공개 전 점검, 저장 후 메타데이터 자가 확인 |
 | 공개 전 점검(DLP) | 저장·템플릿 저장·JSON 내보내기 직전에 글자 칸에서 IP·이메일·전화번호·주민번호(검증 숫자)·카드 번호(Luhn)·AWS 키·JWT·API 토큰·개인 키·비밀번호 표기 10종을 찾아 묻는다. 값은 가려서만 보여 주고 기록한다. 실습 대역·문서용 예시 IP는 안내만 |
 | 그림 크기 · 옮기기 | 50%~400% 확대·축소, 「그림 옮기기」 모드에서 끌어서 이동 · 휠로 가리킨 곳 중심 확대. 가림 사각형은 그림 기준 좌표라 확대·이동해도 같은 자리를 덮는다 |
 | 가림 처리 | IP·계정을 불투명한 검은 사각형으로 덮는다(흐림 효과는 되살릴 수 있어 쓰지 않는다) |
@@ -48,7 +49,7 @@ node --test studio/test/*.test.mjs
 node studio/test/e2e.js --md
 ```
 
-첫째는 검증·공개 전 점검 모듈 단위 검사(34건, 의존성 없음), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(39건)다.
+첫째는 검증·공개 전 점검·GIF 인코더 단위 검사(37건, 의존성 없음 — GIF는 따로 쓴 디코더로 풀어 픽셀 단위로 비교), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(40건 — GIF는 브라우저 디코더로 모든 프레임을 풀어 가림 확인)다.
 
 ## 위협 모델
 
@@ -113,6 +114,7 @@ node studio/test/e2e.js --md
 | [`gallery/02-blocked-4x5.png`](gallery/02-blocked-4x5.png) | 4:5 · BLOCKED | 전투 아레나 방패 진영 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
 | [`gallery/03-trapped-9x16.png`](gallery/03-trapped-9x16.png) | 9:16 · TRAPPED | 전투 아레나 창 진영 정찰 결과 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
 | [`gallery/04-athena-4x5.png`](gallery/04-athena-4x5.png) | 4:5 · BLOCKED · 아테나 프레임 | 회로망 배경 + 아테나 인장 (그림 업로드 없음) | 본인 프롬프트로 ChatGPT(OpenAI)가 생성한 이미지(`assets/athena-network.webp` · `athena-seal.webp`), 본인 사이트 0xathena에서 사용 중 — 아래 출처 참고 |
+| [`gallery/05-replay-duel.gif`](gallery/05-replay-duel.gif) | GIF 540px · 공방 전환 · 아테나 프레임 | 사건 조사실 터미널 화면 (가림 2곳, 모든 프레임) | 본인 제작 게임 캡처 + 위 아테나 이미지 출처와 같음 |
 
 - 화면에 보이는 주소(10.66.x.x)·계정은 게임이 만들어 낸 가상의 값이다. 실제 시스템·개인 정보는 없다.
 - 전투 아레나의 3D 모델 출처: KayKit Adventurers Character Pack 1.0 · KayKit Medieval Hexagon Pack 1.0 — Kay Lousberg (<https://www.kaylousberg.com>), CC0 ([GAME-DESIGN.md](../docs/GAME-DESIGN.md) G-11).
@@ -139,6 +141,9 @@ studio/
 │   ├── validate.js              # 입력 검증 전부 (이미지·JSON·링크) — 순수 함수
 │   ├── render.js                # 카드 렌더러 (미리보기 = 저장 파일)
 │   ├── store.js                 # localStorage: 템플릿 CRUD · 초안 · 보안 이벤트 로그
+│   ├── dlp.js                   # 공개 전 점검(DLP) 규칙 10종 — 순수 함수
+│   ├── replay.js · gif.js       # 움직이는 카드 장면 구성 · GIF89a 인코더/구조 분석기
+│   ├── gif-worker.js            # GIF 인코딩용 Web Worker
 │   └── app.js                   # 화면 동작
 ├── data/catalog.json            # catalog/paths 요약본 (tools/build-catalog.py로 생성)
 ├── samples/                     # 가져오기 검사용 JSON: 정상 1 · 구문 오류 1 · 필수 항목 누락 1 · 금지 키 1

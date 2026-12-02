@@ -13,7 +13,11 @@ const CARDS = [
   { file: '03-trapped-9x16.png', src: 'arena-red.png', tpl: '기만 인텔 카드 (미끼)', fit: 'cover', dim: '0.8' },
   // 아테나 프레임: 배경 그림 없이 회로망 배경 + 청동 틀 + 인장
   { file: '04-athena-4x5.png', src: null, tpl: '탐지 경보 카드 (방패)', frame: 'athena', dim: '0.2',
-    tag: '0xΛTHΞNΛ · 창과 방패', text: '지혜로 읽고,\n방패로 막는다', note: '공격자의 다음 수를 읽고, 같은 수법이 다시 통하지 않음을 검증한다.' }
+    tag: '0xΛTHΞNΛ · 창과 방패', text: '지혜로 읽고,\n방패로 막는다', note: '공격자의 다음 수를 읽고, 같은 수법이 다시 통하지 않음을 검증한다.' },
+  // 움직이는 카드: 공방 전환 GIF (가림 2곳은 모든 프레임에 들어간다)
+  { file: '05-replay-duel.gif', src: 'incident-play.png', tpl: '침투 보고 카드 (창)', frame: 'athena', gif: 'duel', fit: 'cover', dim: '0.55',
+    tag: '경로 A · T1110.001 · 정찰', text: '열린 문부터 찾는다\n22번 · 80번 포트', note: '같은 수법이 다시 통하지 않음을 검증할 때까지가 모의 침투다.',
+    redact: [[0.80, 0.555, 0.185, 0.04], [0.80, 0.70, 0.185, 0.04]] }
 ];
 const ONLY = process.argv[3];   // 파일 이름 하나만 다시 만들 때
 (async () => {
@@ -42,7 +46,8 @@ const ONLY = process.argv[3];   // 파일 이름 하나만 다시 만들 때
       await page.click('#redactToggle');
     }
     await page.waitForTimeout(200);
-    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#dlPng')]);
+    if (c.gif) await page.selectOption('#gifScene', c.gif);
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click(c.gif ? '#dlGif' : '#dlPng')]);
     fs.copyFileSync(await d.path(), path.join(ROOT, 'gallery', c.file));
     await page.click('#tab-ev');
     const ev = await page.$$eval('#evList dd', ds => ds.map(d => d.textContent));
