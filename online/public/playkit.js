@@ -100,16 +100,21 @@
   // render()는 그 자리에서 다시 그린 캔버스를 돌려줘야 한다 — WebGL은 그린 직후에만 픽셀을 읽을 수 있다.
   const SNAP = new Map(), HLSNAP = new Map(), PENDING = new Map();   // PENDING: 아직 인코딩 중인 판 → { snap: Promise, hl: Promise }
   // ── 하이라이트 녹화 ── 플레이 중 장면을 작게 찍어 최근 몇 장만 들고 있다가, 기록이 남는 순간 그 판의 하이라이트로 고정한다.
-  //   전투 아레나: 렌더할 때마다 tick() — 0.1초 간격으로 최근 40장(4초)
+  //   전투 아레나: 렌더할 때마다 tick() — 0.125초 간격으로 실제 시간 마지막 16초(최대 140장)
   //   사건 조사실: 명령 결과가 나올 때마다 capture() — 최근 12장(킬체인 슬라이드)
-  const HL = { list: [], times: [], on: false, accept: false, keep: 40, every: 100, w: 640, delay: 10, real: false, last: 0, busy: 0 };
-  function hlReset(opt) { const o = opt || {}; HL.list = []; HL.times = []; HL.real = !!o.realTime; HL.on = true; HL.accept = true; HL.keep = o.keep || 40; HL.every = o.every || 100; HL.w = o.w || 640; HL.delay = o.delay || 10; HL.last = 0; }
+  const HL = { list: [], times: [], on: false, accept: false, keep: 40, every: 100, w: 640, delay: 10, real: false, windowMs: 16000, last: 0, busy: 0 };
+  function hlReset(opt) { const o = opt || {}; HL.list = []; HL.times = []; HL.real = !!o.realTime; HL.windowMs = o.windowMs || 16000; HL.on = true; HL.accept = true; HL.keep = o.keep || 40; HL.every = o.every || 100; HL.w = o.w || 640; HL.delay = o.delay || 10; HL.last = 0; }
   function hlGrab(src, overlay) {
     const w = HL.w, h = Math.round(src.height * w / src.width);
     const c = document.createElement('canvas'); c.width = w; c.height = h;   // 장면마다 새 캔버스 — 앞 장면 인코딩이 끝나기 전에 덮어쓰지 않게
     const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h); if (overlay) overlay(g, w, h);
     HL.busy++; const t = performance.now();
-    c.toBlob(b => { HL.busy--; if (!b || !HL.accept) return; HL.list.push(b); HL.times.push(t); if (HL.list.length > HL.keep) { HL.list.shift(); HL.times.shift(); } }, 'image/jpeg', 0.8);
+    c.toBlob(b => {
+      HL.busy--; if (!b || !HL.accept) return;
+      let i = HL.times.length; while (i > 0 && HL.times[i - 1] > t) i--;   // 인코딩이 늦게 끝난 장면도 찍힌 순서 자리에 넣는다
+      HL.list.splice(i, 0, b); HL.times.splice(i, 0, t);
+      while (HL.list.length > HL.keep) { HL.list.shift(); HL.times.shift(); }
+    }, 'image/jpeg', 0.8);
   }
   function hlTick(src) {                       // 렌더 직후에만 부른다(WebGL은 그린 직후에만 읽힌다)
     if (!HL.on || !src || !src.width) return; const now = performance.now();
@@ -124,8 +129,8 @@
     const settle = () => {
       if (HL.busy > 0 && performance.now() - t0 < 2000) { setTimeout(settle, 50); return; }
       HL.accept = false; let list = HL.list.slice();
-      if (HL.real && HL.times.length === list.length && list.length) {   // 실시간 녹화는 실제 시간으로 마지막 4초만
-        const end = HL.times[HL.times.length - 1], from = HL.times.findIndex(t => t >= end - 4000);
+      if (HL.real && HL.times.length === list.length && list.length) {   // 실시간 녹화는 실제 시간으로 마지막 windowMs(기본 16초)만
+        const end = HL.times[HL.times.length - 1], from = HL.times.findIndex(t => t >= end - HL.windowMs);
         list = list.slice(from); HL.times = HL.times.slice(from);
       }
       // 실시간 녹화(아레나)는 실제로 찍힌 간격의 중앙값으로 재생 — 느린 컴퓨터에서 빨리 감기처럼 보이지 않게

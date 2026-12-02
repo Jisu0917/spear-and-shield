@@ -64,7 +64,7 @@ test('판 2: 하이라이트 장면 묶음 — 정상 통과와 상한 위반 �
     v2({ mime: 'image/png' }), v2({ delay: 1 }), v2({ delay: 9.5 }), v2({ delay: 500 }),
     v2({ frames: [new ArrayBuffer(10)] }), v2({ frames: Array.from({ length: HL_LIMITS.MAX + 1 }, () => new ArrayBuffer(10)) }),
     v2({ frames: [new ArrayBuffer(10), 'not-bytes'] }), v2({ frames: [new ArrayBuffer(10), new ArrayBuffer(HL_LIMITS.FRAME_BYTES + 1)] }),
-    v2({ frames: Array.from({ length: 35 }, () => new ArrayBuffer(HL_LIMITS.FRAME_BYTES)) }),       // 합계 12MB 초과
+    v2({ frames: Array.from({ length: Math.ceil(HL_LIMITS.TOTAL_BYTES / HL_LIMITS.FRAME_BYTES) + 1 }, () => new ArrayBuffer(HL_LIMITS.FRAME_BYTES)) }),   // 합계 상한 초과
     { ...v2(), highlight: { ...v2().highlight, url: 'x' } }
   ];
   for (const m of bad) assert.equal(validateHandoff(m, NONCE).rule, 'R-12');

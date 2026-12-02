@@ -32,7 +32,7 @@ export function parseHash(hash) {
   return { record: params.get('record') || '', nonce: h && NONCE.test(h) ? h : null, badNonce: !!h && !NONCE.test(h) };
 }
 
-export const HL_LIMITS = Object.freeze({ MIN: 2, MAX: 40, FRAME_BYTES: 400 * 1024, TOTAL_BYTES: 12 * 1024 * 1024, DELAY_MIN: 4, DELAY_MAX: 200 });
+export const HL_LIMITS = Object.freeze({ MIN: 2, MAX: 160, FRAME_BYTES: 400 * 1024, TOTAL_BYTES: 16 * 1024 * 1024, DELAY_MIN: 4, DELAY_MAX: 200 });
 
 /**
  * 게임이 보낸 메시지의 형식을 검사한다(출처·보낸 창 확인은 부르는 쪽에서 먼저 한다).

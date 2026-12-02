@@ -77,3 +77,18 @@ test('메타데이터 검사: GIF의 주석·XMP 확장 블록을 찾아낸다',
   const m = scanMetadata(tampered);
   assert.equal(m.comment, true); assert.equal(m.xmp, true); assert.equal(m.count, 2);
 });
+
+test('한 장씩 압축(GifStream): 프레임 130장을 받아도 손실 없이, 같은 장면은 합쳐서', async () => {
+  const { GifStream } = await import('../js/gif.js');
+  const W = 48, H = 27, colors = Array.from({ length: 13 }, (_, i) => [i * 19, 255 - i * 17, (i * 53) % 256]);
+  const frame = k => rgbaFromColors(W, H, i => colors[(Math.floor(i / W) + k) % 13]);
+  const frames = Array.from({ length: 130 }, (_, k) => frame(Math.floor(k / 2)));        // 두 장씩 같은 장면 → 65장으로 합쳐짐
+  const st = new GifStream(W, H, [frames[0].data ? frames[0].data : frames[0], frames[64], frames[129]]);
+  frames.forEach(f => st.add(f, 8));
+  const r = st.finish();
+  assert.equal(r.frames, 65); assert.equal(r.duration, 130 * 8);
+  const d = decodeGif(r.bytes);
+  assert.equal(d.frames.length, 65);
+  const last = frame(64);
+  for (let i = 0; i < W * H; i++) assert.deepEqual(Array.from(d.frames[64].subarray(i * 3, i * 3 + 3)), Array.from(last.subarray(i * 4, i * 4 + 3)));
+});

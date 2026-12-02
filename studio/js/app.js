@@ -8,8 +8,8 @@ import {
 import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, ZOOM_MIN, ZOOM_MAX, verdictWord } from './render.js';
 import { events, templates, draft } from './store.js';
 import { scanFields, blocking, summarize } from './dlp.js';
-import { planFrames, renderFrames, SCENES } from './replay.js';
-import { encodeGif, gifInfo } from './gif.js';
+import { planFrames, frameRenderer, SCENES } from './replay.js';
+import { GifStream, gifInfo } from './gif.js';
 import { parseHash, allowedOrigins, validateHandoff, looksLikeHandoff } from './handoff.js';
 
 const $ = id => document.getElementById(id);
@@ -111,8 +111,16 @@ function syncHighlightUI() {
   opt.textContent = highlight ? `게임 하이라이트 — ${n}장 · ${(n * highlight.delay / 100).toFixed(1)}초` : '게임 하이라이트 — 게임에서 받은 뒤';
   if (!highlight && $('gifScene').value === 'highlight') $('gifScene').value = 'intro';
   $('hlRow').hidden = !highlight;
-  if (highlight) { $('hlScrub').max = String(n - 1); $('hlScrub').value = String(previewFrame); $('hlOut').textContent = previewFrame < 0 ? '정지 그림' : `${previewFrame + 1} / ${n}장`; }
+  if (highlight) {
+    $('hlLen').options[0].textContent = `전체 (${(n * highlight.delay / 100).toFixed(1)}초)`;
+    $('hlScrub').max = String(n - 1); $('hlScrub').value = String(previewFrame); $('hlOut').textContent = previewFrame < 0 ? '정지 그림' : `${previewFrame + 1} / ${n}장`; }
   $('hlWarn').hidden = !(highlight && S.redactions.length && $('gifScene').value === 'highlight');
+}
+/** 길이 고르기에 맞춘 하이라이트 구간 — 뒤에서부터 N초 */
+function highlightSpan() {
+  const n = highlight.frames.length, sec = Number($('hlLen').value) || 0;
+  const k = sec > 0 ? Math.min(n, Math.max(2, Math.round((sec * 100) / highlight.delay))) : n;
+  return { count: k, delay: highlight.delay, start: n - k };
 }
 function clearHighlight() {
   if (highlight) highlight.frames.forEach(f => f.close && f.close());
@@ -143,6 +151,7 @@ async function acceptHighlight(h, origin) {
 }
 $('hlScrub').addEventListener('input', e => { previewFrame = Math.max(-1, Math.min(Number(e.target.value), highlight ? highlight.frames.length - 1 : -1)); syncHighlightUI(); render(); });
 $('gifScene').addEventListener('change', syncHighlightUI);
+$('hlLen').addEventListener('change', syncHighlightUI);
 function syncImageUI() {
   const has = !!image;
   if (!has) panning = false;
@@ -391,15 +400,25 @@ async function exportCard(format) {
 // ───────── 움직이는 카드(GIF) ─────────
 // 같은 렌더러로 프레임을 그리고(가림은 모든 프레임에), 인코딩은 Web Worker에서 한다. 만든 파일을 다시 읽어
 // 프레임 수·메타데이터를 확인한 뒤 내려받는다.
-function encodeInWorker(frames, width, height) {
-  return new Promise((resolve, reject) => {
-    let worker;
-    try { worker = new Worker(new URL('./gif-worker.js', import.meta.url), { type: 'module' }); }
-    catch (e) { reject(e); return; }
-    worker.onmessage = e => { worker.terminate(); e.data.ok ? resolve(e.data) : reject(new Error(e.data.error)); };
-    worker.onerror = e => { worker.terminate(); reject(new Error(e.message || 'worker error')); };
-    worker.postMessage({ frames: frames.map(f => ({ buffer: f.data.buffer, delay: f.delay })), width, height }, frames.map(f => f.data.buffer));
-  });
+// 한 장씩 보내고, 받았다는 답을 기다린 뒤 다음 장을 보낸다(대기열에 프레임이 쌓여 메모리를 먹지 않게).
+// Worker를 못 쓰는 환경이면 같은 방식으로 화면 스레드에서 압축한다.
+async function startEncoder(width, height, samples) {
+  try {
+    const worker = new Worker(new URL('./gif-worker.js', import.meta.url), { type: 'module' });
+    let waiting = null;
+    worker.onmessage = e => { const w = waiting; waiting = null; if (!w) return; e.data.ok ? w.resolve(e.data) : w.reject(new Error(e.data.error)); };
+    worker.onerror = e => { const w = waiting; waiting = null; if (w) w.reject(new Error(e.message || 'worker error')); };
+    const call = (msg, transfer) => new Promise((resolve, reject) => { waiting = { resolve, reject }; worker.postMessage(msg, transfer || []); });
+    await call({ cmd: 'start', width, height, samples: samples.map(d => d.buffer) }, samples.map(d => d.buffer));
+    return {
+      add: (data, delay) => call({ cmd: 'frame', buffer: data.buffer, delay }, [data.buffer]),
+      finish: async () => { try { return await call({ cmd: 'finish' }); } finally { worker.terminate(); } },
+      abort: () => worker.terminate()
+    };
+  } catch (e) {
+    const st = new GifStream(width, height, samples);
+    return { add: async (data, delay) => st.add(data, delay), finish: async () => st.finish(), abort: () => {} };
+  }
 }
 async function exportGif() {
   const scene = Object.hasOwn(SCENES, $('gifScene').value) ? $('gifScene').value : 'intro';
@@ -410,18 +429,21 @@ async function exportGif() {
   await ensureFonts();
   btn.disabled = true; btn.textContent = '만드는 중…';
   setStatus(status, '', '', `「${SCENES[scene]}」 GIF를 만드는 중입니다…`);
+  let enc = null;
   try {
     await new Promise(r => requestAnimationFrame(() => r()));
     const useHl = scene === 'highlight' && highlight;
-    const plan = planFrames({ ...S, redactions: S.redactions.slice() }, useHl ? 'highlight' : (scene === 'highlight' ? 'intro' : scene), useHl ? { count: highlight.frames.length, delay: highlight.delay } : null);
-    const bg = useHl ? highlight.frames : null;
-    const { frames, width: w, height: h } = renderFrames(plan, { image, view, width, frames: bg });
-    let out;
-    try { out = await encodeInWorker(frames, w, h); }
-    catch (e) {                                        // Worker를 못 쓰는 환경이면 화면 스레드에서 만든다
-      const again = renderFrames(plan, { image, view, width, frames: bg });
-      out = encodeGif(again.frames, w, h);
+    const span = useHl ? highlightSpan() : null;
+    const plan = planFrames({ ...S, redactions: S.redactions.slice() }, useHl ? 'highlight' : (scene === 'highlight' ? 'intro' : scene), span);
+    const fr = frameRenderer(plan, { image, view, width, frames: useHl ? highlight.frames : null });
+    const w = fr.width, h = fr.height, n = fr.count;
+    enc = await startEncoder(w, h, [0, n >> 1, n - 1].map(i => fr.render(i).data));   // 팔레트: 처음·가운데·마지막
+    for (let i = 0; i < n; i++) {
+      const f = fr.render(i);
+      await enc.add(f.data, f.delay);
+      if (i % 6 === 5) { btn.textContent = `만드는 중… ${i + 1}/${n}`; await new Promise(r => setTimeout(r, 0)); }
     }
+    const out = await enc.finish(); enc = null;
     const bytes = out.bytes instanceof Uint8Array ? out.bytes : new Uint8Array(out.bytes);
     const info = gifInfo(bytes), meta = scanMetadata(bytes), hash = await sha256(bytes);
     if (!info || info.frames < 2) throw new Error('만든 GIF를 다시 읽지 못했습니다');
@@ -430,9 +452,10 @@ async function exportGif() {
     lastExport = { name, format: 'GIF', width: w, height: h, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now(), frames: info.frames };
     downloadBlob(new Blob([bytes], { type: 'image/gif' }), name);
     setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`, `${w}×${h}px · ${info.frames}프레임 · ${secs}초 · ${kb(bytes.length)} · 메타데이터 ${meta.count}건 · SHA-256 ${hash.slice(0, 16)}…`);
-    events.pass('I-07', `GIF 저장 — ${SCENES[scene]} · 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${info.frames}프레임 ${secs}초 · 가림 ${S.redactions.length}개(모든 프레임${useHl && S.redactions.length ? ' · 움직이는 장면이라 장면별 확인 필요' : ''}) · SHA-256 ${hash.slice(0, 16)}…`, '같은 렌더러로 프레임 생성 · 256색 GIF');
+    events.pass('I-07', `GIF 저장 — ${SCENES[scene]} · 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${info.frames}프레임 ${secs}초 · 가림 ${S.redactions.length}개(모든 프레임${useHl && S.redactions.length ? ' · 움직이는 장면이라 장면별 확인 필요' : ''}) · SHA-256 ${hash.slice(0, 16)}…`, '같은 렌더러로 한 장씩 그려 압축 · 256색 GIF');
     renderEvidence();
   } catch (e) {
+    if (enc) enc.abort();
     setStatus(status, 'err', 'GIF를 만들지 못했습니다', String(e && e.message || e).slice(0, 120));
   } finally {
     btn.disabled = false; btn.textContent = 'GIF로 저장';

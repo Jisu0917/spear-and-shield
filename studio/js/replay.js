@@ -17,13 +17,14 @@ export function planFrames(S, scene, hl) {
   const plan = [], add = (state, anim, delay) => plan.push({ state, anim, delay });
   if (scene === 'highlight' && hl && hl.count >= 2) {
     // 게임 하이라이트: 움직이는 게임 장면 위에 카드 문구, 마지막 장면들에서 판정 도장, 마지막 장면에서 멈춤
-    const n = hl.count, hasBadge = S.verdict && S.verdict !== 'NONE', stampFrom = Math.max(0, n - STAMP.length);
+    //   hl.start부터 hl.count장(길이 고르기로 뒤쪽 일부만 쓸 때)
+    const n = hl.count, s0 = hl.start || 0, hasBadge = S.verdict && S.verdict !== 'NONE', stampFrom = Math.max(0, n - STAMP.length);
     for (let i = 0; i < n; i++) {
-      const anim = { bg: i };
+      const anim = { bg: s0 + i };
       if (hasBadge) { if (i < stampFrom) anim.hideBadge = true; else anim.stamp = STAMP[i - stampFrom]; }
       add(S, anim, hl.delay);
     }
-    add(S, { bg: n - 1 }, 160);
+    add(S, { bg: s0 + n - 1 }, 160);
     return plan;
   }
   const n = graphemes(S.text || '').length;
@@ -52,19 +53,28 @@ export function planFrames(S, scene, hl) {
 }
 
 /**
- * 장면 목록을 실제 픽셀로 그린다. 카드는 원래 크기(예: 1080×1350)로 그린 뒤 width에 맞게 줄인다.
- * @returns {{frames: {data: Uint8ClampedArray, delay: number}[], width: number, height: number}}
+ * 장면 목록을 한 장씩 그리는 도구. 카드는 원래 크기(예: 1080×1350)로 그린 뒤 width에 맞게 줄인다.
+ * 프레임을 모아 두지 않는다 — 부를 때마다 그 한 장의 RGBA만 새로 만들어 돌려준다(긴 하이라이트도 메모리가 작다).
  */
-export function renderFrames(plan, { image, view, width, frames: bgFrames }) {
+export function frameRenderer(plan, { image, view, width, frames: bgFrames }) {
   const [W, H] = RATIOS[plan[0].state.ratio] || RATIOS['1:1'];
   const outW = width, outH = Math.round((H * width) / W);
   const big = new OffscreenCanvas(W, H), small = new OffscreenCanvas(outW, outH), g = small.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  const frames = [];
-  for (const f of plan) {
-    renderCard(big, f.state, { image: f.anim.bg != null && bgFrames ? bgFrames[f.anim.bg] : image, view, anim: f.anim });
-    g.clearRect(0, 0, outW, outH); g.drawImage(big, 0, 0, outW, outH);
-    frames.push({ data: g.getImageData(0, 0, outW, outH).data, delay: f.delay });
-  }
-  return { frames, width: outW, height: outH };
+  return {
+    width: outW, height: outH, count: plan.length,
+    render(i) {
+      const f = plan[i];
+      renderCard(big, f.state, { image: f.anim.bg != null && bgFrames ? bgFrames[f.anim.bg] : image, view, anim: f.anim });
+      g.clearRect(0, 0, outW, outH); g.drawImage(big, 0, 0, outW, outH);
+      return { data: g.getImageData(0, 0, outW, outH).data, delay: f.delay };
+    }
+  };
+}
+
+/** 전부 한꺼번에 그린다(짧은 GIF · 검사용). */
+export function renderFrames(plan, opts) {
+  const r = frameRenderer(plan, opts), frames = [];
+  for (let i = 0; i < r.count; i++) frames.push(r.render(i));
+  return { frames, width: r.width, height: r.height };
 }

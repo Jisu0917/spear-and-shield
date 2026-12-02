@@ -2088,7 +2088,7 @@ function frame(now){
     const sh=shake>0&&!RM&&!PAUSED&&!READHOLD?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
   else{const a=RM?.6:now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
   renderer.render(scene,camera);
-  if(MODE==='play'&&!PAUSED&&!READHOLD)SSKit.hl.tick(renderer.domElement);   // 하이라이트: 렌더 직후 0.1초 간격으로 작게 찍어 최근 4초만 보관(일시정지 중은 빼고)
+  if(MODE==='play'&&!PAUSED&&!READHOLD)SSKit.hl.tick(renderer.domElement);   // 하이라이트: 렌더 직후 0.125초 간격으로 작게 찍어 실제 시간 마지막 16초만 보관(일시정지 중은 빼고)
   cameraUp.setFromMatrixColumn(camera.matrixWorld,1);
   placeWeaponBadge(ENT.red);placeWeaponBadge(ENT.blue);
   if(S)placeBubbles();
@@ -2372,7 +2372,7 @@ $('#fsBtn').addEventListener('click',()=>{toggleFS();setTimeout(updateFSBtn,100)
 document.addEventListener('fullscreenchange',updateFSBtn);document.addEventListener('webkitfullscreenchange',updateFSBtn);
 function goToSelect(){enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');$('#title').hidden=true;$('#select').hidden=false;buildThemes();}
 function start(team){
-  if(!TUTOR)SSKit.hl.reset({keep:40,every:100,w:640,delay:10,realTime:true});
+  if(!TUTOR)SSKit.hl.reset({keep:140,every:125,w:640,delay:13,realTime:true,windowMs:16000});
   enterFS();updateFSBtn();
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(NET.on?NET.theme:THEME_ORDER[Math.floor(Math.random()*THEME_ORDER.length)]);}
