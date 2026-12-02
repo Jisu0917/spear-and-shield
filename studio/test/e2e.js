@@ -255,6 +255,31 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     `9:16 다른 픽셀 ${fcmp.diff}개 · 템플릿 frame=${savedFrame} · 긴 문구 ${L2.fontSize}px`);
   await page.click('#frameSeg [data-frame="classic"]');
 
+  // ── 그림 확대·이동 — 가림 사각형이 그림을 따라가는지 ──
+  await open();
+  await upload('zoom.png', 'image/png', png(1600, 900, x => [40 + (x % 200), 90, 140, 255]));
+  await page.evaluate(() => { const e = document.getElementById('dim'); e.value = '0'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const px = (x, y) => page.evaluate(([x, y]) => { const c = document.getElementById('canvas'); const d = c.getContext('2d').getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data; return d[0] + d[1] + d[2]; }, [x, y]);
+  const cb = await page.locator('#canvas').boundingBox();
+  const at = (x, y) => [cb.x + cb.width * x, cb.y + cb.height * y];
+  await page.click('#redactToggle');
+  await page.mouse.move(...at(0.75, 0.10)); await page.mouse.down(); await page.mouse.move(...at(0.85, 0.20), { steps: 3 }); await page.mouse.up();
+  await page.click('#redactToggle'); await frame();
+  const z0 = await px(0.8, 0.15);
+  await page.click('#panToggle');
+  await page.mouse.move(...at(0.8, 0.15)); await page.mouse.wheel(0, -400); await page.waitForTimeout(150); await frame();
+  const zoomPct = await page.textContent('#imgZoomOut'), z1 = await px(0.8, 0.15);
+  await page.mouse.move(...at(0.5, 0.6)); await page.mouse.down(); await page.mouse.move(...at(0.4, 0.6), { steps: 4 }); await page.mouse.up(); await frame();
+  const z2 = await px(0.7, 0.15), z2out = await px(0.9, 0.15);
+  await page.click('#ratioSeg [data-ratio="4:5"]'); await frame();
+  const zd = await download('#dlPng'), zcmp = await diffWithPreview(zd.buf);
+  await page.click('#imgReset'); await frame();
+  const resetPct = await page.textContent('#imgZoomOut');
+  record('EXTRA-6', '그림 확대·이동: 휠 확대와 끌기 뒤에도 가림 사각형이 같은 자리를 덮고, 미리보기=저장 파일',
+    z0 < 60 && parseInt(zoomPct) > 150 && z1 < 60 && z2 < 60 && z2out > 150 && zcmp.diff === 0 && resetPct === '100%',
+    `확대 ${zoomPct} · 가림 픽셀 밝기 ${z0}/${z1}/${z2} · 가림 밖 ${z2out} · 4:5 다른 픽셀 ${zcmp.diff}개`);
+  await page.click('#ratioSeg [data-ratio="1:1"]');
+
   // ── 사용법 대화상자 ──
   await open();
   await page.click('#helpOpen');

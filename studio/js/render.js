@@ -172,11 +172,19 @@ function drawAthenaFooter(ctx, W, H, G) {
   ctx.restore();
 }
 
-function drawImageFitted(ctx, img, W, H, fit) {
+export const ZOOM_MIN = 0.5, ZOOM_MAX = 4;
+/**
+ * 배경 그림을 맞춤(꽉 채우기·전체 보이기) 크기 × 확대 배율로 그린다.
+ * view.cx·cy는 "카드 한가운데에 오는 그림의 지점"(그림 기준 0~1)이다. 기본값 0.5·0.5는 가운데 맞춤.
+ */
+function drawImageFitted(ctx, img, W, H, fit, view) {
   const iw = img.width, ih = img.height;
   if (!iw || !ih) return null;
-  const scale = fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
-  const dw = iw * scale, dh = ih * scale, dx = (W - dw) / 2, dy = (H - dh) / 2;
+  const v = view || {};
+  const zoom = clamp(Number.isFinite(v.zoom) ? v.zoom : 1, ZOOM_MIN, ZOOM_MAX);
+  const cx = clamp(Number.isFinite(v.cx) ? v.cx : 0.5, 0, 1), cy = clamp(Number.isFinite(v.cy) ? v.cy : 0.5, 0, 1);
+  const scale = (fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih)) * zoom;
+  const dw = iw * scale, dh = ih * scale, dx = W / 2 - cx * dw, dy = H / 2 - cy * dh;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, dx, dy, dw, dh);
   return { dx, dy, dw, dh };
@@ -188,7 +196,8 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
  * 카드 한 장을 그린다.
  * @param {HTMLCanvasElement|OffscreenCanvas} canvas
  * @param {object} s  편집 상태: ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit, redactions[]
- * @param {{image?: CanvasImageSource, pending?: {x,y,w,h}}} extra  배경 이미지, 그리는 중인 가림 사각형
+ * @param {{image?: CanvasImageSource, view?: {zoom,cx,cy}, pending?: {x,y,w,h}, assets?: object}} extra
+ *        배경 이미지, 확대·이동 상태, 그리는 중인 가림 사각형(그림 기준), 아테나 프레임 그림
  * @returns 배치 정보 — 문구가 줄었는지/잘렸는지를 화면과 검사에서 확인하는 데 쓴다
  */
 export function renderCard(canvas, s, extra = {}) {
@@ -203,19 +212,24 @@ export function renderCard(canvas, s, extra = {}) {
   // 1) 배경
   ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H);
   let imageRect = null;
-  if (extra.image) imageRect = drawImageFitted(ctx, extra.image, W, H, s.fit);
+  if (extra.image) imageRect = drawImageFitted(ctx, extra.image, W, H, s.fit, extra.view);
   else if (G.frame === 'athena' && extra.assets && extra.assets.network) drawAthenaBackground(ctx, W, H, extra.assets.network);
   else drawGeneratedBackground(ctx, W, H, s.side);
 
   // 2) 가림 처리 — 흐림(블러)·모자이크는 원래 글자를 추정해 되살릴 수 있으므로 불투명한 단색으로 덮는다.
+  //    사각형 좌표는 "그림 기준" 비율이다. 그림을 확대·이동해도 가린 자리가 그림을 따라가서, 가렸던 정보가 빠져나오지 않는다.
+  const basis = imageRect || { dx: 0, dy: 0, dw: W, dh: H };
+  const toCard = r => ({ x: basis.dx + r.x * basis.dw, y: basis.dy + r.y * basis.dh, w: r.w * basis.dw, h: r.h * basis.dh });
   const rects = [...(s.redactions || [])];
   if (extra.pending) rects.push(extra.pending);
-  for (const r of rects) {
-    ctx.fillStyle = '#000'; ctx.fillRect(Math.round(r.x * W), Math.round(r.y * H), Math.round(r.w * W), Math.round(r.h * H));
+  ctx.fillStyle = '#000';
+  for (const r of rects.map(toCard)) {
+    const x0 = Math.floor(r.x), y0 = Math.floor(r.y);
+    ctx.fillRect(x0, y0, Math.ceil(r.x + r.w) - x0, Math.ceil(r.y + r.h) - y0);   // 바깥쪽으로 반올림 — 가장자리 픽셀이 새지 않게
   }
   if (extra.pending) {
-    const r = extra.pending; ctx.strokeStyle = SIDE_COLOR.honey; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
-    ctx.strokeRect(r.x * W + 1.5, r.y * H + 1.5, r.w * W - 3, r.h * H - 3); ctx.setLineDash([]);
+    const r = toCard(extra.pending); ctx.strokeStyle = SIDE_COLOR.honey; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3); ctx.setLineDash([]);
   }
 
   // 3) 가독성을 위한 어둡기 + 진영 색 띠

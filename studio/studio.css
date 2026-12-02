@@ -142,6 +142,8 @@ output{color:var(--ink);font-family:var(--mono);font-size:12px;font-variant-nume
 .stage::after{content:"";position:absolute;inset:5px;border:1px solid #bb9b5930;border-radius:6px;pointer-events:none}
 #canvas{display:block;max-width:100%;max-height:min(68vh,760px);width:auto;height:auto;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);touch-action:none;cursor:grab}
 #canvas.redacting{cursor:crosshair}
+#canvas.panning{cursor:move}
+.imgview{display:flex;flex-direction:column;gap:8px}
 #canvas.dragging{cursor:grabbing}
 
 /* ── 탭 ── */

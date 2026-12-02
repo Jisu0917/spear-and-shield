@@ -5,7 +5,7 @@ import {
   LIMITS, RATIOS, inspectImage, scanMetadata, parseTemplateFile, buildTemplateFile,
   validateRedaction, decodeRecord, recordToDraft, toHex
 } from './validate.js';
-import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, FRAMES } from './render.js';
+import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, FRAMES, ZOOM_MIN, ZOOM_MAX } from './render.js';
 import { events, templates, draft } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -20,6 +20,9 @@ let lastExport = null;           // 마지막 저장 파일 정보
 let layout = null;               // 마지막 렌더 배치 결과
 let pending = null;              // 그리는 중인 가림 사각형
 let redacting = false;
+let panning = false;             // 「그림 옮기기」 모드
+let view = { zoom: 1, cx: 0.5, cy: 0.5 };   // 그림 확대 배율 · 카드 가운데에 오는 그림의 지점(그림 기준 0~1)
+const resetView = () => { view = { zoom: 1, cx: 0.5, cy: 0.5 }; };
 let currentTplId = null;
 let catalog = [];
 // 아테나 프레임에 쓰는 그림(인장 · 회로망). 이 폴더 안의 파일이라 캔버스가 오염되지 않는다.
@@ -32,7 +35,7 @@ const assetsReady = Promise.all(Object.entries({ seal: 'assets/athena-seal.webp'
 let raf = 0;
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderNow(); }); }
 function renderNow() {
-  layout = renderCard(canvas, S, { image, pending, assets: frameAssets });
+  layout = renderCard(canvas, S, { image, view, pending, assets: frameAssets });
   const [w, h] = RATIOS[S.ratio];
   $('sizeLabel').textContent = `저장 크기 ${w}×${h}px`;
   const warn = $('fitWarn');
@@ -99,7 +102,21 @@ function syncRedactUI() {
   $('redactToggle').setAttribute('aria-pressed', String(redacting));
   $('redactToggle').textContent = redacting ? '그리기 끝내기' : '가릴 영역 그리기';
   canvas.classList.toggle('redacting', redacting);
-  $('modeHint').textContent = redacting ? '가릴 곳을 끌어서 사각형을 그리세요. 여러 개를 그릴 수 있습니다.' : '문구를 끌어 위치를 옮기세요.';
+  syncImageUI();
+}
+function syncImageUI() {
+  const has = !!image;
+  if (!has) panning = false;
+  const z = Math.round(view.zoom * 100);
+  $('imgZoom').value = z; $('imgZoomOut').textContent = z + '%';
+  $('imgZoom').disabled = $('panToggle').disabled = !has;
+  $('imgReset').disabled = !has || (z === 100 && view.cx === 0.5 && view.cy === 0.5);
+  $('panToggle').setAttribute('aria-pressed', String(panning));
+  $('panToggle').textContent = panning ? '옮기기 끝내기' : '그림 옮기기';
+  canvas.classList.toggle('panning', panning);
+  $('modeHint').textContent = redacting ? '가릴 곳을 끌어서 사각형을 그리세요. 여러 개를 그릴 수 있습니다.'
+    : panning ? '그림을 끌어 옮기세요. 마우스 휠로 확대·축소합니다.'
+    : '문구를 끌어 위치를 옮기세요.';
 }
 
 // ───────── 입력 연결 ─────────
@@ -130,15 +147,42 @@ $('ratioSeg').addEventListener('click', e => {
   if (r && Object.hasOwn(RATIOS, r)) { S.ratio = r; syncUI(); changed(); }
 });
 
-// ───────── 미리보기에서 끌기: 문구 이동 / 가림 사각형 그리기 ─────────
+// ───────── 미리보기에서 끌기: 문구 이동 / 가림 사각형 그리기 / 그림 옮기기 ─────────
 const pointAt = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+const pointAtRaw = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+// 가림 사각형은 그림 기준 좌표로 다룬다(그림이 없으면 카드 기준).
+function basisNow() { return (layout && layout.imageRect) || { dx: 0, dy: 0, dw: canvas.width, dh: canvas.height }; }
+function toImage(p) { const b = basisNow(); return { x: (p.x * canvas.width - b.dx) / b.dw, y: (p.y * canvas.height - b.dy) / b.dh }; }
+function rectFrom(a, b) {
+  // 그림 바깥으로 그린 부분은 잘라 낸다. 남는 것이 없으면 null.
+  const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y));
+  const x1 = Math.min(1, Math.max(a.x, b.x)), y1 = Math.min(1, Math.max(a.y, b.y));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+const clamp01 = v => Math.min(1, Math.max(0, v));
+function setZoom(z, anchor) {
+  // anchor(카드 기준 0~1)에 있던 그림의 지점이 확대 뒤에도 같은 자리에 머물도록 중심을 옮긴다.
+  const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+  if (anchor && layout && layout.imageRect) {
+    const b = layout.imageRect, k = next / view.zoom, W = canvas.width, H = canvas.height;
+    const ix = (anchor.x * W - b.dx) / b.dw, iy = (anchor.y * H - b.dy) / b.dh;
+    view.cx = clamp01(ix - (anchor.x * W - W / 2) / (b.dw * k));
+    view.cy = clamp01(iy - (anchor.y * H - H / 2) / (b.dh * k));
+  }
+  view.zoom = next;
+  syncImageUI(); render();
+}
 let drag = null;
 canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   const p = pointAt(e);
   canvas.setPointerCapture(e.pointerId);
-  if (redacting) { drag = { kind: 'redact', x0: p.x, y0: p.y }; }
-  else {
+  if (redacting) { drag = { kind: 'redact', a: toImage(pointAtRaw(e)) }; }
+  else if (panning && image) {
+    const b = basisNow();
+    drag = { kind: 'pan', p0: pointAtRaw(e), cx0: view.cx, cy0: view.cy, dw: b.dw, dh: b.dh };
+    canvas.classList.add('dragging');
+  } else {
     // 화면에 실제로 그려진 위치를 기준점으로 삼아, 잡은 자리에서 그대로 따라오게 한다.
     if (layout) { const b = layout.block; S.x = (S.align === 'center' ? b.left + b.width / 2 : b.left) / layout.width; S.y = b.top / layout.height; }
     drag = { kind: 'move', dx: p.x - S.x, dy: p.y - S.y };
@@ -148,11 +192,16 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (!drag) return;
-  const p = pointAt(e);
   if (drag.kind === 'redact') {
-    pending = { x: Math.min(p.x, drag.x0), y: Math.min(p.y, drag.y0), w: Math.abs(p.x - drag.x0), h: Math.abs(p.y - drag.y0) };
+    pending = rectFrom(drag.a, toImage(pointAtRaw(e)));
     render();
+  } else if (drag.kind === 'pan') {
+    const q = pointAtRaw(e);
+    view.cx = clamp01(drag.cx0 - (q.x - drag.p0.x) * canvas.width / drag.dw);
+    view.cy = clamp01(drag.cy0 - (q.y - drag.p0.y) * canvas.height / drag.dh);
+    syncImageUI(); render();
   } else {
+    const p = pointAt(e);
     S.x = Math.min(1, Math.max(0, p.x - drag.dx)); S.y = Math.min(1, Math.max(0, p.y - drag.dy));
     syncUI(); changed();
   }
@@ -171,7 +220,15 @@ function endDrag() {
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
-$('redactToggle').addEventListener('click', () => { redacting = !redacting; syncRedactUI(); });
+canvas.addEventListener('wheel', e => {
+  if (!panning || !image) return;            // 옮기기 모드가 아닐 때는 페이지 스크롤을 막지 않는다
+  e.preventDefault();
+  setZoom(view.zoom * Math.exp(-e.deltaY * 0.0015), pointAtRaw(e));
+}, { passive: false });
+$('redactToggle').addEventListener('click', () => { redacting = !redacting; if (redacting) panning = false; syncRedactUI(); });
+$('panToggle').addEventListener('click', () => { panning = !panning; if (panning) redacting = false; syncRedactUI(); });
+$('imgZoom').addEventListener('input', e => setZoom(Number(e.target.value) / 100, { x: 0.5, y: 0.5 }));
+$('imgReset').addEventListener('click', () => { resetView(); syncImageUI(); render(); });
 $('redactUndo').addEventListener('click', () => { S.redactions.pop(); syncRedactUI(); render(); renderEvidence(); });
 $('redactClear').addEventListener('click', () => { S.redactions = []; syncRedactUI(); render(); renderEvidence(); });
 
@@ -200,7 +257,7 @@ async function handleFile(file) {
   const meta = scanMetadata(bytes);
   const hadRedactions = S.redactions.length;
   if (image && image.close) image.close();
-  image = bmp; S.redactions = []; lastExport = null;
+  image = bmp; S.redactions = []; lastExport = null; resetView();
   source = { name, format: r.format, width: r.width, height: r.height, bytes: bytes.length, sha256: await sha256(bytes), metadata: meta.items };
   const metaMsg = meta.count ? `원본에서 메타데이터 ${meta.count}건(${[...new Set(meta.items)].join(', ')})을 발견했습니다. 저장 파일에는 따라가지 않습니다.` : '원본 메타데이터 0건.';
   setStatus(status, meta.gps ? 'warn' : 'ok', `${r.format} ${r.width}×${r.height}px · ${kb(bytes.length)}`, `${metaMsg}${hadRedactions ? ' 이전 이미지의 가림 사각형은 지웠습니다.' : ''}`);
@@ -217,7 +274,7 @@ drop.addEventListener('drop', e => handleFile(e.dataTransfer && e.dataTransfer.f
 for (const t of ['dragover', 'drop']) window.addEventListener(t, e => e.preventDefault());
 $('imageRemove').addEventListener('click', () => {
   if (image && image.close) image.close();
-  image = null; source = null; lastExport = null; S.redactions = [];
+  image = null; source = null; lastExport = null; S.redactions = []; resetView(); panning = false;
   $('imageRemove').disabled = true;
   setStatus($('fileStatus'), '', '', '이미지를 뺐습니다. 진영 색 배경으로 카드를 만듭니다.');
   syncRedactUI(); render(); renderEvidence();
@@ -253,6 +310,7 @@ function renderEvidence() {
     ['원본 SHA-256', source.sha256], ['원본 메타데이터', source.metadata.length ? [...new Set(source.metadata)].join(', ') : '0건']);
   else rows.push(['원본 파일', '없음 (자체 생성 배경)']);
   rows.push(['가림 처리', `${S.redactions.length}개`]);
+  if (source) rows.push(['그림 크기', `${Math.round(view.zoom * 100)}%`]);
   if (lastExport) rows.push(['저장 파일', lastExport.name], ['저장 형식', `${lastExport.format} · ${lastExport.width}×${lastExport.height}px · ${kb(lastExport.bytes)}`],
     ['저장 SHA-256', lastExport.sha256], ['저장 메타데이터', `${lastExport.metadataCount}건`]);
   else rows.push(['저장 파일', '아직 저장하지 않았습니다']);
@@ -267,6 +325,7 @@ $('evExport').addEventListener('click', () => {
     source: source ? { name: source.name, format: source.format, width: source.width, height: source.height, bytes: source.bytes, sha256: source.sha256, metadataFound: [...new Set(source.metadata)] } : null,
     output: { name: lastExport.name, format: lastExport.format, width: lastExport.width, height: lastExport.height, bytes: lastExport.bytes, sha256: lastExport.sha256, metadataCount: lastExport.metadataCount },
     redactions: S.redactions.length,
+    imageView: image ? { zoom: Math.round(view.zoom * 100) / 100, centerX: Math.round(view.cx * 1000) / 1000, centerY: Math.round(view.cy * 1000) / 1000 } : null,
     card: { ratio: S.ratio, side: S.side, verdict: S.verdict, frame: S.frame }
   };
   downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), lastExport.name.replace(/\.(png|jpg)$/, '') + '.evidence.json');
