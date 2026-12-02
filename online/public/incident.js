@@ -230,15 +230,17 @@ const RED = [
     brief: '공격 머신에서 ubuntu-arena를 정찰하고 접속해요. 이번엔 비번이 설정 파일에 숨어 있어요. 찾아서 권한을 올리세요.',
     extPhase: {
       ip: '10.66.2.55', sshUser: 'ops', sshPw: 'patch42',
+      attackPath: 'web_vuln', goal1Label: '취약점 스캔',
       ports: [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }, { port: 3306, state: 'filtered', svc: 'mysql' }],
-      missionNote: '[ 모의침투 의뢰서 ]\n대상: 빌드 서버 ubuntu-arena (10.66.2.55)\n목표: /root/flag.txt 획득\n\n정찰부터 시작하세요. nmap → curl → ssh',
+      niktoFinds: ['+ OSVDB-3092: /.env: 환경 설정 파일이 외부에 노출되어 있습니다', '+ OSVDB-3268: /icons/: 디렉터리 인덱싱이 활성화되어 있습니다'],
+      missionNote: '[ 모의침투 의뢰서 ]\n대상: 빌드 서버 ubuntu-arena (10.66.2.55)\n목표: /root/flag.txt 획득\n\n정찰부터 시작하세요. nmap → nikto → curl → ssh',
       webPages: {
         'http://ubuntu-arena/': { body: '<h1>빌드 서버</h1><p>CI/CD 관리 포털 — 인가된 직원만 접근 가능</p><footer>Jenkins 2.346</footer>', reveals: false },
         'http://ubuntu-arena': { body: '<h1>빌드 서버</h1><p>CI/CD 관리 포털 — 인가된 직원만 접근 가능</p><footer>Jenkins 2.346</footer>', reveals: false },
         'http://10.66.2.55/': { body: '<h1>빌드 서버</h1><p>CI/CD 관리 포털 — 인가된 직원만 접근 가능</p><footer>Jenkins 2.346</footer>', reveals: false },
         'http://10.66.2.55': { body: '<h1>빌드 서버</h1><p>CI/CD 관리 포털 — 인가된 직원만 접근 가능</p><footer>Jenkins 2.346</footer>', reveals: false },
-        'http://ubuntu-arena/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
-        'http://10.66.2.55/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: false },
+        'http://ubuntu-arena/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: true },
+        'http://10.66.2.55/.env': { body: 'DB_HOST=10.66.50.34\nSSH_USER=ops\nSSH_PASS=patch42', reveals: true },
       },
     },
     start: { user: 'ops', pwd: '/home/ops' },
@@ -258,13 +260,13 @@ const RED = [
         { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' },
       ],
       1: [
-        { d: '🔎 웹 서비스를 확인해 보세요. 설정 파일이나 민감한 정보가 노출되지 않았나요?' },
-        { d: '빌드 서버에 .env 파일이 노출되어 있어요. curl http://ubuntu-arena/.env 를 시도해 보세요.' },
-        { d: '이 명령으로 설정 파일을 확인해요.', cmd: 'curl http://ubuntu-arena/.env' },
+        { d: '🔎 웹 서비스에 취약점이 없나요? nikto -h ubuntu-arena 로 스캔해 보세요.' },
+        { d: 'nikto 결과에 /.env 파일이 노출되었다고 나와요. curl http://ubuntu-arena/.env 를 시도해 보세요.' },
+        { d: '이 명령으로 노출된 설정 파일을 확인해요.', cmd: 'curl http://ubuntu-arena/.env' },
       ],
       2: [
-        { d: '🔎 웹에 설정 파일이 노출되지 않았나요? .env를 확인해 보세요.' },
-        { d: 'curl http://ubuntu-arena/.env 에 SSH 접속 정보가 있어요.' },
+        { d: '🔎 .env 파일에서 SSH 접속 정보를 발견했나요?' },
+        { d: 'curl http://ubuntu-arena/.env 에 SSH_USER=ops, SSH_PASS=patch42 가 있어요.' },
         { d: '이 명령으로 SSH 접속해요. (비번: patch42)', cmd: 'ssh ops@ubuntu-arena' },
       ],
       3: [
@@ -1640,7 +1642,7 @@ function execExt(cmd) {
     out('500 5.5.2 Error: command not recognized', 'e'); return;
   }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
-  if (rest.includes('--help') || rest.includes('-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
+  if (rest.includes('--help') || (rest.length === 1 && rest[0] === '-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
   if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프레임워크: msfconsole\n조사    : searchsploit · tcpdump · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
@@ -1705,9 +1707,15 @@ function execExt(cmd) {
   else if (c === 'dirb') {
     const base = arg.replace(/^['"]|['"]$/g, '').trim();
     if (!base) return out('dirb: URL을 적어주세요 (예: dirb http://ubuntu-arena/)', 'e');
-    const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : '/'; });
-    const unique = [...new Set(found)].sort();
-    out(`----- DIRB v2.22 -----\nURL_BASE: ${base}\nWORDLIST: /usr/share/dirb/common.txt\n\n---- Scanning URL: ${base} ----\n` + unique.map(p => `+ ${base.replace(/\/$/, '')}${p} (CODE:200|SIZE:${100 + Math.floor(Math.random() * 500)})`).join('\n') + `\n\n---- END ----`, 'g');
+    const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : null; }).filter(Boolean);
+    const common = ['/index.html', '/icons', '/server-status'];
+    const unique = [...new Set([...common, ...found.filter(p => !p.includes('wp-json') && !p.startsWith('/.') && p !== '/')])].sort();
+    const lines = unique.map(p => {
+      const realPage = found.includes(p);
+      const code = p === '/server-status' ? 403 : (realPage ? 200 : (Math.random() > .6 ? 200 : 403));
+      return `+ ${base.replace(/\/$/, '')}${p} (CODE:${code}|SIZE:${100 + Math.floor(Math.random() * 500)})`;
+    });
+    out(`----- DIRB v2.22 -----\nURL_BASE: ${base}\nWORDLIST: /usr/share/dirb/common.txt\n\n---- Scanning URL: ${base} ----\n${lines.join('\n')}\n\n---- END ----`, 'g');
   }
   else if (c === 'nikto') {
     const hm = arg.match(/-h\s+(\S+)/), t = hm ? hm[1] : arg.trim();
@@ -1727,7 +1735,7 @@ function execExt(cmd) {
     let lines = `===============================================================\nGobuster v3.6\n===============================================================\n[+] Url:            ${t}\n[+] Wordlist:       /usr/share/wordlists/common.txt\n===============================================================`;
     if (M.diff.key === 'hard') lines += '\n[!] Rate limit detected (429) — 요청 속도를 줄이고 있습니다...';
     if (M.gobusterFinds) M.gobusterFinds.forEach(f => lines += '\n' + f);
-    else { const found = Object.keys(M.targetWeb).filter(u => u.startsWith('http')).map(u => { const m = u.match(/^https?:\/\/[^/]+(\/.*)/); return m ? m[1] : null; }).filter(Boolean); [...new Set(found)].sort().forEach(p => lines += '\n' + p.padEnd(20) + ' (Status: 200) [Size: ' + (100 + Math.floor(Math.random() * 300)) + ']'); }
+    else { const common = ['/index.html          (Status: 200) [Size: ' + (120 + Math.floor(Math.random() * 300)) + ']', '/icons               (Status: 403) [Size: 277]', '/server-status       (Status: 403) [Size: 277]']; common.forEach(f => lines += '\n' + f); }
     lines += '\n===============================================================';
     if (M.diff.key === 'hard') { lines += '\n⚠ 디렉터리 스캔이 WAF 로그에 기록되었습니다 (trace +1)'; noise(1); }
     out(lines, 'g'); M.gobusterDone = true;
@@ -1848,6 +1856,9 @@ function execExt(cmd) {
   }
   else if (c === 'rusers') {
     const t = arg.trim() || 'ubuntu-arena';
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) return out(`rusers: ${t} — 연결 실패`, 'e');
+    const hasRuser = M.targetPorts.some(p => (p.port === 513 || p.port === 514) && p.state === 'open');
+    if (!hasRuser) return out(`rusers: ${t} — rusersd: RPC: Remote system error - Connection refused\n(r-services 포트가 닫혀 있습니다. nmap으로 열린 포트를 확인하세요.)`, 'w');
     out(`Sending broadcast for rusersd protocol version 3...\n${t}  ${M.sshUser}  console  Nov 29 09:15  (${M.targetIP})`, 'g');
   }
   else if (c === 'enum4linux') {
@@ -1930,6 +1941,8 @@ function execExt(cmd) {
     if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'rwho') {
+    const hasRwho = M.targetPorts.some(p => (p.port === 513 || p.port === 514) && p.state === 'open');
+    if (!hasRwho) return out(`rwho: rwhod 데몬에 연결할 수 없습니다 — r-services 포트(513/514)가 닫혀 있습니다.\nnmap으로 열린 포트를 확인하세요.`, 'w');
     out(`${M.targetIP}  ${M.sshUser || 'ops'}    console  Nov 29 09:15  :00\n${M.targetIP}  root       tty1     Nov 26 14:30  3:12` + edu('\n\n💡 rwho는 LAN 내 로그인 사용자를 조회하는 r-service예요.\n   rwhod 데몬이 주기적으로 브로드캐스트하므로\n   인증 없이 누가 어디에 로그인했는지 알 수 있습니다.\n   rusers와 함께 내부 정찰에 사용됩니다.'), 'g');
   }
   else if (c === 'nbtscan') {
@@ -1954,14 +1967,14 @@ function execExt(cmd) {
   else if (c === 'whatweb') {
     const t = arg.trim();
     if (!t) return out('whatweb: 사용법 — whatweb <url>', 'e');
-    out(`http://${t.replace(/^https?:\/\//, '')} [200 OK] Apache[2.4.52], Country[TRAINING], HTML5, HTTPServer[Ubuntu Linux][Apache/2.4.52 (Ubuntu)], IP[${M.targetIP}], Title[${M.def ? M.def.org : 'ubuntu-arena'}], X-Powered-By[PHP/8.1]`, 'g');
+    out(`http://${t.replace(/^https?:\/\//, '')} [200 OK] Apache[2.4.52], Country[TRAINING], HTML5, HTTPServer[Ubuntu Linux][Apache/2.4.52 (Ubuntu)], IP[${M.targetIP}], Title[${(M.def && M.def.org) || M.def.title || 'ubuntu-arena'}], X-Powered-By[PHP/8.1]`, 'g');
   }
   else if (c === 'wpscan') {
     const um = arg.match(/--url\s+(\S+)/), t = um ? um[1] : arg.trim();
     if (!t) return out('wpscan: 사용법 — wpscan --url <url>', 'e');
     const wpBanner = `_______________________________________________________________\n        __          _______   _____\n        \\ \\        / /  __ \\ / ____|\n         \\ \\  /\\  / /| |__) | (___   ___  __ _ _ __\n          \\ \\/  \\/ / |  ___/ \\___ \\ / __|/ _\` | '_ \\\n           \\  /\\  /  | |     ____) | (__| (_| | | | |\n            \\/  \\/   |_|    |_____/ \\___|\\__,_|_| |_|\n\n[+] URL: ${t}`;
     if (M.attackPath === 'web_recon') {
-      out(wpBanner + `\n[+] WordPress version 5.8.3 identified\n[+] WordPress theme in use: flavor\n[i] User(s) Identified:\n[+] admin\n | Found By: Author Id Brute Forcing - Author Pattern\n[+] ${M.sshUser}\n | Found By: Wp Json Api (Aggressive Detection)\n |  - http://ubuntu-arena/wp-json/wp/v2/users/\n\n[!] 사용자 열거 성공. curl http://ubuntu-arena/wp-json/wp/v2/users 로 상세 정보를 확인하세요.` + edu('\n\n💡 WPScan은 WordPress 전용 보안 스캐너예요.\n   wp-json/wp/v2/users REST API가 열려있으면\n   인증 없이 등록된 사용자 목록을 열거할 수 있습니다.\n   대책: REST API 접근 제한, 플러그인으로 사용자 열거 차단.'), 'g');
+      out(wpBanner + `\n[+] WordPress version 5.9 identified\n[+] WordPress theme in use: flavor\n[i] User(s) Identified:\n[+] admin\n | Found By: Author Id Brute Forcing - Author Pattern\n[+] ${M.sshUser}\n | Found By: Wp Json Api (Aggressive Detection)\n |  - http://ubuntu-arena/wp-json/wp/v2/users/\n\n[!] 사용자 열거 성공. curl http://ubuntu-arena/wp-json/wp/v2/users 로 상세 정보를 확인하세요.` + edu('\n\n💡 WPScan은 WordPress 전용 보안 스캐너예요.\n   wp-json/wp/v2/users REST API가 열려있으면\n   인증 없이 등록된 사용자 목록을 열거할 수 있습니다.\n   대책: REST API 접근 제한, 플러그인으로 사용자 열거 차단.'), 'g');
     } else {
       out(wpBanner + `\n[+] Interesting finding(s):\n[!] The WordPress site was not detected at this URL.\n[i] 이 서버는 WordPress를 사용하지 않습니다. nikto나 gobuster를 대신 써 보세요.`, 'w');
     }
@@ -2234,7 +2247,7 @@ function exec(cmd) {
   else { M._envVars = null; }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.replace(/^\/(usr\/(local\/)?)?bin\//, '');
   const out = (s, cls) => tprint(s, cls);
-  if (rest.includes('--help') || rest.includes('-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
+  if (rest.includes('--help') || (rest.length === 1 && rest[0] === '-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
   if (M.mysqlMode) {
     const mc = cmd.trim(), mcl = mc.toLowerCase().replace(/;\s*$/, '');
     if (mcl === 'quit' || mcl === 'exit') { M.mysqlMode = false; out('Bye', 'g'); setPrompt(); return; }
