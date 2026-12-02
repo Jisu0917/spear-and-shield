@@ -1,5 +1,5 @@
 // 움직임 설정 — 저장한 선택이 없으면 기기의 「동작 줄이기」 설정을 따른다. (0xathena 페이지와 같은 방식)
-// html[data-motion="on" | "off"] 하나로 인장 회전·스캔선·부엉이 비행을 함께 켜고 끈다.
+// html[data-motion="on" | "off"] 하나로 인장 회전·스캔선·회로 점등을 함께 켜고 끈다.
 (function () {
   var KEY = 'ss_studio_motion_off';
   var root = document.documentElement;

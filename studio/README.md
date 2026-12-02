@@ -118,7 +118,7 @@ node studio/test/e2e.js --md
 
 - 화면에 보이는 주소(10.66.x.x)·계정은 게임이 만들어 낸 가상의 값이다. 실제 시스템·개인 정보는 없다.
 - 전투 아레나의 3D 모델 출처: KayKit Adventurers Character Pack 1.0 · KayKit Medieval Hexagon Pack 1.0 — Kay Lousberg (<https://www.kaylousberg.com>), CC0 ([GAME-DESIGN.md](../docs/GAME-DESIGN.md) G-11).
-- 아테나 인장 · 부엉이 회로망 · 비행하는 부엉이(`assets/athena-seal.webp` · `athena-network.webp` · `owl-approach.webp`): **본인이 프롬프트를 작성하고 ChatGPT(OpenAI)가 생성한 이미지**다. 본인 자기소개 사이트 [0xathena](https://github.com/Jisu0917/0xathena)에서 쓰는 파일을 그대로 가져왔다(커밋 `9460622` 기준). 편집기 화면 장식에 쓰이고, **아테나 프레임** 스타일을 고르면 저장되는 카드에도 들어간다.
+- 아테나 인장 · 부엉이 회로망(`assets/athena-seal.webp` · `athena-network.webp`): **본인이 프롬프트를 작성하고 ChatGPT(OpenAI)가 생성한 이미지**다. 본인 자기소개 사이트 [0xathena](https://github.com/Jisu0917/0xathena)에서 쓰는 파일을 그대로 가져왔다(커밋 `9460622` 기준). 편집기 화면 장식에 쓰이고, **아테나 프레임** 스타일을 고르면 저장되는 카드에도 들어간다.
 - 카드 글꼴: Black Han Sans · IBM Plex Sans KR · IBM Plex Mono — SIL OFL 1.1 ([`fonts/`](fonts/)의 라이선스 파일).
 - 세 장은 `node studio/tools/make-gallery.js <캡처 폴더>`로 실제 편집기 화면을 조작해 만들었다.
 
