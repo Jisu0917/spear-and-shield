@@ -58,14 +58,17 @@ test('판 2: 하이라이트 장면 묶음 — 정상 통과와 상한 위반 �
   const r = validateHandoff(v2(), NONCE);
   assert.equal(r.ok, true); assert.equal(r.highlight.frames.length, 2); assert.equal(r.highlight.delay, 10);
   assert.equal(validateHandoff(good(), NONCE).highlight, null);                                  // 판 1은 하이라이트 없음
+  for (const m of [{ ...good(), v: 2 }, { ...good(), highlight: v2().highlight }])                 // 뼈대가 틀림(판 2인데 highlight 없음 · 판 1인데 있음) → 전부 거부
+    assert.equal(validateHandoff(m, NONCE).rule, 'R-12');
   const bad = [
-    { ...good(), v: 2 },                                                                             // 판 2인데 highlight 없음
-    { ...good(), highlight: v2().highlight },                                                        // 판 1인데 highlight 있음
     v2({ mime: 'image/png' }), v2({ delay: 1 }), v2({ delay: 9.5 }), v2({ delay: 500 }),
     v2({ frames: [new ArrayBuffer(10)] }), v2({ frames: Array.from({ length: HL_LIMITS.MAX + 1 }, () => new ArrayBuffer(10)) }),
     v2({ frames: [new ArrayBuffer(10), 'not-bytes'] }), v2({ frames: [new ArrayBuffer(10), new ArrayBuffer(HL_LIMITS.FRAME_BYTES + 1)] }),
     v2({ frames: Array.from({ length: Math.ceil(HL_LIMITS.TOTAL_BYTES / HL_LIMITS.FRAME_BYTES) + 1 }, () => new ArrayBuffer(HL_LIMITS.FRAME_BYTES)) }),   // 합계 상한 초과
     { ...v2(), highlight: { ...v2().highlight, url: 'x' } }
   ];
-  for (const m of bad) assert.equal(validateHandoff(m, NONCE).rule, 'R-12');
+  for (const m of bad) {                                                                           // 하이라이트 내용만 틀림 → 하이라이트만 버리고 정지 그림은 쓴다
+    const r = validateHandoff(m, NONCE);
+    assert.equal(r.ok, true); assert.equal(r.highlight, null); assert.equal(r.hlError.rule, 'R-12'); assert.ok(r.image.bytes);
+  }
 });
