@@ -305,6 +305,7 @@ const RED = [
         'http://10.66.3.77': { body: '<h1>Arena Shop</h1><p>온라인 쇼핑몰 — 주문·결제 관리 포털</p><footer>Powered by Arena Commerce</footer>', reveals: false },
       },
       dbPentest: {
+        mode: 'ext_win',
         rootPw: 'sneaky',
         databases: ['information_schema', 'mysql', 'performance_schema', 'shop_db'],
         tables: ['customers', 'orders', 'payment'],
@@ -538,7 +539,7 @@ const FLAWS = {
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
 // 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 4종
-const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth'];
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest'];
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
   const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
@@ -596,6 +597,32 @@ function genExtPhase(c) {
   } else if (attackPath === 'nosql_noauth') {
     nosqlData = { dbName: 'admin', collections: ['users', 'sessions', 'config'], users: [{ _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d0")', username: 'admin', password: 'admin_' + org.split(' ')[0].toLowerCase() + '!', role: 'admin' }, { _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d1")', username: sshUser, password: sshPw, role: 'user' }] };
   }
+  // ── 신규 경로: DB 침투(MySQL) → 자격증명 재사용으로 SSH 피벗 ──
+  let dbData = null;
+  if (attackPath === 'db_pentest') {
+    const dbName = org.replace(/\s/g, '_').toLowerCase() + '_db';
+    const fakeHash = () => '*' + Array.from({ length: 40 }, () => 'ABCDEF0123456789'[Math.floor(rng() * 16)]).join('');
+    dbData = {
+      mode: 'pivot',
+      rootPw: (['admin1234', 'root1234', 'mysql123', 'dbpass1'])[Math.floor(rng() * 4)],
+      databases: ['information_schema', 'mysql', 'performance_schema', dbName],
+      tables: ['customers', 'orders', 'payment'],
+      secureFilePriv: '',
+      payment: [
+        ['1', '고객-A', 'VISA', '**** **** **** 1111', '11/27'],
+        ['2', '고객-B', 'MASTER', '**** **** **** 5454', '03/26'],
+        ['3', '고객-C', 'VISA', '**** **** **** 4242', '09/28'],
+      ],
+      userHashes: [
+        ['root', '%', fakeHash()],
+        ['root', 'localhost', fakeHash()],
+        ['app_ro', 'localhost', fakeHash()],
+        [sshUser, 'localhost', fakeHash()],
+      ],
+      crackUser: sshUser, crackPw: sshPw,
+      passwd: 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:116:122:MySQL Server,,,:/var/lib/mysql:/bin/false\n' + sshUser + ':x:1008:1008::/home/' + sshUser + ':/bin/bash\nsupport:x:1010:1010::/home/support:/bin/bash',
+    };
+  }
   // ── 토끼굴(rabbit hole): 미끼 서비스 ──
   let rabbitHoles = null;
   if (rng() > .5) {
@@ -618,7 +645,7 @@ function genExtPhase(c) {
   if (rng() > .7 || attackPath === 'x11_spy') ports.push({ port: 6000, state: 'open', svc: 'X11' });
   if (rng() > .7 || attackPath === 'nfs_mount') { ports.push({ port: 2049, state: 'open', svc: 'nfs' }); if (!ports.some(p => p.port === 111)) ports.push({ port: 111, state: 'open', svc: 'rpcbind' }); }
   if (attackPath === 'ftp_upload') { if (!ports.some(p => p.port === 21)) ports.push({ port: 21, state: 'open', svc: 'ftp' }); }
-  if (attackPath === 'sqli_login' || attackPath === 'sqli_union') { if (!ports.some(p => p.port === 3306)) ports.push({ port: 3306, state: 'open', svc: 'mysql' }); }
+  if (attackPath === 'sqli_login' || attackPath === 'sqli_union' || attackPath === 'db_pentest') { if (!ports.some(p => p.port === 3306)) ports.push({ port: 3306, state: 'open', svc: 'mysql' }); }
   if (attackPath === 'nosql_noauth') { ports.push({ port: 27017, state: 'open', svc: 'mongodb' }); }
   if (attackPath === 'web_recon') { ports.push({ port: 25, state: 'open', svc: 'smtp' }); ports.push({ port: 79, state: 'open', svc: 'finger' }); }
   if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
@@ -627,8 +654,8 @@ function genExtPhase(c) {
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
-  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증' };
-  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요' };
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투' };
+  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
@@ -652,15 +679,17 @@ function genExtPhase(c) {
     ? [{ d: '🔎 검색 페이지가 있어요. sqlmap으로 SQL Injection 취약점을 자동 탐색해 보세요.' }, { d: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs 로 데이터베이스 목록을 확인하세요.' }, { d: '이 명령으로 SQLi를 탐색해요.', cmd: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs' }]
     : attackPath === 'nosql_noauth'
     ? [{ d: '🔎 MongoDB(27017) 포트가 열려 있어요. mongo 명령으로 인증 없이 접속해 보세요.' }, { d: 'mongo --host ubuntu-arena 로 접속하면 인증 없이 DB에 들어갈 수 있어요.' }, { d: '이 명령으로 MongoDB에 접속해요.', cmd: 'mongo --host ubuntu-arena' }]
+    : attackPath === 'db_pentest'
+    ? [{ d: '🔎 MySQL(3306)이 외부에 열려 있어요. hydra로 root 비밀번호를 크랙해 보세요.' }, { d: 'hydra -l root -P wordlist mysql://ubuntu-arena 로 크랙한 뒤, mysql로 접속해 mysql.user 해시를 덤프하고 john으로 크랙하면 재사용된 계정을 찾을 수 있어요.' }, { d: '이 명령으로 MySQL root를 크랙해요.', cmd: 'hydra -l root -P /usr/share/wordlists/rockyou.txt mysql://ubuntu-arena' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
-  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'] };
-  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'] };
-  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프' };
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'] };
+  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗' };
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
-    sqliData, nosqlData, smtpUsers,
+    sqliData, nosqlData, smtpUsers, dbPentest: dbData,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -1362,7 +1391,7 @@ function startRed(m) {
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
-    const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth'].includes(M.attackPath);
+    const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest'].includes(M.attackPath);
     if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3 && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port) && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     CMDS = CMDS_EXT;
@@ -1775,7 +1804,7 @@ function execExt(cmd) {
     out('500 5.5.2 Error: command not recognized', 'e'); return;
   }
   if (M.mysqlMode && M.dbPentest) {
-    const DB = M.dbPentest, mc = cmd.trim(), mcl = mc.toLowerCase().replace(/;\s*$/, '').trim();
+    const DB = M.dbPentest, pivot = DB.mode === 'pivot', mc = cmd.trim(), mcl = mc.toLowerCase().replace(/;\s*$/, '').trim();
     if (mcl === 'quit' || mcl === 'exit' || mcl === '\\q') { M.mysqlMode = false; out('Bye', 'g'); setPrompt(); return; }
     if (mcl === 'show databases' || mcl === 'show schemas') {
       out('+--------------------+\n| Database           |\n' + DB.databases.map(d => '| ' + d.padEnd(18) + ' |').join('\n') + '\n+--------------------+', 'g'); return;
@@ -1794,7 +1823,7 @@ function execExt(cmd) {
         DB.userHashes.map(u => '| ' + u[0].padEnd(10) + ' | ' + u[1].padEnd(9) + ' | ' + u[2] + ' |').join('\n') +
         '\n+------------+-----------+-------------------------------------------+\n' + DB.userHashes.length + ' rows in set' +
         edu('\n\n💡 mysql.user 테이블에는 DB 계정의 비밀번호 해시가 들어 있어요.\n   host가 %인 root는 "어디서든" 접속 가능 — 외부 노출 시 매우 위험.\n   이 해시들을 파일(db_hash.txt)에 저장한 뒤 john 으로 크랙해 보세요.\n   대책: 외부(%) 접속 host 제한, 강한 비밀번호, 계정 잠금.'), 'g');
-      M.dbHashesDumped = true; redGoal(3); return;
+      M.dbHashesDumped = true; if (!pivot) redGoal(3); return;
     }
     // 고객/결제 데이터 열람
     if (/select\b/.test(mcl) && /payment|customers|orders|\*/.test(mcl) && !mcl.includes('load_file')) {
@@ -1803,26 +1832,31 @@ function execExt(cmd) {
         DB.payment.map(r => '| ' + r[0].padEnd(2) + ' | ' + r[1].padEnd(6) + ' | ' + r[2].padEnd(8) + ' | ' + r[3].padEnd(21) + ' | ' + r[4].padEnd(6) + ' |').join('\n') +
         '\n+----+--------+----------+-----------------------+--------+\n' + DB.payment.length + ' rows in set (훈련용 가짜 데이터)' +
         edu('\n\n💡 결제 정보가 평문/부분마스킹으로 DB에 저장돼 있어요(여기선 전부 가짜).\n   실제라면 카드번호 같은 민감정보는 암호화·토큰화해야 해요(PCI-DSS).\n   대책: 저장 데이터 암호화, 최소 수집, 접근 권한 분리.'), 'g');
-      redGoal(2); return;
+      if (!pivot) redGoal(2); return;
     }
     if (mcl.includes('secure_file_priv')) {
       out('+------------------+-------+\n| Variable_name    | Value |\n+------------------+-------+\n| secure_file_priv |       |\n+------------------+-------+\n1 row in set' +
         edu('\n\n💡 secure_file_priv 가 비어 있어요(제한 없음)!\n   root 계정의 FILE 권한 + 빈 secure_file_priv = load_file()로 서버 어디든 읽기.\n   SELECT load_file(\'/etc/passwd\'); 를 시도해 보세요.\n   대책: secure_file_priv 를 특정 폴더로 지정하거나 FILE 권한 제거.'), 'g');
-      redGoal(4); return;
+      if (!pivot) redGoal(4); return;
     }
     if (mcl.includes('@@version')) { out('+-------------------------+\n| @@version               |\n+-------------------------+\n| 8.0.33-0ubuntu0.22.04.1 |\n+-------------------------+', 'g'); return; }
     // load_file() — FILE 권한 남용
     const lf = mc.match(/load_file\s*\(\s*['"]([^'"]+)['"]\s*\)/i);
     if (lf) {
       const fp = lf[1];
-      if (fp === '/etc/passwd' || fp === DB.flagPath) {
-        if (fp === DB.flagPath) {
-          out('+-----------------------------------------------------------+\n| load_file(\'' + fp + '\')\n+-----------------------------------------------------------+\n' + DB.flag + '\n+-----------------------------------------------------------+\n1 row in set', 'g');
-          M.won = true; winRed(); return;
-        }
+      if (!pivot && fp === DB.flagPath) {
+        out('+-----------------------------------------------------------+\n| load_file(\'' + fp + '\')\n+-----------------------------------------------------------+\n' + DB.flag + '\n+-----------------------------------------------------------+\n1 row in set', 'g');
+        M.won = true; winRed(); return;
+      }
+      if (fp === '/etc/passwd') {
         out('+-----------------------------------------------------------+\n| load_file(\'' + fp + '\')\n+-----------------------------------------------------------+\n' + DB.passwd + '\n+-----------------------------------------------------------+\n1 row in set' +
-          edu('\n\n💡 DB 권한만으로 서버의 /etc/passwd 를 읽었어요!\n   계정 목록(backupsvc·dbadmin 등)이 노출됐어요.\n   같은 방법으로 목표 파일도 읽을 수 있어요: SELECT load_file(\'' + DB.flagPath + '\');\n   대책: MySQL을 root가 아닌 전용 계정으로 실행, FILE 권한 제거.'), 'g');
-        redGoal(4); return;
+          (pivot
+            ? edu('\n\n💡 DB 권한으로 /etc/passwd 를 읽었어요 — 서버 계정 목록이 노출됐어요.\n   크랙한 DB 비밀번호가 OS 계정 ' + DB.crackUser + ' 에도 재사용돼요(자격증명 재사용).\n   ssh ' + DB.crackUser + '@ubuntu-arena 로 서버에 접속하세요.\n   대책: DB·OS 계정 비밀번호 분리, FILE 권한 제거.')
+            : edu('\n\n💡 DB 권한만으로 서버의 /etc/passwd 를 읽었어요!\n   같은 방법으로 목표 파일도 읽을 수 있어요: SELECT load_file(\'' + DB.flagPath + '\');\n   대책: MySQL을 root가 아닌 전용 계정으로 실행, FILE 권한 제거.')), 'g');
+        if (pivot) { M.dbCredFound = true; redGoal(1); } else redGoal(4); return;
+      }
+      if (pivot && (fp === '/root/flag.txt' || fp === '/etc/shadow')) {
+        out('+-----------------------+\n| load_file(\'' + fp + '\') |\n+-----------------------+\n| NULL                  |\n+-----------------------+\n(이 DB는 전용 계정으로 실행돼 그 파일을 읽을 수 없어요 — 크랙한 자격증명으로 SSH 접속하세요)', 'w'); return;
       }
       out('+-----------------------+\n| load_file(\'' + fp + '\') |\n+-----------------------+\n| NULL                  |\n+-----------------------+\n(파일이 없거나 읽을 수 없어요)', 'w'); return;
     }
@@ -1949,7 +1983,7 @@ function execExt(cmd) {
       if (M.diff.key === 'hard') { ho += `\n[WARNING] 반복 실패가 감사 로그에 기록됩니다`; noise(3); }
       ho += `\n[3306][mysql] host: ${host}   login: root   password: ${M.dbPentest.rootPw}\n1 of 1 target successfully completed, 1 valid password found`;
       out(ho, 'g'); M.dbRootCracked = true;
-      redGoal(1);
+      if (M.dbPentest.mode !== 'pivot') redGoal(1); // 랜덤 피벗: 자격증명 확보(john/load_file) 때 goal 1 완료
       return;
     }
     const lm = arg.match(/-l\s+(\S+)/), pm = arg.match(/-P\s+(\S+)/), hm = arg.match(/ssh:\/\/(\S+)/);
@@ -2222,10 +2256,13 @@ function execExt(cmd) {
     const f = arg.replace(/--wordlist=\S+\s*/, '').replace(/--format=\S+\s*/, '').trim();
     if (!f) return out('john: 사용법 — john --wordlist=/usr/share/wordlists/rockyou.txt <해시파일>', 'e');
     if (M.dbPentest && M.dbHashesDumped) {
-      const DB = M.dbPentest;
+      const DB = M.dbPentest, pivot = DB.mode === 'pivot';
       out(`Using default input encoding: UTF-8\nLoaded ${DB.userHashes.length} password hashes (mysql-sha1)\nPress 'q' or Ctrl-C to abort\n${DB.crackPw.padEnd(16)}(${DB.crackUser})\n1g 0:00:04 DONE (${new Date().toTimeString().slice(0,8)})\nSession completed` +
-        edu('\n\n💡 덤프한 DB 해시 중 약한 것(' + DB.crackUser + ')이 크랙됐어요.\n   이제 과도한 FILE 권한을 확인해 서버 파일을 읽어 보세요:\n   SHOW VARIABLES LIKE "secure_file_priv"; → SELECT load_file("/etc/passwd");\n   대책: 강한 비밀번호·해시 솔트, 계정 잠금, 최소 권한.'), 'g');
-      redGoal(3); return;
+        (pivot
+          ? edu('\n\n💡 DB 계정 ' + DB.crackUser + ' 의 비밀번호가 크랙됐어요.\n   이 비밀번호가 OS 계정에도 재사용되는지 확인하세요 — ssh ' + DB.crackUser + '@ubuntu-arena 로 접속해 보세요.\n   (SELECT load_file("/etc/passwd"); 로 계정 존재도 확인할 수 있어요.)\n   대책: DB·OS 비밀번호 분리, 강한 비밀번호·계정 잠금.')
+          : edu('\n\n💡 덤프한 DB 해시 중 약한 것(' + DB.crackUser + ')이 크랙됐어요.\n   이제 과도한 FILE 권한을 확인해 서버 파일을 읽어 보세요:\n   SHOW VARIABLES LIKE "secure_file_priv"; → SELECT load_file("/etc/passwd");\n   대책: 강한 비밀번호·해시 솔트, 계정 잠금, 최소 권한.')), 'g');
+      if (pivot) { M.dbCredFound = true; redGoal(1); } else redGoal(3);
+      return;
     }
     if (M.hashFile && f === M.hashFile) {
       out(`Using default input encoding: UTF-8\nLoaded 1 password hash (sha512crypt [SHA-512 128/128 SSE2])\nPress 'q' or Ctrl-C to abort\n${M.sshPw}         (${M.sshUser})\n1g 0:00:03 DONE (${new Date().toTimeString().slice(0,8)})\nSession completed`, 'g');
