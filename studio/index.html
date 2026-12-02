@@ -14,13 +14,16 @@
 <body>
 <header class="top">
   <div class="brand">
-    <span class="mark" aria-hidden="true"></span>
-    <div>
+    <div class="seal-stage" aria-hidden="true"><div class="seal-frame"><img class="athena-seal" src="assets/athena-seal.webp" width="384" height="384" alt=""></div></div>
+    <div class="brandtext">
+      <p class="wordmark">0x&Lambda;TH&Xi;N&Lambda; <span>/ SPEAR &amp; SHIELD STUDIO</span></p>
       <h1>전투 기록 카드 스튜디오</h1>
-      <p>창과 방패 · 침투와 방어의 기록을 한 장의 카드로</p>
+      <p class="sub">창과 방패 · 침투와 방어의 기록을 한 장의 카드로</p>
     </div>
   </div>
   <nav class="toplinks" aria-label="관련 링크">
+    <button type="button" class="pill" id="owlReplay" hidden>비행 다시 보기</button>
+    <button type="button" class="pill" id="motionToggle" aria-pressed="false">움직임 줄이기</button>
     <button type="button" class="helpbtn" id="helpOpen" aria-haspopup="dialog" aria-keyshortcuts="?"><span aria-hidden="true">?</span>사용법</button>
     <a href="https://spear-and-shield-online.onrender.com/" target="_blank" rel="noopener noreferrer">게임 열기</a>
     <a href="https://github.com/Jisu0917/spear-and-shield/tree/main/studio" target="_blank" rel="noopener noreferrer">소스</a>
@@ -182,6 +185,7 @@
 </main>
 
 <section class="gallery" aria-labelledby="galT">
+  <p class="eyebrow">0x&Lambda;TH&Xi;N&Lambda; · BATTLE RECORDS</p>
   <h2 id="galT">완성 예시</h2>
   <p class="hint">이 편집기로 만든 카드 3장입니다. 배경은 직접 만든 게임 「창과 방패」의 화면 캡처(본인 제작 · 3D 모델은 KayKit CC0)이고, 누르면 원본 크기로 열립니다.</p>
   <div class="shots">
@@ -197,7 +201,7 @@
 
 <dialog class="help" id="help" aria-labelledby="helpT">
   <div class="helphead">
-    <h2 id="helpT">사용법</h2>
+    <div class="helptitle"><img src="assets/athena-seal.webp" width="384" height="384" alt=""><div><p class="eyebrow">0x&Lambda;TH&Xi;N&Lambda; · GUIDE</p><h2 id="helpT">사용법</h2></div></div>
     <button type="button" class="helpx" id="helpClose" aria-label="사용법 닫기"></button>
   </div>
   <nav class="helptoc" aria-label="사용법 목차">
@@ -297,8 +301,11 @@
   </div>
 </dialog>
 
+<canvas class="owl-flyover" hidden aria-hidden="true"></canvas>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <noscript><p class="noscript">이 편집기는 JavaScript가 필요합니다.</p></noscript>
+<script src="js/motion.js"></script>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/owl.js"></script>
 </body>
 </html>
