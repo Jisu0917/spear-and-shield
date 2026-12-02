@@ -44,34 +44,14 @@ a{color:var(--ink)}
 .wordmark span{color:var(--muted);font-weight:400;letter-spacing:.04em}
 .brand h1{font-family:var(--body);font-weight:700;font-size:clamp(21px,2.4vw,28px);line-height:1.2;letter-spacing:-.03em;margin-top:2px}
 .brand .sub{color:#c5d0c6;font-size:13px}
-/* 아테나 인장: 청동 빛 고리가 돌고, 인장이 천천히 떠오른다 */
+/* 아테나 인장: 청동 빛 고리를 두른 정지 장식 */
 .seal-stage{position:relative;width:78px;aspect-ratio:1;flex:none;display:grid;place-items:center}
 .seal-stage::before,.seal-stage::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
 .seal-stage::before{inset:0;border:1px solid #93805a;background:conic-gradient(from 30deg,transparent 55%,#d6a75d22 82%,#ffdf94aa 99%,transparent)}
 .seal-stage::after{inset:6%;border:2px dashed #cfac7177;border-left:2px solid #ffe3a5;border-right:2px solid #8edac6}
 .seal-frame{z-index:1;width:80%}
 .athena-seal{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 8px #0009)}
-@keyframes aegis-orbit{to{transform:rotate(360deg)}}
-@keyframes bronze-light{50%{transform:translateY(-3px);filter:brightness(1.22) drop-shadow(0 0 10px #dca55c55)}}
-html[data-motion="on"] .seal-stage::before{animation:aegis-orbit 8s linear infinite}
-html[data-motion="on"] .seal-stage::after{animation:aegis-orbit 16s linear infinite reverse}
-html[data-motion="on"] .seal-frame{animation:bronze-light 3.4s ease-in-out infinite}
-/* 화면을 위에서 아래로 훑는 관제 스캔선 */
-html[data-motion="on"] body::after{content:"";position:fixed;z-index:20;pointer-events:none;inset:0 0 auto;height:24px;
-  background:linear-gradient(transparent,#73e3cf14 78%,#a6ffef99 94%,transparent);animation:viewport-scan 12s linear infinite}
-@keyframes viewport-scan{0%{transform:translateY(-100%)}46%,100%{transform:translateY(100vh)}}
-/* 회로 점등: 머리말 안에서만, 회로망 위로 민트 빛줄기가 지나가고 그때 인장이 반짝인다 (머리말 밖은 건드리지 않음) */
-.glint{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.glint::before{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:38%;transform:translateX(-120%) skewX(-18deg);
-  background:linear-gradient(90deg,transparent,#86e8c700 10%,#86e8c733 45%,#c8fff288 50%,#86e8c733 55%,transparent);mix-blend-mode:screen;opacity:0}
-html[data-motion="on"] .glint::before{animation:glint 12s linear .6s infinite}
-@keyframes glint{0%{transform:translateX(-100%) skewX(-18deg);opacity:0}2%{opacity:.9}18%{opacity:.9}20%{transform:translateX(265%) skewX(-18deg);opacity:0}20.1%,100%{transform:translateX(265%) skewX(-18deg);opacity:0}}
-@keyframes seal-flash{0%,1%,9%,100%{filter:drop-shadow(0 4px 8px #0009)}3.5%{filter:drop-shadow(0 0 14px #ffe3a5cc) brightness(1.35)}}
-html[data-motion="on"] .athena-seal{animation:seal-flash 12s ease-in-out .6s infinite}
 .brand{position:relative;z-index:1}
-.pill{font:inherit;font-size:13px;color:var(--ink);background:#0a1010cc;border:1px solid var(--line2);border-radius:999px;padding:6px 13px;cursor:pointer;min-height:34px}
-.pill:hover{border-color:var(--bronze)}
-.pill[aria-pressed="true"]{background:var(--ink);color:var(--night);border-color:var(--ink)}
 .eyebrow{display:flex;align-items:center;gap:.65em;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--bronze)}
 .eyebrow::before{content:"";width:1.8em;height:2px;background:currentColor}
 .toplinks{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:relative;z-index:1}
@@ -271,4 +251,3 @@ kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--line2);border-
   .gallery{padding:8px 16px 16px}
   .shots img{height:180px}
 }
-@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) *{transition:none!important}}

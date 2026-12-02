@@ -24,7 +24,7 @@ const ONLY = process.argv[3];   // 파일 이름 하나만 다시 만들 때
   const srv = spawn('python3', ['-m', 'http.server', '8767', '-d', ROOT], { stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 800));
   const b = await chromium.launch(), bctx = await b.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
-  await bctx.addInitScript(() => { try { localStorage.setItem('ss_studio_seen_help', '1'); localStorage.setItem('ss_studio_motion_off', '1'); } catch (e) {} });
+  await bctx.addInitScript(() => { try { localStorage.setItem('ss_studio_seen_help', '1'); } catch (e) {} });
   const page = await bctx.newPage();
   await page.goto('http://localhost:8767/'); await page.waitForSelector('html[data-ready="1"]');
   await page.click('#tplStarter'); await page.waitForSelector('#tplList li[data-id]');
