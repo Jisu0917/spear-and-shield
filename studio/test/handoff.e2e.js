@@ -101,12 +101,18 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
   await game3.click('#recBtn'); await game3.waitForTimeout(300);
   const [hlStudio] = await Promise.all([ctx.waitForEvent('page'), game3.click('#recCard')]);
   await hlStudio.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
-  const gotHl = await waitFor(async () => { const st = await studioState(hlStudio); return st.events.some(e => e.startsWith('PASS I-10')) ? st : null; });
+  // 모든 스튜디오 탭이 같은 저장소(로그)를 쓰므로, 이 탭에 하이라이트가 들어왔는지는 장면 목록으로 확인한다
+  const gotHl = await waitFor(() => hlStudio.evaluate(() => { const o = document.querySelector('#gifScene option[value="highlight"]'); return !o.disabled && o.textContent.includes('8장'); }));
   await hlStudio.bringToFront();
   const sceneOk = await hlStudio.evaluate(() => { const o = document.querySelector('#gifScene option[value="highlight"]'); return { enabled: !o.disabled, selected: document.getElementById('gifScene').value, label: o.textContent }; });
-  await hlStudio.evaluate(() => { const e = document.getElementById('hlScrub'); e.value = '3'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-  await hlStudio.waitForTimeout(300);
-  const previewPx = await hlStudio.evaluate(() => { const c = document.getElementById('canvas'), d = c.getContext('2d').getImageData(c.width - 40, 140, 1, 1).data; return [d[0], d[1], d[2]]; });
+  const previewAt = v => hlStudio.evaluate(async v => {
+    const e = document.getElementById('hlScrub'); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c = document.getElementById('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].slice(0, 6).join('.');
+  }, v);
+  const pv = [await previewAt(-1), await previewAt(3), await previewAt(5)];
+  const previewPx = pv;
   const [gd] = await Promise.all([hlStudio.waitForEvent('download', { timeout: 60000 }), hlStudio.click('#dlGif')]);
   const gbuf = fs.readFileSync(await gd.path());
   const gifCheck = await hlStudio.evaluate(async b64 => {
@@ -117,8 +123,8 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
     return { n, distinctBg: seen.size };
   }, gbuf.toString('base64'));
   record('H5', '게임 하이라이트 8장 → 「게임 하이라이트」 장면이 켜지고, 장면 미리보기·GIF 배경이 장면마다 바뀐다',
-    !!gotHl && sceneOk.label.includes('8장') && sceneOk.enabled && sceneOk.selected === 'highlight' && previewPx[1] > previewPx[0] && previewPx[1] > previewPx[2] && gifCheck.n >= 9 && gifCheck.distinctBg >= 5,
-    `${sceneOk.label} · 미리보기 4번째 장면 픽셀 ${previewPx} · GIF ${gifCheck.n}프레임 · 배경 색 ${gifCheck.distinctBg}가지 · ${gd.suggestedFilename()}`);
+    !!gotHl && sceneOk.label.includes('8장') && sceneOk.enabled && sceneOk.selected === 'highlight' && new Set(pv).size === 3 && gifCheck.n >= 9 && gifCheck.distinctBg >= 5,
+    `${sceneOk.label} · 미리보기(정지·4번째·6번째) 서로 다름 ${new Set(pv).size === 3} · GIF ${gifCheck.n}프레임 · 배경 색 ${gifCheck.distinctBg}가지 · ${gd.suggestedFilename()}`);
 
   // ── H6: 하이라이트 중 한 장이 위장 파일이면 하이라이트 전체를 버리고 정지 그림만 쓴다 ──
   const game4 = await ctx.newPage();
@@ -140,6 +146,44 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
   record('H6', '하이라이트 중 한 장이 위장 SVG면 하이라이트 전체를 버리고(R-01) 정지 그림만 쓴다',
     s6.hasImage && s6.events.some(e => e.startsWith('PASS I-08')) && s6.events.some(e => e.startsWith('BLOCKED R-01') && e.includes('하이라이트')) && opt6,
     (s6.events.find(e => e.includes('하이라이트 장면을')) || JSON.stringify({ img: s6.hasImage, opt6, ev: s6.events.slice(-4).map(e => e.slice(0, 60)) })).slice(0, 400));
+
+  // ── H7: 16초 하이라이트(128장) — 한 장씩 압축해 끝까지 만들어지고, 「마지막 4초」로 줄일 수 있다 ──
+  const game5 = await ctx.newPage(); game5.on('pageerror', e => gameErrs.push(String(e)));
+  await game5.goto(GAME + '/incident.html'); await game5.waitForFunction(() => window.SSKit && window.THREE, null, { timeout: 30000 });
+  await game5.evaluate(async () => {
+    SSKit.hl.reset({ keep: 140, w: 640, delay: 13 });
+    for (let k = 0; k < 128; k++) {
+      SSKit.hl.capture(() => {                                  // 실제 장면처럼 화면 전체가 조금씩 바뀌는 그림
+        const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d');
+        const gr = g.createLinearGradient(0, 0, 1280, 720); gr.addColorStop(0, `hsl(${(k * 3) % 360},45%,35%)`); gr.addColorStop(1, `hsl(${(k * 3 + 120) % 360},45%,55%)`);
+        g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
+        for (let j = 0; j < 30; j++) { g.fillStyle = `hsla(${(j * 37) % 360},60%,60%,.8)`; g.beginPath(); g.arc((j * 97 + k * 9) % 1280, (j * 53 + k * 5) % 720, 18 + (j % 5) * 6, 0, Math.PI * 2); g.fill(); }
+        return c;
+      });
+      if (k % 8 === 7) await new Promise(r => setTimeout(r, 30));
+    }
+    const e = SSKit.log.add('ss_log_incident', { dur: 300, side: 'red', result: 'win', diff: 'easy', mode: 'story', label: '16초 하이라이트', note: '' });
+    SSKit.snapshot(e.at, () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; c.getContext('2d').fillStyle = '#345'; c.getContext('2d').fillRect(0, 0, 1280, 720); return c; });
+    SSKit.hl.freeze(e.at);
+  });
+  await game5.waitForTimeout(1500);
+  await game5.click('#recBtn'); await game5.waitForTimeout(300);
+  const [st7] = await Promise.all([ctx.waitForEvent('page'), game5.click('#recCard')]);
+  await st7.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  await waitFor(() => st7.evaluate(() => { const o = document.querySelector('#gifScene option[value="highlight"]'); return !o.disabled && o.textContent.includes('128장'); }), 30000);
+  await st7.bringToFront();
+  const lbl7 = await st7.$eval('#gifScene option[value="highlight"]', o => o.textContent);
+  const t7 = Date.now();
+  const [g7] = await Promise.all([st7.waitForEvent('download', { timeout: 180000 }), st7.click('#dlGif')]);
+  const sec7 = ((Date.now() - t7) / 1000).toFixed(1), buf7 = fs.readFileSync(await g7.path());
+  const info7 = await st7.evaluate(async b64 => { const g = await import('./js/gif.js'); const i = g.gifInfo(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); return { frames: i.frames, secs: i.delays.reduce((a, b) => a + b, 0) / 100 }; }, buf7.toString('base64'));
+  await st7.selectOption('#hlLen', '4');
+  const [g7b] = await Promise.all([st7.waitForEvent('download', { timeout: 120000 }), st7.click('#dlGif')]);
+  const buf7b = fs.readFileSync(await g7b.path());
+  const info7b = await st7.evaluate(async b64 => { const g = await import('./js/gif.js'); const i = g.gifInfo(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); return { frames: i.frames, secs: i.delays.reduce((a, b) => a + b, 0) / 100 }; }, buf7b.toString('base64'));
+  record('H7', '16초 하이라이트(128장)가 한 장씩 압축돼 끝까지 만들어지고, 「마지막 4초」로 줄일 수 있다',
+    lbl7.includes('128장') && info7.frames >= 128 && info7.secs >= 16 && info7b.frames >= 30 && info7b.frames < 40,
+    `${lbl7} · 16초 GIF ${info7.frames}프레임 ${info7.secs}초 ${(buf7.length / 1048576).toFixed(1)}MB ${sec7}초 걸림 · 4초 GIF ${info7b.frames}프레임 ${(buf7b.length / 1048576).toFixed(2)}MB`);
 
   record('H4', '게임 페이지 스크립트 오류 없음', gameErrs.length === 0, gameErrs.slice(0, 2).join(' | '));
   await browser.close();

@@ -70,38 +70,47 @@ function writeLzw(w, indices) {
 }
 
 /**
- * @param {{data: Uint8ClampedArray|Uint8Array, delay: number}[]} frames  RGBA, 모두 width×height. delay는 1/100초.
- * @returns {{bytes: Uint8Array, frames: number, duration: number}}  duration은 1/100초
+ * 한 장씩 받아 바로 압축하는 GIF 인코더. 프레임을 모아 두지 않으므로 프레임 수와 상관없이 메모리가 작다
+ * (앞 프레임의 팔레트 번호 한 장 + 아직 쓰지 않은 프레임 한 장 + 압축된 결과만 들고 있다).
+ * @param {number} width
+ * @param {number} height
+ * @param {(Uint8ClampedArray|Uint8Array)[]} samples  팔레트를 정할 대표 프레임(RGBA) — 보통 처음·가운데·마지막
  */
-export function encodeGif(frames, width, height) {
-  if (!frames.length) throw new Error('프레임이 없습니다');
-  const px = width * height;
-  // 1) 팔레트
-  const pick = [frames[0], frames[frames.length >> 1], frames[frames.length - 1]];
-  const step = Math.max(1, Math.floor((px * pick.length) / 120000));
-  const hist = new Map();
-  for (const f of pick) for (let p = 0; p < px; p += step) { const key = (f.data[p * 4] << 16) | (f.data[p * 4 + 1] << 8) | f.data[p * 4 + 2]; hist.set(key, (hist.get(key) || 0) + 1); }
-  const pal = medianCut(Array.from(hist, ([key, n]) => [key >> 16, (key >> 8) & 255, key & 255, n]), 255);
-  while (pal.length < 255) pal.push([0, 0, 0]);
-  // 팔레트에 정확히 있는 색은 그대로, 나머지는 가장 가까운 색(5비트 단위로 결과를 기억해 빠르게)
-  const exact = new Map(); pal.forEach((c, i) => { const key = (c[0] << 16) | (c[1] << 8) | c[2]; if (!exact.has(key)) exact.set(key, i); });
-  const cache = new Int16Array(32768).fill(-1);
-  const nearest = (r, g, b) => {
-    const hit = exact.get((r << 16) | (g << 8) | b);
+export class GifStream {
+  constructor(width, height, samples) {
+    if (!samples || !samples.length) throw new Error('팔레트용 프레임이 없습니다');
+    this.width = width; this.height = height; this.px = width * height;
+    const step = Math.max(1, Math.floor((this.px * samples.length) / 120000));
+    const hist = new Map();
+    for (const d of samples) for (let p = 0; p < this.px; p += step) { const key = (d[p * 4] << 16) | (d[p * 4 + 1] << 8) | d[p * 4 + 2]; hist.set(key, (hist.get(key) || 0) + 1); }
+    const pal = medianCut(Array.from(hist, ([key, n]) => [key >> 16, (key >> 8) & 255, key & 255, n]), 255);
+    while (pal.length < 255) pal.push([0, 0, 0]);
+    this.pal = pal;
+    // 팔레트에 정확히 있는 색은 그대로, 나머지는 가장 가까운 색(5비트 단위로 결과를 기억해 빠르게)
+    this.exact = new Map(); pal.forEach((c, i) => { const key = (c[0] << 16) | (c[1] << 8) | c[2]; if (!this.exact.has(key)) this.exact.set(key, i); });
+    this.cache = new Int16Array(32768).fill(-1);
+    this.prev = null; this.pending = null; this.count = 0; this.duration = 0;
+    const w = this.w = new ByteWriter();
+    w.ascii('GIF89a'); w.u16(width); w.u16(height);
+    w.byte(0xF7); w.byte(0); w.byte(0);                       // 전역 팔레트 256색, 배경 0, 비율 0
+    for (let i = 0; i < 256; i++) { const c = pal[i] || [0, 0, 0]; w.byte(c[0]); w.byte(c[1]); w.byte(c[2]); }
+    w.byte(0x21); w.byte(0xFF); w.byte(11); w.ascii('NETSCAPE2.0'); w.byte(3); w.byte(1); w.u16(0); w.byte(0);   // 무한 반복
+  }
+  nearest(r, g, b) {
+    const hit = this.exact.get((r << 16) | (g << 8) | b);
     if (hit !== undefined) return hit;
     const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-    let v = cache[key];
+    let v = this.cache[key];
     if (v >= 0) return v;
     let bd = Infinity;
-    for (let i = 0; i < 255; i++) { const p = pal[i], d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (d < bd) { bd = d; v = i; } }
-    cache[key] = v; return v;
-  };
-  // 2) 프레임 차이
-  const plan = [];
-  let prev = null;
-  for (const f of frames) {
-    const q = new Uint8Array(px);
-    for (let p = 0; p < px; p++) q[p] = nearest(f.data[p * 4], f.data[p * 4 + 1], f.data[p * 4 + 2]);
+    for (let i = 0; i < 255; i++) { const p = this.pal[i], d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (d < bd) { bd = d; v = i; } }
+    this.cache[key] = v; return v;
+  }
+  /** 프레임 한 장(RGBA)과 표시 시간(1/100초) */
+  add(data, delay) {
+    const { width, height, px } = this, q = new Uint8Array(px);
+    for (let p = 0; p < px; p++) q[p] = this.nearest(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
+    const prev = this.prev;
     let x0 = 0, y0 = 0, x1 = width - 1, y1 = height - 1;
     if (prev) {
       x0 = width; y0 = height; x1 = -1; y1 = -1;
@@ -109,32 +118,43 @@ export function encodeGif(frames, width, height) {
         const p = y * width + x;
         if (q[p] !== prev[p]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       }
-      if (x1 < 0) { plan[plan.length - 1].delay += f.delay; continue; }
+      if (x1 < 0) { this.pending.delay += delay; return; }   // 바뀐 것이 없으면 앞 프레임을 더 오래 보여 준다
     }
     const rw = x1 - x0 + 1, rh = y1 - y0 + 1, sub = new Uint8Array(rw * rh);
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
       const p = (y + y0) * width + x + x0;
       sub[y * rw + x] = prev && q[p] === prev[p] ? TRANS : q[p];
     }
-    plan.push({ x0, y0, rw, rh, sub, delay: f.delay, trans: !!prev });
-    prev = q;
+    this.flush();
+    this.pending = { x0, y0, rw, rh, sub, delay, trans: !!prev };
+    this.prev = q;
   }
-  // 3) 파일 쓰기
-  const w = new ByteWriter();
-  w.ascii('GIF89a'); w.u16(width); w.u16(height);
-  w.byte(0xF7); w.byte(0); w.byte(0);                       // 전역 팔레트 256색, 배경 0, 비율 0
-  for (let i = 0; i < 256; i++) { const c = pal[i] || [0, 0, 0]; w.byte(c[0]); w.byte(c[1]); w.byte(c[2]); }
-  w.byte(0x21); w.byte(0xFF); w.byte(11); w.ascii('NETSCAPE2.0'); w.byte(3); w.byte(1); w.u16(0); w.byte(0);   // 무한 반복
-  let duration = 0;
-  for (const fr of plan) {
-    const delay = Math.max(2, Math.round(fr.delay));         // 2/100초 미만은 브라우저가 느리게 바꿔 버린다
-    duration += delay;
+  flush() {
+    const fr = this.pending; if (!fr) return;
+    const w = this.w, delay = Math.max(2, Math.round(fr.delay));   // 2/100초 미만은 브라우저가 느리게 바꿔 버린다
+    this.duration += delay; this.count++;
     w.byte(0x21); w.byte(0xF9); w.byte(4); w.byte((1 << 2) | (fr.trans ? 1 : 0)); w.u16(delay); w.byte(fr.trans ? TRANS : 0); w.byte(0);
     w.byte(0x2C); w.u16(fr.x0); w.u16(fr.y0); w.u16(fr.rw); w.u16(fr.rh); w.byte(0);
     writeLzw(w, fr.sub);
+    this.pending = null;
   }
-  w.byte(0x3B);
-  return { bytes: w.result(), frames: plan.length, duration };
+  /** @returns {{bytes: Uint8Array, frames: number, duration: number}} duration은 1/100초 */
+  finish() {
+    if (!this.pending && !this.count) throw new Error('프레임이 없습니다');
+    this.flush(); this.w.byte(0x3B);
+    return { bytes: this.w.result(), frames: this.count, duration: this.duration };
+  }
+}
+
+/**
+ * 프레임을 한꺼번에 받는 편의 함수(짧은 GIF · 검사용). 팔레트는 첫·가운데·마지막 프레임으로 정한다.
+ * @param {{data: Uint8ClampedArray|Uint8Array, delay: number}[]} frames  RGBA, 모두 width×height. delay는 1/100초.
+ */
+export function encodeGif(frames, width, height) {
+  if (!frames.length) throw new Error('프레임이 없습니다');
+  const st = new GifStream(width, height, [frames[0], frames[frames.length >> 1], frames[frames.length - 1]].map(f => f.data));
+  for (const f of frames) st.add(f.data, f.delay);
+  return st.finish();
 }
 
 /**
