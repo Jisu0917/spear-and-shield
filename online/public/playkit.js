@@ -98,7 +98,44 @@
   }
   // ── 결과 화면 스냅샷 ── 한 판이 끝나 기록이 남는 순간의 화면을 찍어 둔다(메모리에만, 마지막 한 장).
   // render()는 그 자리에서 다시 그린 캔버스를 돌려줘야 한다 — WebGL은 그린 직후에만 픽셀을 읽을 수 있다.
-  const SNAP = new Map();
+  const SNAP = new Map(), HLSNAP = new Map(), PENDING = new Map();   // PENDING: 아직 인코딩 중인 판 → { snap: Promise, hl: Promise }
+  // ── 하이라이트 녹화 ── 플레이 중 장면을 작게 찍어 최근 몇 장만 들고 있다가, 기록이 남는 순간 그 판의 하이라이트로 고정한다.
+  //   전투 아레나: 렌더할 때마다 tick() — 0.1초 간격으로 최근 40장(4초)
+  //   사건 조사실: 명령 결과가 나올 때마다 capture() — 최근 12장(킬체인 슬라이드)
+  const HL = { list: [], times: [], on: false, accept: false, keep: 40, every: 100, w: 640, delay: 10, real: false, last: 0, busy: 0 };
+  function hlReset(opt) { const o = opt || {}; HL.list = []; HL.times = []; HL.real = !!o.realTime; HL.on = true; HL.accept = true; HL.keep = o.keep || 40; HL.every = o.every || 100; HL.w = o.w || 640; HL.delay = o.delay || 10; HL.last = 0; }
+  function hlGrab(src, overlay) {
+    const w = HL.w, h = Math.round(src.height * w / src.width);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;   // 장면마다 새 캔버스 — 앞 장면 인코딩이 끝나기 전에 덮어쓰지 않게
+    const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h); if (overlay) overlay(g, w, h);
+    HL.busy++; const t = performance.now();
+    c.toBlob(b => { HL.busy--; if (!b || !HL.accept) return; HL.list.push(b); HL.times.push(t); if (HL.list.length > HL.keep) { HL.list.shift(); HL.times.shift(); } }, 'image/jpeg', 0.8);
+  }
+  function hlTick(src) {                       // 렌더 직후에만 부른다(WebGL은 그린 직후에만 읽힌다)
+    if (!HL.on || !src || !src.width) return; const now = performance.now();
+    if (now - HL.last < HL.every || HL.busy > 2) return; HL.last = now;
+    try { hlGrab(src); } catch (e) { HL.on = false; }
+  }
+  function hlCapture(render, overlay) { if (!HL.on) return; try { const src = render(); if (src && src.width) hlGrab(src, overlay); } catch (e) { /* 못 찍으면 건너뛴다 */ } }
+  function hlFreeze(at) {             // 새로 찍기는 멈추고, 이미 만들고 있던 장면 인코딩이 모두 끝난 뒤(최대 2초) 그 판의 하이라이트로 고정
+    if (!HL.on) return; HL.on = false;
+    const t0 = performance.now(); let done; const p = new Promise(r => { done = r; });
+    PENDING.set(at, Object.assign(PENDING.get(at) || {}, { hl: p }));
+    const settle = () => {
+      if (HL.busy > 0 && performance.now() - t0 < 2000) { setTimeout(settle, 50); return; }
+      HL.accept = false; let list = HL.list.slice();
+      if (HL.real && HL.times.length === list.length && list.length) {   // 실시간 녹화는 실제 시간으로 마지막 4초만
+        const end = HL.times[HL.times.length - 1], from = HL.times.findIndex(t => t >= end - 4000);
+        list = list.slice(from); HL.times = HL.times.slice(from);
+      }
+      // 실시간 녹화(아레나)는 실제로 찍힌 간격의 중앙값으로 재생 — 느린 컴퓨터에서 빨리 감기처럼 보이지 않게
+      let delay = HL.delay;
+      if (HL.real && HL.times.length >= 2) { const d = HL.times.slice(1).map((t, i) => t - HL.times[i]).sort((a, b) => a - b); delay = Math.max(4, Math.min(50, Math.round(d[d.length >> 1] / 10))); }
+      if (list.length >= 2) { HLSNAP.clear(); HLSNAP.set(at, { list, delay }); }
+      done(HLSNAP.get(at) || null);
+    };
+    setTimeout(settle, 50);
+  }
   function snapshot(at, render, overlay) {
     try {
       const src = render(); if (!src || !src.width || !src.height) return;
@@ -106,7 +143,9 @@
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
       if (overlay) overlay(g, w, h);
-      c.toBlob(b => { if (b) { SNAP.clear(); SNAP.set(at, b); } }, 'image/jpeg', 0.9);
+      let done; const p = new Promise(r => { done = r; });
+      PENDING.clear(); PENDING.set(at, Object.assign(PENDING.get(at) || {}, { snap: p }));
+      c.toBlob(b => { if (b) { SNAP.clear(); SNAP.set(at, b); } done(b || null); }, 'image/jpeg', 0.9);
     } catch (e) { /* 찍지 못하면 기록 글자만 넘긴다 */ }
   }
 
@@ -118,8 +157,11 @@
   function nonce() { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function openCard(key, game, opt) {
     const list = read(key); if (!list.length) return false;
-    const entry = list[list.length - 1], url = cardUrl(entry, game, opt), snap = SNAP.get(entry.at);
-    if (!snap || url.indexOf('#record=') < 0) { window.open(url, '_blank', 'noopener'); return true; }
+    const entry = list[list.length - 1], url = cardUrl(entry, game, opt), wait = PENDING.get(entry.at) || {};
+    // 결과 화면을 누르자마자 와도 되게: 아직 인코딩 중이면 끝날 때까지 기다렸다가 보낸다(스튜디오가 열리는 데도 1초쯤 걸린다)
+    const snapP = SNAP.has(entry.at) ? Promise.resolve(SNAP.get(entry.at)) : wait.snap;
+    const hlP = HLSNAP.has(entry.at) ? Promise.resolve(HLSNAP.get(entry.at)) : (wait.hl || Promise.resolve(null));
+    if (!snapP || url.indexOf('#record=') < 0) { window.open(url, '_blank', 'noopener'); return true; }
     const n = nonce(), win = window.open(url + '&h=' + n, '_blank');
     if (!win) return false;
     let timer = 0;
@@ -128,12 +170,18 @@
       if (ev.origin !== STUDIO_ORIGIN || ev.source !== win) return;
       const d = ev.data; if (!d || d.type !== 'ss-card-ready' || d.v !== 1 || d.nonce !== n) return;
       done();
-      snap.arrayBuffer().then(bytes => win.postMessage({ type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes } }, STUDIO_ORIGIN, [bytes]));
+      Promise.all([snapP, hlP]).then(async ([snap, hl]) => {
+        if (!snap) return;                                   // 화면을 못 찍었으면 보내지 않는다 → 스튜디오는 기록 글자만 쓴다
+        const [bytes, ...frames] = await Promise.all([snap.arrayBuffer(), ...(hl ? hl.list.map(f => f.arrayBuffer()) : [])]);
+        const msg = { type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes } };
+        if (frames.length >= 2) { msg.v = 2; msg.highlight = { mime: 'image/jpeg', delay: hl.delay, frames }; }   // 하이라이트가 있으면 판 2
+        win.postMessage(msg, STUDIO_ORIGIN, [bytes, ...frames]);
+      });
     };
     window.addEventListener('message', onMsg);
     timer = setTimeout(done, 20000);
     return true;
   }
 
-  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate, cardUrl, openCard, snapshot };
+  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate, cardUrl, openCard, snapshot, hl: { reset: hlReset, tick: hlTick, capture: hlCapture, freeze: hlFreeze } };
 })();
