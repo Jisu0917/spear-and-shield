@@ -425,6 +425,26 @@ for (const t of tabs) {
   });
 }
 
+// ───────── 사용법 대화상자 ─────────
+const help = $('help');
+function openHelp() { if (!help.open) { help.showModal(); $('helpClose').focus(); } }
+$('helpOpen').addEventListener('click', openHelp);
+$('helpClose').addEventListener('click', () => help.close());
+help.addEventListener('click', e => {
+  if (e.target === help) help.close();                                   // 바깥(어두운 배경)을 누르면 닫힘
+  const a = e.target.closest('a');
+  if (!a) return;
+  if (a.matches('[data-close]')) { help.close(); return; }               // 테스트 링크: 닫고 결과를 보여 줌
+  const href = a.getAttribute('href') || '';
+  if (href.startsWith('#h-')) { e.preventDefault(); const t = help.querySelector(href); if (t) t.scrollIntoView({ block: 'start' }); }
+});
+help.addEventListener('close', () => $('helpOpen').focus());
+document.addEventListener('keydown', e => {
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault(); openHelp();
+});
+
 // ───────── 게임에서 넘어온 전투 기록 (#record=…) ─────────
 // 주소는 누구나 만들어 보낼 수 있다. 템플릿 JSON과 똑같이 검증하고, 통과한 값만 문구로 쓴다.
 function receiveRecord() {
@@ -454,3 +474,5 @@ ensureFonts().then(() => { renderNow(); document.documentElement.dataset.ready =
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', render);
 loadCatalog();
 draft.save(S);
+// 처음 온 사람에게 한 번만 사용법 위치를 알려 준다.
+try { if (!localStorage.getItem('ss_studio_seen_help')) { localStorage.setItem('ss_studio_seen_help', '1'); setTimeout(() => { if (!help.open) toast('처음이세요? 오른쪽 위 「사용법」에서 순서를 볼 수 있어요.'); }, 900); } } catch (e) {}

@@ -21,6 +21,7 @@
 | 카탈로그 연동 | `catalog/paths/*.yaml`의 경로(A~P3)를 골라 ATT&CK 번호·근본 원인·조치로 문구 채우기 |
 | 게임 연동 | 게임의 플레이 기록 창 → 「최근 기록으로 카드 만들기」 → 판정·문구 초안이 채워진 채 열림 |
 | 보안 이벤트 로그 | 모든 입력 판정을 `BLOCKED / PASS` + 규칙 ID + 사유 + 조치로 기록, JSON 내보내기 |
+| 사용법 | 오른쪽 위 **? 사용법** 버튼(또는 `?` 키) — 기능 설명, 테스트 파일 내려받기, 게임 기록 링크 시험 |
 
 ## 로컬 실행
 
@@ -32,6 +33,10 @@ python3 -m http.server 8080 -d studio
 
 ## 검사
 
+**직접 테스트:** 버튼 하나까지 적은 순서는 [TESTING.md](TESTING.md)에 있습니다. 테스트 파일은 편집기의 **? 사용법 → 테스트 도구**에서 내려받습니다.
+
+**자동 검사:**
+
 ```bash
 node --test studio/test/validate.test.mjs
 ```
@@ -40,7 +45,7 @@ node --test studio/test/validate.test.mjs
 node studio/test/e2e.js --md
 ```
 
-첫째는 검증 모듈 단위 검사(12건, 의존성 없음), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(35건)다.
+첫째는 검증 모듈 단위 검사(12건, 의존성 없음), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(36건)다.
 
 ## 위협 모델
 
@@ -131,8 +136,10 @@ studio/
 │   └── app.js                   # 화면 동작
 ├── data/catalog.json            # catalog/paths 요약본 (tools/build-catalog.py로 생성)
 ├── samples/                     # 가져오기 검사용 JSON: 정상 1 · 구문 오류 1 · 필수 항목 누락 1 · 금지 키 1
+│   └── test-files/              # 직접 테스트용 파일 9개 (tools/make-test-files.py로 생성 · 전부 가짜 데이터)
 ├── gallery/                     # 완성 이미지 3장
 ├── fonts/                       # 자체 호스팅 글꼴 + 라이선스
 ├── test/                        # 단위 검사 · 브라우저 검사
-└── tools/                       # 카탈로그 요약 생성 · 완성 이미지 생성
+├── TESTING.md                   # 직접 테스트 순서 (버튼 단위)
+└── tools/                       # 카탈로그 요약 · 테스트 파일 · 완성 이미지 생성
 ```

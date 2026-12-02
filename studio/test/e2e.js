@@ -45,6 +45,7 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+  await ctx.addInitScript(() => { try { localStorage.setItem('ss_studio_seen_help', '1'); } catch (e) {} });   // 첫 방문 안내 알림이 버튼을 가리지 않게
   const page = await ctx.newPage();
   const pageErrors = []; page.on('pageerror', e => pageErrors.push(String(e))); page.on('console', m => { if (m.type() === 'error') pageErrors.push(m.text()); });
   const open = async (hash = '') => { await page.goto(base + '/' + hash); await page.waitForSelector('html[data-ready="1"]'); };
@@ -233,6 +234,21 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
   await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/invalid-missing-field.json')); await page.waitForTimeout(200);
   ev = await lastEvent(); st = await status('#tplStatus');
   record('T03-C24', '필수 항목이 빠진 JSON은 저장 전에 거부되고 기존 템플릿이 유지된다', ev.rule === 'R-06' && (await snapshot()) === snap && st.text.includes('ratio'), st.text.slice(0, 60));
+
+  // ── 사용법 대화상자 ──
+  await open();
+  await page.click('#helpOpen');
+  const h1 = await page.evaluate(() => document.getElementById('help').open);
+  await page.keyboard.press('Escape');
+  const h2 = await page.evaluate(() => document.getElementById('help').open);
+  await page.keyboard.press('?');
+  const h3 = await page.evaluate(() => document.getElementById('help').open);
+  const links = await page.$$eval('#help a[download]', as => as.map(a => a.getAttribute('href')));
+  const codes = await Promise.all(links.map(async h => (await page.request.get(base + '/' + h)).status()));
+  await page.click('#help a[data-close]:text("정상 기록 링크")'); await page.waitForTimeout(300);
+  const h4 = { closed: !(await page.evaluate(() => document.getElementById('help').open)), text: await page.inputValue('#text') };
+  record('EXTRA-4', '사용법 버튼·? 키로 열리고 Esc로 닫히며, 테스트 파일·링크가 동작한다',
+    h1 && !h2 && h3 && codes.every(c => c === 200) && h4.closed && h4.text.includes('첫 모의 침투'), `테스트 파일 ${codes.filter(c => c === 200).length}/${codes.length}개 열림`);
 
   record('EXTRA-3', '검사 전체에서 스크립트 오류·CSP 위반이 없다', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
