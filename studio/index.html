@@ -49,6 +49,16 @@
           <input type="range" id="dim" min="0" max="0.9" step="0.05">
         </label>
       </div>
+      <div class="imgview">
+        <label>그림 크기 <output id="imgZoomOut">100%</output>
+          <input type="range" id="imgZoom" min="50" max="400" step="5" value="100" disabled>
+        </label>
+        <div class="btnrow">
+          <button type="button" class="btn" id="panToggle" aria-pressed="false" disabled>그림 옮기기</button>
+          <button type="button" class="btn ghost" id="imgReset" disabled>원래대로</button>
+        </div>
+        <p class="hint">「그림 옮기기」를 켜면 미리보기에서 끌어 그림을 옮기고, 마우스 휠로 확대·축소할 수 있습니다. 가림 사각형은 그림을 따라갑니다.</p>
+      </div>
       <div class="redact">
         <div class="redact-head">
           <b>가림 처리</b>
@@ -228,7 +238,8 @@
         <dt>불러오기</dt><dd>PNG·JPEG만 받습니다(최대 15MB · 4천만 픽셀). 파일을 상자에 끌어다 놓아도 됩니다. 다른 파일은 거부되고, <b>왼쪽 빨간 상자</b>에 이유가 뜹니다. 편집 중이던 내용은 그대로 남습니다.</dd>
         <dt>맞춤</dt><dd><b>꽉 채우기</b>는 카드를 빈틈없이 채우고 넘치는 부분을 자릅니다. <b>전체 보이기</b>는 그림 전체가 보이게 줄입니다.</dd>
         <dt>배경 어둡기</dt><dd>배경을 어둡게 해 글자를 잘 보이게 합니다.</dd>
-        <dt>가림 처리</dt><dd><b>가릴 영역 그리기</b>를 누른 뒤 미리보기에서 끌면 검은 사각형이 생깁니다. 여러 개 그릴 수 있고, 다 그렸으면 <b>그리기 끝내기</b>를 누릅니다. 흐림 효과와 달리 저장 파일에서 원래 글자를 되살릴 수 없습니다.</dd>
+        <dt>그림 크기 · 옮기기</dt><dd><b>그림 크기</b> 막대로 50%~400% 확대·축소합니다. <b>그림 옮기기</b>를 켜면 미리보기에서 그림을 끌어 옮기고, 마우스 휠로 가리킨 곳을 중심으로 확대·축소할 수 있습니다. 다 했으면 <b>옮기기 끝내기</b>, 처음 상태로는 <b>원래대로</b>. 이 설정은 지금 불러온 그림에만 적용되고 템플릿에는 저장되지 않습니다.</dd>
+        <dt>가림 처리</dt><dd><b>가릴 영역 그리기</b>를 누른 뒤 미리보기에서 끌면 검은 사각형이 생깁니다. 여러 개 그릴 수 있고, 다 그렸으면 <b>그리기 끝내기</b>를 누릅니다. 흐림 효과와 달리 저장 파일에서 원래 글자를 되살릴 수 없습니다. 사각형은 그림에 붙어 있어서, 나중에 그림을 확대하거나 옮겨도 가린 자리를 계속 덮습니다.</dd>
         <dt>이미지 빼기</dt><dd>배경 그림을 빼고 진영 색 배경으로 돌아갑니다. 가림 사각형도 함께 지워집니다.</dd>
       </dl>
     </section>
