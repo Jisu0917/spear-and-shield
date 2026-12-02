@@ -7,6 +7,7 @@ import {
 } from './validate.js';
 import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, FRAMES, ZOOM_MIN, ZOOM_MAX } from './render.js';
 import { events, templates, draft } from './store.js';
+import { scanFields, blocking, summarize } from './dlp.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -280,10 +281,51 @@ $('imageRemove').addEventListener('click', () => {
   syncRedactUI(); render(); renderEvidence();
 });
 
+// ───────── 공개 전 점검(DLP) ─────────
+// 내보내기 직전에 사람이 적은 글자를 검사한다. 막을 만한 것이 있으면 사용자에게 묻고, 답을 기다린다.
+// 원문 값은 화면·로그 어디에도 남기지 않는다(가린 값만).
+const FIELD_INPUT = { '태그': 'tag', '문구': 'text', '보조 문구': 'note', '템플릿 이름': 'tplName' };
+const SEV_KO = { high: '높음', med: '중간', info: '안내' };
+const cardFields = () => ({ '태그': S.tag, '문구': S.text, '보조 문구': S.note });
+let dlpAnswer = null;
+function askDlp(findings, purpose) {
+  const list = $('dlpList'); list.replaceChildren();
+  for (const f of findings) {
+    const li = el('li', f.sev);
+    li.append(el('span', 'r', `${f.rule} · ${SEV_KO[f.sev]}`), el('span', null, `${f.name} — ${f.field}`), el('span', 'v', f.masked + (f.note ? ` · ${f.note}` : '')));
+    list.append(li);
+  }
+  $('dlpLead').textContent = `${purpose} 전에 확인하세요. 아래 값이 그대로 공개될 수 있습니다. 값은 일부만 보여 줍니다.`;
+  return new Promise(resolve => { dlpAnswer = resolve; $('dlp').showModal(); $('dlpFix').focus(); });
+}
+function answerDlp(go) { const r = dlpAnswer; dlpAnswer = null; if ($('dlp').open) $('dlp').close(); if (r) r(go); }
+$('dlpFix').addEventListener('click', () => answerDlp(false));
+$('dlpGo').addEventListener('click', () => answerDlp(true));
+$('dlp').addEventListener('cancel', () => answerDlp(false));          // Esc = 고치러 가기
+$('dlp').addEventListener('close', () => answerDlp(false));
+/** 통과하면 { ok:true, note }를, 사용자가 멈추면 { ok:false }를 돌려준다. */
+async function preflight(fields, purpose) {
+  const found = scanFields(fields), stop = blocking(found);
+  const info = found.filter(f => f.sev === 'info');
+  const note = found.length ? `공개 전 점검 ${stop.length}건${info.length ? ` · 안내 ${info.length}건` : ''}` : '공개 전 점검 0건';
+  if (!stop.length) return { ok: true, note };
+  const go = await askDlp(found, purpose);
+  const worst = stop.some(f => f.sev === 'high') ? 'high' : 'med';
+  if (!go) {
+    events.add({ rule: stop[0].rule, verdict: 'BLOCKED', sev: worst, title: `공개 전 점검 — ${purpose} 멈춤`, detail: summarize(stop), action: '사용자가 고치러 감 · 저장하지 않음' });
+    const first = FIELD_INPUT[stop[0].field]; if (first && $(first)) { $(first).focus(); }
+    return { ok: false };
+  }
+  events.add({ rule: stop[0].rule, verdict: 'INFO', sev: 'info', title: `공개 전 점검 — 사용자 확인 후 ${purpose}`, detail: summarize(stop), action: '실습용 값으로 판단해 그대로 진행' });
+  return { ok: true, note: note + ' (사용자 확인)' };
+}
+
 // ───────── 저장(다운로드) ─────────
 // 화면에 보이는 그 캔버스를 그대로 파일로 만든다. 다시 인코딩하므로 원본의 EXIF·위치 정보는 들어갈 길이 없고,
 // 만들어진 파일을 한 번 더 훑어 메타데이터가 0건인지 스스로 확인한다.
 async function exportCard(format) {
+  const check = await preflight(cardFields(), `${format} 저장`);
+  if (!check.ok) { setStatus($('exportStatus'), 'warn', '저장하지 않았습니다', '공개 전 점검에서 멈췄습니다. 표시된 칸을 고친 뒤 다시 저장하세요.'); return; }
   await ensureFonts(); await assetsReady;
   pending = null; renderNow();
   const type = format === 'JPEG' ? 'image/jpeg' : 'image/png';
@@ -297,7 +339,7 @@ async function exportCard(format) {
   downloadBlob(blob, name);
   setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`,
     `${canvas.width}×${canvas.height}px · ${kb(bytes.length)} · 메타데이터 ${meta.count}건 · SHA-256 ${hash.slice(0, 16)}…`);
-  events.pass('I-02', `카드 저장 — 메타데이터 ${meta.count}건`, `${name} · ${canvas.width}×${canvas.height}px · 가림 ${S.redactions.length}개 · SHA-256 ${hash.slice(0, 16)}…`, '다시 인코딩해 원본 메타데이터 제거');
+  events.pass('I-02', `카드 저장 — 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${canvas.width}×${canvas.height}px · 가림 ${S.redactions.length}개 · SHA-256 ${hash.slice(0, 16)}…`, '다시 인코딩해 원본 메타데이터 제거');
   renderEvidence();
 }
 $('dlPng').addEventListener('click', () => exportCard('PNG'));
@@ -353,13 +395,14 @@ function renderTemplates() {
     li.append(row); ul.append(li);
   }
 }
-$('tplList').addEventListener('click', e => {
+$('tplList').addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const id = b.closest('li').dataset.id, t = templates.get(id), status = $('tplStatus');
   if (!t) { renderTemplates(); return; }
   if (b.dataset.act === 'load') { applyTemplate(t); setStatus(status, 'ok', '', `"${t.name}" 템플릿을 불러왔습니다.`); }
   else if (b.dataset.act === 'update') {
     const name = (currentTplId === id && $('tplName').value.trim()) || t.name;
+    if (!(await preflight({ '템플릿 이름': name, ...cardFields() }, '템플릿 수정')).ok) { setStatus(status, 'warn', '', '공개 전 점검에서 멈춰 수정하지 않았습니다.'); return; }
     const r = templates.update(id, tplFields(name));
     if (!r.ok) { setStatus(status, 'err', '수정하지 못했습니다', r.reason); return; }
     currentTplId = id; renderTemplates(); setStatus(status, 'ok', '', `"${name}" 템플릿을 현재 설정으로 수정했습니다.`);
@@ -373,15 +416,18 @@ $('tplList').addEventListener('click', e => {
     renderTemplates(); setStatus(status, 'ok', '', `"${t.name}" 템플릿을 삭제했습니다.`);
   }
 });
-$('tplCreate').addEventListener('click', () => {
+$('tplCreate').addEventListener('click', async () => {
   const name = $('tplName').value.trim(), status = $('tplStatus');
   if (!name) { setStatus(status, 'err', '', '템플릿 이름을 먼저 적어 주세요.'); $('tplName').focus(); return; }
+  if (!(await preflight({ '템플릿 이름': name, ...cardFields() }, '템플릿 저장')).ok) { setStatus(status, 'warn', '', '공개 전 점검에서 멈춰 저장하지 않았습니다.'); return; }
   const r = templates.create(tplFields(name));
   if (!r.ok) { setStatus(status, 'err', '저장하지 못했습니다', r.reason); return; }
   currentTplId = r.template.id; renderTemplates(); setStatus(status, 'ok', '', `"${name}" 템플릿을 저장했습니다.`);
 });
-$('tplExport').addEventListener('click', () => {
+$('tplExport').addEventListener('click', async () => {
   const list = templates.list(); if (!list.length) return;
+  const fields = {}; for (const t of list) Object.assign(fields, { [`「${t.name}」 이름`]: t.name, [`「${t.name}」 태그`]: t.tag, [`「${t.name}」 문구`]: t.text, [`「${t.name}」 보조 문구`]: t.note });
+  if (!(await preflight(fields, 'JSON 내보내기')).ok) { setStatus($('tplStatus'), 'warn', '', '공개 전 점검에서 멈춰 내보내지 않았습니다.'); return; }
   downloadBlob(new Blob([buildTemplateFile(list)], { type: 'application/json' }), `ss-studio-templates-${stamp()}.json`);
   events.info('I-06', '템플릿 내보내기', `${list.length}건`, 'JSON 파일로 저장');
 });

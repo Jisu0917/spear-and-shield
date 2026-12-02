@@ -280,6 +280,34 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     `확대 ${zoomPct} · 가림 픽셀 밝기 ${z0}/${z1}/${z2} · 가림 밖 ${z2out} · 4:5 다른 픽셀 ${zcmp.diff}개`);
   await page.click('#ratioSeg [data-ratio="1:1"]');
 
+  // ── 공개 전 점검(DLP) — 저장 직전에 개인정보·비밀값을 묻는다 ──
+  await open();
+  const dlpOpen = () => page.evaluate(() => document.getElementById('dlp').open);
+  await setText('#note', '담당자 010-1234-5678 · 대상 8.8.8.8');
+  let downloaded = false; const onDl = () => { downloaded = true; }; page.on('download', onDl);
+  await page.click('#dlPng'); await page.waitForTimeout(300);
+  const d1 = { open: await dlpOpen(), items: await page.$$eval('#dlpList li', ls => ls.map(l => l.textContent)) };
+  await page.click('#dlpFix'); await page.waitForTimeout(300);
+  const e1 = await lastEvent(), focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
+  const storeDump = await page.evaluate(() => localStorage.getItem('ss_studio_events_v1'));
+  const noRaw = !storeDump.includes('010-1234-5678') && !storeDump.includes('8.8.8.8') && !d1.items.join('').includes('010-1234-5678');
+  const stopped = !downloaded;
+  const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('#dlPng'); await page.waitForTimeout(200); await page.click('#dlpGo'); })()]);
+  const e2 = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('ss_studio_events_v1')); return a.slice(-2); });
+  page.off('download', onDl);
+  await setText('#note', '실습 서버 ubuntu-arena 10.66.1.100');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#dlPng')]);
+  const labNoDialog = !(await dlpOpen());
+  const tplBefore = await tplCount();
+  await setText('#tplName', '연락 a.b@example.com'); await page.click('#tplCreate'); await page.waitForTimeout(200);
+  const tplDialog = await dlpOpen(); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  const tplNotSaved = (await tplCount()) === tplBefore;
+  record('EXTRA-7', '공개 전 점검: 전화번호·공인 IP는 저장 전에 묻고(가린 값만 표시·기록), 실습 대역은 막지 않으며, 템플릿 이름도 검사한다',
+    d1.open && d1.items.length === 2 && e1.verdict === 'BLOCKED' && e1.rule === 'D-01' && focused === 'note' && stopped && noRaw
+      && !!dl && e2.some(e => e.verdict === 'INFO' && e.title.includes('사용자 확인')) && !!dl2 && labNoDialog && tplDialog && tplNotSaved,
+    `표시 ${d1.items.length}건 「${(d1.items[0] || '').slice(0, 30)}」 · 멈춤 ${stopped} · 원문 미기록 ${noRaw} · 실습 대역 통과 ${labNoDialog} · 템플릿 이름 검사 ${tplDialog && tplNotSaved}`);
+  await setText('#note', ''); await setText('#tplName', '');
+
   // ── 사용법 대화상자 ──
   await open();
   await page.click('#helpOpen');

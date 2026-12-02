@@ -271,6 +271,7 @@
     <section id="h-log">
       <h3>보안 로그 · 증적</h3>
       <dl class="kv">
+        <dt>공개 전 점검</dt><dd>저장하거나 템플릿을 저장·내보낼 때, 태그·문구·보조 문구·템플릿 이름에서 IP 주소, 이메일, 전화번호, 주민등록번호, 카드 번호, AWS 키·JWT·API 토큰, 개인 키, 「비밀번호: …」 표기를 찾습니다. 발견하면 일부만 가린 값으로 보여 주고 <b>고치러 가기 / 그래도 저장</b>을 고르게 합니다. 실습 대역(10.66.x.x)과 문서용 예시 주소는 안내만 하고 막지 않습니다.</dd>
         <dt>보안 로그</dt><dd>편집기가 받은 파일·JSON·링크를 어떻게 판정했는지 기록합니다. <b>BLOCKED</b>(막음, 빨강) · <b>PASS</b>(검증 통과, 초록). 막힌 일이 생기면 탭에 빨간 숫자가 붙습니다.</dd>
         <dt>증적</dt><dd>원본과 저장 파일의 SHA-256 지문을 보여 줍니다. 저장 뒤 <b>증적 명세(JSON) 내려받기</b>로 기록을 남길 수 있습니다.</dd>
       </dl>
@@ -315,6 +316,21 @@
         <dt>단축키</dt><dd><kbd>?</kbd> 사용법 열기 · <kbd>Esc</kbd> 닫기</dd>
       </dl>
     </section>
+  </div>
+</dialog>
+
+<dialog class="help dlp" id="dlp" aria-labelledby="dlpT">
+  <div class="helphead">
+    <div class="helptitle"><div><p class="eyebrow">공개 전 점검 · DLP</p><h2 id="dlpT">개인정보·비밀값으로 보이는 글자가 있습니다</h2></div></div>
+  </div>
+  <div class="helpbody">
+    <p id="dlpLead">아래 값이 그대로 공개될 수 있습니다. 값은 일부만 보여 줍니다.</p>
+    <ul class="dlplist" id="dlpList"></ul>
+    <p class="hint">그림 속 글자는 검사하지 않습니다. 그림에 보이는 IP·계정은 「가림 처리」로 덮으세요. 실습용 가짜 값이라면 「그래도 저장」을 눌러도 됩니다 — 그 선택도 보안 로그에 남습니다.</p>
+    <div class="btnrow">
+      <button type="button" class="btn main" id="dlpFix">고치러 가기</button>
+      <button type="button" class="btn" id="dlpGo">그래도 저장</button>
+    </div>
   </div>
 </dialog>
 
