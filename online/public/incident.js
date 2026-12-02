@@ -2886,7 +2886,46 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
 let zTop = 12;
 function openWin(id) { byId(id).hidden = false; raise(byId(id)); syncDock(); if (id === 'winTerm') byId('tin').focus(); }
 function raise(w) { if (++zTop > 27) { document.querySelectorAll('.win').forEach(x => x.style.zIndex = ''); zTop = 13; } w.style.zIndex = zTop; }
-function resetWins() { document.querySelectorAll('.win').forEach(w => w.removeAttribute('style')); zTop = 12; }
+function resetWins() { document.querySelectorAll('.win').forEach(w => w.removeAttribute('style')); zTop = 12; applyTermSize(); }
+// 터미널 창 크기 조절 — 기본 크기가 최소, 모서리를 끌어 늘리고 줄인다(크기는 이 브라우저에 기억)
+const TERM_SIZE = 'ss_term_size';
+const termMin = () => ({ w: Math.min(470, innerWidth - 24), h: Math.min(430, innerHeight - 190) });
+const clampN = (v, a, b) => Math.max(a, Math.min(v, b));
+function applyTermSize() {
+  const w = byId('winTerm'); if (innerWidth <= 760) return; let s = null;
+  try { s = JSON.parse(localStorage.getItem(TERM_SIZE)); } catch (e) {}
+  if (!s || !Number.isFinite(s.w) || !Number.isFinite(s.h)) return;
+  const mn = termMin(); w.style.width = clampN(s.w, mn.w, innerWidth - 28) + 'px'; w.style.height = clampN(s.h, mn.h, innerHeight - 152) + 'px';
+}
+function resetTermSize() { const w = byId('winTerm'); ['width', 'height', 'left', 'top', 'right', 'bottom', 'transform'].forEach(k => w.style.removeProperty(k)); try { localStorage.removeItem(TERM_SIZE); } catch (e) {} }
+(function initTermResize() {
+  const w = byId('winTerm');
+  w.querySelectorAll('.rz').forEach(g => {
+    let st = null;
+    g.addEventListener('pointerdown', e => {
+      if (innerWidth <= 760) return; e.preventDefault(); e.stopPropagation();
+      const r = w.getBoundingClientRect(); const hud = byId('mhud'), hr = hud.hidden ? null : hud.getBoundingClientRect(); // 왼쪽으로 늘릴 때 임무 HUD를 덮지 않게
+      st = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, w: r.width, h: r.height, tl: g.classList.contains('tl'), minL: Math.min(r.left, hr ? hr.right + 8 : 8) };
+      Object.assign(w.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto', transform: 'none' });
+      g.setPointerCapture(e.pointerId); w.classList.add('drag'); raise(w);
+    });
+    g.addEventListener('pointermove', e => {
+      if (!st) return; const mn = termMin(), dx = e.clientX - st.x, dy = e.clientY - st.y; let l = st.l, t = st.t, W, H;
+      if (st.tl) { W = clampN(st.w - dx, mn.w, st.l + st.w - st.minL); H = clampN(st.h - dy, mn.h, st.t + st.h - 56); l = st.l + st.w - W; t = st.t + st.h - H; }
+      else { W = clampN(st.w + dx, mn.w, innerWidth - 8 - st.l); H = clampN(st.h + dy, mn.h, innerHeight - 96 - st.t); }
+      Object.assign(w.style, { left: l + 'px', top: t + 'px', width: W + 'px', height: H + 'px' });
+    });
+    const end = () => { if (!st) return; st = null; w.classList.remove('drag'); const r = w.getBoundingClientRect(); try { localStorage.setItem(TERM_SIZE, JSON.stringify({ w: Math.round(r.width), h: Math.round(r.height) })); } catch (e) {} };
+    ['pointerup', 'pointercancel'].forEach(ev => g.addEventListener(ev, end));
+    g.addEventListener('dblclick', () => { resetTermSize(); byId('tin').focus(); });
+  });
+  addEventListener('resize', () => { // 창이 작아지면 터미널이 화면 밖으로 나가지 않게
+    if (!w.style.width || innerWidth <= 760) return; const mn = termMin(), r = w.getBoundingClientRect();
+    const W = clampN(r.width, mn.w, innerWidth - 16), H = clampN(r.height, mn.h, innerHeight - 152);
+    w.style.width = W + 'px'; w.style.height = H + 'px';
+    if (w.style.left) { w.style.left = clampN(r.left, 8, innerWidth - 8 - W) + 'px'; w.style.top = clampN(r.top, 56, innerHeight - 96 - H) + 'px'; }
+  });
+})();
 document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 창이 움직인다(넓은 화면에서만)
   const h = w.querySelector('header'); let d = null;
   w.addEventListener('pointerdown', () => raise(w));

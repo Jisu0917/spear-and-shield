@@ -254,6 +254,14 @@ a.howbtn,a.btn{color:var(--ink);text-decoration:none}
 .wh .dots{display:flex;gap:5px}.wh .dots i{width:10px;height:10px;border-radius:50%;background:#e8553f}.wh .dots i+i{background:#f2b33d}.wh .dots i+i+i{background:#6fd49a}
 .wh b{font-weight:700}.wh small{color:var(--muted)}
 .wx{margin-left:auto;background:none;border:0;color:var(--muted);display:grid;place-items:center;padding:2px}.wx svg{width:18px;height:18px}
+.wh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 12px;background:#101722;border-bottom:1px solid var(--line);font-size:12.5px}
+.whbar[hidden]{display:none}
+.whbar small{color:var(--muted);line-height:1.4}
+.whold{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--honey);background:rgba(242,179,61,.12);color:var(--honey);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700}
+.whold svg{width:15px;height:15px}
+.whold[aria-pressed="true"]{background:var(--honey);color:var(--night)}
+.whbar.net small{color:var(--honey)}
 .wb{padding:14px 16px;overflow:auto;font-size:13.5px;line-height:1.6}
 .mono,.wb pre,table.scan{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 .wb pre{margin:0;white-space:pre-wrap;word-break:break-all;color:#d7e3d0;font-size:13px}
@@ -406,7 +414,7 @@ html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animati
 <div id="danger"></div>
 <div id="toast"></div>
 <div id="banner"><div class="r" id="bannerR"></div><div class="t" id="bannerT"></div></div>
-<div class="win" id="term" hidden role="dialog" aria-modal="false" aria-labelledby="termT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="termT"></b><button class="wx" id="termX" type="button" aria-label="닫기"></button></div><div class="wb" id="termB"></div></div>
+<div class="win" id="term" hidden role="dialog" aria-modal="false" aria-labelledby="termT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="termT"></b><button class="wx" id="termX" type="button" aria-label="닫기"></button></div><div class="whbar" id="termBar" hidden><button class="whold" id="termHold" type="button" aria-pressed="false"></button><small id="termNote"></small></div><div class="wb" id="termB"></div></div>
 <div class="win" id="how" hidden role="dialog" aria-modal="true" aria-labelledby="howT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="howT">게임 설명</b><button class="wx" id="howX" type="button" aria-label="닫기"></button></div><div class="htabs" id="htabs" role="tablist"></div><div class="wb" id="howB"></div></div>
 <div class="win" id="codex" hidden role="dialog" aria-modal="true" aria-labelledby="codexT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="codexT">도감 · 진행도</b><button class="wx" id="codexX" type="button" aria-label="닫기"></button></div><div id="codexBar" style="padding:12px 16px 4px"></div><div class="htabs" id="codexTabs" role="tablist"></div><div class="wb" id="codexBody"></div></div>
 <div class="win" id="quiz" hidden role="dialog" aria-modal="true" aria-labelledby="quizT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="quizT">복습 퀴즈</b><button class="wx" id="quizX" type="button" aria-label="닫기"></button></div><div class="htabs" id="quizTabs"></div><div class="wb" id="quizBody"></div></div>
@@ -1590,8 +1598,18 @@ function toggleConsole(open){const c=$('#console');c.hidden=open===undefined?!c.
 function updateConBtn(){const b=$('#conBtn');b.innerHTML=svg('terminal')+(S&&S.unread&&$('#console').hidden?'<span class="n">'+Math.min(99,S.unread)+'</span>':'');}
 
 // ───────── 창: 정찰 결과 화면 · 전리품 파일 ─────────
-function openTerm(title,html){$('#termT').textContent=title;$('#termB').innerHTML=html;$('#term').hidden=false;$('#termB').scrollTop=0;$('#termX').focus({preventScroll:true});}
-function closeTerm(){$('#term').hidden=true;}
+function openTerm(title,html){$('#termT').textContent=title;$('#termB').innerHTML=html;$('#term').hidden=false;$('#termB').scrollTop=0;syncHold();$('#termX').focus({preventScroll:true});}
+function closeTerm(){$('#term').hidden=true;READHOLD=false;syncHold();}
+// 설명 창을 읽는 동안 게임 시간을 멈춘다 — 온라인 대전은 상대가 있어 멈출 수 없고 안내만 한다
+let READHOLD=false;
+function syncHold(){const bar=$('#termBar'),b=$('#termHold'),n=$('#termNote');const inPlay=MODE==='play'&&S&&!S.over;
+  if(!inPlay){bar.hidden=true;READHOLD=false;return;}bar.hidden=false;
+  if(NET.on){READHOLD=false;bar.classList.add('net');b.hidden=true;n.textContent='온라인 대전에서는 설명을 읽는 동안에도 시간이 흘러요. 상대도 계속 움직이니 주의하세요.';return;}
+  bar.classList.remove('net');b.hidden=false;b.setAttribute('aria-pressed',READHOLD?'true':'false');
+  b.innerHTML=READHOLD?svg('play')+'다시 진행':svg('pause')+'시간 멈추고 읽기';
+  n.textContent=READHOLD?'게임 시간이 멈췄어요. 다 읽으면 다시 진행하거나 창을 닫으세요.':'창이 열려 있는 동안 시간은 느리게 흘러요. 천천히 읽으려면 멈추세요.';}
+function toggleHold(){if(NET.on||!(MODE==='play'&&S&&!S.over))return;READHOLD=!READHOLD;if(!READHOLD)last=performance.now();syncHold();sfx('click');}
+$('#termHold').addEventListener('click',toggleHold);
 // ───────── 공격 방법(METHOD) — 한 성문(호스트)에 여러 서비스·수법 ─────────
 // 실제 익스플로잇 코드는 없다. 도구 이름·절차·교재 수준의 대표 입력만 학습용으로 보여 준다.
 const METHOD={
@@ -1776,7 +1794,7 @@ function buildBar(){
   $('#bell').innerHTML=svg('bell');
   const h=$('#hint');h.innerHTML='<span>'+svg('mouse')+'클릭 이동</span><span>'+svg('chest')+'Q W E R D'+(PLAYER==='red'?' F':'')+'</span>'+(PLAYER==='blue'?'<span>'+svg('terminal')+'Tab 관제 콘솔</span>':'<span>'+svg('eye')+'Q 정찰 결과</span>');h.style.opacity=1;
 }
-function cast(id){if(MODE!=='play'||S.over)return;if(NET.on&&NET.role==='guest'){netInput({kind:'skill',id});if(id==='scan'&&PLAYER==='red'){sfx('click');setTimeout(()=>{if(MODE==='play'&&!S.over)showRecon();},120);}return;}const e=P();if(S.t<e.stunUntil||e.dash)return;const fn=(PLAYER==='red'?R:B)[id];if(fn){e.intent=null;fn(e);}}
+function cast(id){if(MODE!=='play'||S.over||READHOLD)return;if(NET.on&&NET.role==='guest'){netInput({kind:'skill',id});if(id==='scan'&&PLAYER==='red'){sfx('click');setTimeout(()=>{if(MODE==='play'&&!S.over)showRecon();},120);}return;}const e=P();if(S.t<e.stunUntil||e.dash)return;const fn=(PLAYER==='red'?R:B)[id];if(fn){e.intent=null;fn(e);}}
 function chip(icon,color,n,dim){return '<div class="chip" style="opacity:'+(dim?.38:1)+'">'+svg(icon,color)+(n!=null?'<span class="n">'+n+'</span>':'')+'</div>';}
 function updateHud(){
   const e=P();const rnd='<small>R'+ROUND+' · '+TH.name+'</small>';
@@ -2042,10 +2060,10 @@ function resize(){const w=window.innerWidth,h=window.innerHeight;renderer.setSiz
 window.addEventListener('resize',resize);resize();
 function frame(now){
   const elapsed=(now-last)/1000;last=now;nowS=now/1000;
-  let dt=PAUSED?0:Math.min(.05,elapsed);
+  let dt=(PAUSED||READHOLD)?0:Math.min(.05,elapsed);
   if(S&&S.slow>0){S.slow-=dt;if(!NET.on)dt*=.35;}
   if(!NET.on&&MODE==='play'&&S&&!S.over&&(!$('#term').hidden||!$('#console').hidden))dt*=.3;
-  if(PAUSED){}
+  if(PAUSED||READHOLD){}
   else if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
     netGuestFrame(dt); // 게스트: 시뮬 대신 호스트 스냅샷을 렌더
   }else if(MODE==='play'&&!S.over){
@@ -2066,7 +2084,7 @@ function frame(now){
   }else if(S){S.t+=dt;updateVillagers(dt);if(AU.filt)tension(dt);}
   if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);}
   if(MODE==='play'||MODE==='end'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
-    const sh=shake>0&&!RM&&!PAUSED?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
+    const sh=shake>0&&!RM&&!PAUSED&&!READHOLD?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
   else{const a=RM?.6:now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
   renderer.render(scene,camera);
   cameraUp.setFromMatrixColumn(camera.matrixWorld,1);
@@ -2458,8 +2476,8 @@ $('#recX').innerHTML=svg('x');$('#recX').addEventListener('click',()=>{$('#rec')
 $('#recCsv').addEventListener('click',()=>{const list=SSKit.log.read(LOG_KEY);if(list.length)SSKit.log.download('spear-shield-arena-records.csv',SSKit.log.csv(list,LOG_OPT));});
 $('#recClear').addEventListener('click',()=>{if(!confirm('전투 아레나 플레이 기록을 모두 지울까요?'))return;SSKit.log.clear(LOG_KEY);openRec();});
 syncSoundUI();syncMotionUI();
-window.__arena={pause:pauseGame,resume:resumeGame,paused:()=>PAUSED,S:()=>S,mode:()=>MODE,end:()=>endGame(),
-  _t:{METHOD,METHODS_OF,GATES,ENT,CODEX,get S(){return S;},set S(v){S=v;},chain:()=>pickChain(),reset,runBreach,showRecon,svcCard,openWebAttack,buildReport,defMethod,closeTerm,setRound:r=>{ROUND=r;},setCamp:c=>{CAMP=c;},setMode:m=>{MODE=m;}}};
+window.__arena={pause:pauseGame,resume:resumeGame,paused:()=>PAUSED,hold:()=>READHOLD,S:()=>S,mode:()=>MODE,end:()=>endGame(),
+  _t:{METHOD,METHODS_OF,GATES,ENT,CODEX,NET,takeFile,cast,get S(){return S;},set S(v){S=v;},chain:()=>pickChain(),reset,runBreach,showRecon,svcCard,openWebAttack,buildReport,defMethod,closeTerm,setRound:r=>{ROUND=r;},setCamp:c=>{CAMP=c;},setMode:m=>{MODE=m;}}};
 function boot(){
   loadAll().then(ok=>{
     USE_MODELS=!!ASSET.vill;buildWorld(!!ASSET.med);

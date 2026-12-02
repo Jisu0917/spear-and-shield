@@ -91,6 +91,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .term .prompt{color:var(--kali-green);white-space:nowrap}
 .term input{flex:1;min-width:0;background:none;border:0;outline:0;color:#d3d7cf;font-family:var(--mono);font-size:16px;caret-color:var(--kali-green)}
 .term header{background:#2d2d2d;border-bottom:1px solid #444;font-size:12.5px;color:#ccc}
+.rz{position:absolute;z-index:3;width:18px;height:18px;touch-action:none;cursor:nwse-resize}
+.rz.tl{left:0;top:0;width:12px;height:12px}
+.rz.br{right:0;bottom:0;background:linear-gradient(135deg,transparent 45%,rgba(241,237,228,.45) 45% 52%,transparent 52% 65%,rgba(241,237,228,.45) 65% 72%,transparent 72%)}
+.rz:hover{background-color:rgba(242,179,61,.25)}
+@media (max-width:760px){.rz{display:none}}
 
 /* 네트워크 맵 */
 .netsvg{width:100%;background:#080c12;border-radius:0 0 14px 14px}
