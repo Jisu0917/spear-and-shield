@@ -96,7 +96,44 @@
     const bytes = new TextEncoder().encode(JSON.stringify(rec)); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
     return STUDIO_URL + '#record=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
-  function openCard(key, game, opt) { const list = read(key); if (!list.length) return false; window.open(cardUrl(list[list.length - 1], game, opt), '_blank', 'noopener'); return true; }
+  // ── 결과 화면 스냅샷 ── 한 판이 끝나 기록이 남는 순간의 화면을 찍어 둔다(메모리에만, 마지막 한 장).
+  // render()는 그 자리에서 다시 그린 캔버스를 돌려줘야 한다 — WebGL은 그린 직후에만 픽셀을 읽을 수 있다.
+  const SNAP = new Map();
+  function snapshot(at, render, overlay) {
+    try {
+      const src = render(); if (!src || !src.width || !src.height) return;
+      const w = Math.min(1600, src.width), h = Math.round(src.height * w / src.width);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
+      if (overlay) overlay(g, w, h);
+      c.toBlob(b => { if (b) { SNAP.clear(); SNAP.set(at, b); } }, 'image/jpeg', 0.9);
+    } catch (e) { /* 찍지 못하면 기록 글자만 넘긴다 */ }
+  }
 
-  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate, cardUrl, openCard };
+  // 카드 스튜디오 열기. 그 판의 스냅샷이 있으면 그림도 넘긴다:
+  //   ① 주소에 일회용 값(h)을 실어 스튜디오를 연다(그림을 넘기려면 창 참조가 필요해 noopener를 쓰지 않는다)
+  //   ② 스튜디오가 보낸 「준비」 신호가 스튜디오 출처 · 방금 연 창 · 같은 일회용 값일 때만
+  //   ③ 그 창에, 스튜디오 출처를 지정해 그림을 보낸다(다른 출처의 창으로 바뀌었으면 브라우저가 전달하지 않는다)
+  const STUDIO_ORIGIN = new URL(STUDIO_URL).origin;
+  function nonce() { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function openCard(key, game, opt) {
+    const list = read(key); if (!list.length) return false;
+    const entry = list[list.length - 1], url = cardUrl(entry, game, opt), snap = SNAP.get(entry.at);
+    if (!snap || url.indexOf('#record=') < 0) { window.open(url, '_blank', 'noopener'); return true; }
+    const n = nonce(), win = window.open(url + '&h=' + n, '_blank');
+    if (!win) return false;
+    let timer = 0;
+    const done = () => { clearTimeout(timer); window.removeEventListener('message', onMsg); };
+    const onMsg = ev => {
+      if (ev.origin !== STUDIO_ORIGIN || ev.source !== win) return;
+      const d = ev.data; if (!d || d.type !== 'ss-card-ready' || d.v !== 1 || d.nonce !== n) return;
+      done();
+      snap.arrayBuffer().then(bytes => win.postMessage({ type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes } }, STUDIO_ORIGIN, [bytes]));
+    };
+    window.addEventListener('message', onMsg);
+    timer = setTimeout(done, 20000);
+    return true;
+  }
+
+  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate, cardUrl, openCard, snapshot };
 })();

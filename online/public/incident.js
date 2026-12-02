@@ -3081,12 +3081,35 @@ function logRun(result) {
   const mode = (PVP.on || PVP.seed) ? 'pvp' : d.challenge ? 'challenge' : d.daily ? 'daily' : d.random ? 'random' : 'story';
   const n = d.stages ? d.stages.length : 0, done = result === 'win' ? n : Math.min(M.stageI || 0, n);
   const note = d.side === 'red' ? `명령 ${M.cmds || 0} · 소음 ${M.errs || 0} · 힌트 ${M.hintI || 0}` : `단계 ${done}/${n} · 오탐 ${M.fp || 0} · 오판 ${M.wrong || 0} · 힌트 ${M.hintI || 0}`;
-  SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
+  const e = SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
+  // 카드 스튜디오로 넘길 결과 화면: 3D 작전실을 다시 그린 직후 찍고, 그 위에 터미널 글자를 직접 그린다(터미널은 HTML이라 그냥은 안 찍힌다)
+  if (e && renderer) SSKit.snapshot(e.at, () => { renderer.render(scene, camera); return byId('stage'); }, (g, w, h) => drawCardOverlay(g, w, h, d.title));
+}
+function drawCardOverlay(g, w, h, title) {
+  const k = w / 1600, lines = (byId('tout').textContent || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, '')).filter((l, i, a) => l || (i > 0 && a[i - 1])).slice(-18);
+  g.save();
+  g.font = `400 ${Math.round(34 * k)}px "Black Han Sans","IBM Plex Sans KR",sans-serif`; g.fillStyle = '#f1ede4'; g.textBaseline = 'top';
+  g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 12 * k; g.fillText(String(title || '').slice(0, 40), 40 * k, 34 * k); g.shadowBlur = 0;
+  if (lines.length) {
+    const pw = Math.round(w * 0.46), ph = Math.round(h * 0.78), px = w - pw - Math.round(36 * k), py = Math.round(h * 0.13), r = 14 * k, lh = Math.round(24 * k);
+    g.fillStyle = 'rgba(10,14,20,.92)'; g.beginPath(); g.moveTo(px + r, py); g.arcTo(px + pw, py, px + pw, py + ph, r); g.arcTo(px + pw, py + ph, px, py + ph, r); g.arcTo(px, py + ph, px, py, r); g.arcTo(px, py, px + pw, py, r); g.fill();
+    g.strokeStyle = 'rgba(241,237,228,.18)'; g.lineWidth = Math.max(1, 1.5 * k); g.stroke();
+    g.fillStyle = '#9aa3b2'; g.font = `500 ${Math.round(17 * k)}px "IBM Plex Mono",ui-monospace,monospace`; g.fillText('kali: ~', px + 18 * k, py + 14 * k);
+    g.font = `400 ${Math.round(17 * k)}px "IBM Plex Mono",ui-monospace,monospace`;
+    const maxW = pw - 36 * k; let y = py + 52 * k;
+    for (const l of lines.slice(-Math.floor((ph - 66 * k) / lh))) {
+      let t = l; while (t && g.measureText(t).width > maxW) t = t.slice(0, -1);
+      g.fillStyle = /^[┌└]|\$\s|@kali/.test(l) ? '#6fd49a' : /open|성공|root/i.test(l) ? '#f2b33d' : '#dfe6ef';
+      g.fillText(t, px + 18 * k, y); y += lh;
+    }
+  }
+  g.restore();
 }
 function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); byId('recCsv').disabled = byId('recClear').disabled = byId('recCard').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
 byId('recBtn').addEventListener('click', openRec);
 byId('recX').addEventListener('click', () => { byId('recModal').hidden = true; });
 byId('recCard').addEventListener('click', () => { SSKit.openCard(LOG_KEY, 'incident', LOG_OPT); });
+byId('rCard').addEventListener('click', () => { SSKit.openCard(LOG_KEY, 'incident', LOG_OPT); });
 byId('recCsv').addEventListener('click', () => { const list = SSKit.log.read(LOG_KEY); if (list.length) SSKit.log.download('spear-shield-incident-records.csv', SSKit.log.csv(list, LOG_OPT)); });
 byId('recClear').addEventListener('click', () => { if (!confirm('사건 조사실 플레이 기록을 모두 지울까요?')) return; SSKit.log.clear(LOG_KEY); openRec(); });
 syncPauseUI();
