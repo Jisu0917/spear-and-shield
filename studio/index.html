@@ -144,9 +144,15 @@
       </div>
       <div class="gifrow" role="group" aria-label="움직이는 카드(GIF)">
         <span class="giflabel">움직이는 카드</span>
-        <select id="gifScene" aria-label="장면"><option value="intro">등장 — 타자 · 도장 · 스캔</option><option value="duel">공방 전환 — BREACH → BLOCKED</option></select>
+        <select id="gifScene" aria-label="장면"><option value="intro">등장 — 타자 · 도장 · 스캔</option><option value="duel">공방 전환 — BREACH → BLOCKED</option><option value="highlight" disabled>게임 하이라이트 — 게임에서 받은 뒤</option></select>
         <select id="gifSize" aria-label="GIF 크기"><option value="540">540px</option><option value="1080">1080px</option></select>
         <button type="button" class="btn" id="dlGif">GIF로 저장</button>
+        <div class="hlrow" id="hlRow" hidden>
+          <label>장면 미리보기 <output id="hlOut">정지 그림</output>
+            <input type="range" id="hlScrub" min="-1" max="1" step="1" value="-1">
+          </label>
+          <p class="status warn" id="hlWarn" hidden>움직이는 장면에서는 가림 사각형이 장면마다 다른 내용을 가릴 수 있습니다. 「장면 미리보기」로 한 장씩 넘겨 가린 자리를 확인하세요. (사건 조사실 터미널의 IP는 게임이 미리 가려서 보냅니다.)</p>
+        </div>
       </div>
       <p class="status" id="exportStatus" role="status" aria-live="polite">저장 파일은 캔버스를 다시 인코딩해 만들므로 원본의 EXIF·위치 정보가 따라가지 않습니다.</p>
     </div>
@@ -254,7 +260,7 @@
     </section>
     <section id="h-save">
       <h3>저장</h3>
-      <p><b>움직이는 카드(GIF)</b>: <b>등장</b>은 문구가 타자 치듯 나타난 뒤 판정 도장이 찍히고 스캔선이 지나갑니다. <b>공방 전환</b>은 BREACH 도장 → 「하드닝 적용」 스캔 → BLOCKED 도장으로 바뀝니다. 기본 540px(가볍게), 1080px도 고를 수 있습니다. 가림 사각형은 첫 프레임부터 모든 프레임에 들어가고, GIF도 저장 전에 공개 전 점검을 거칩니다. GIF는 256색이라 정지 그림보다 색이 조금 거칠 수 있습니다.</p>
+      <p><b>움직이는 카드(GIF)</b>: <b>등장</b>은 문구가 타자 치듯 나타난 뒤 판정 도장이 찍히고 스캔선이 지나갑니다. <b>공방 전환</b>은 BREACH 도장 → 「하드닝 적용」 스캔 → BLOCKED 도장으로 바뀝니다. <b>게임 하이라이트</b>는 게임에서 넘어올 때만 켜지며, 전투 아레나의 마지막 4초(실제 속도) 또는 사건 조사실에서 명령을 칠 때마다 찍힌 장면(킬체인 슬라이드)을 배경으로 움직이고 마지막에 도장이 찍힙니다. 「장면 미리보기」 막대로 한 장씩 넘겨 볼 수 있습니다 — 움직이는 장면에서는 가림 사각형이 장면마다 다른 내용을 가릴 수 있으니 꼭 확인하세요. 기본 540px(가볍게), 1080px도 고를 수 있습니다. 가림 사각형은 첫 프레임부터 모든 프레임에 들어가고, GIF도 저장 전에 공개 전 점검을 거칩니다. GIF는 256색이라 정지 그림보다 색이 조금 거칠 수 있습니다.</p>
       <p><b>PNG로 저장</b>(깨끗한 화질) 또는 <b>JPEG로 저장</b>(작은 용량). 저장 파일은 미리보기 그림을 다시 만들어 저장하므로, 원본 사진의 촬영 기기·위치 정보(EXIF)가 따라가지 않습니다. 저장 직후 버튼 아래에 <b>메타데이터 0건</b>이 표시됩니다.</p>
     </section>
     <section id="h-tpl">
@@ -277,7 +283,7 @@
     </section>
     <section id="h-game">
       <h3>게임에서 넘어오기</h3>
-      <p>게임(전투 아레나·사건 조사실)의 결과 화면이나 <b>플레이 기록</b> 창에서 <b>🎴 이 판으로 카드 만들기 / 최근 기록으로 카드 만들기</b>를 누르면, 판정·문구와 함께 <b>그 판의 결과 화면 그림</b>이 배경으로 들어온 채 이 편집기가 열립니다. 사건 조사실은 터미널 글자까지 그려서 보냅니다.</p>
+      <p>게임(전투 아레나·사건 조사실)의 결과 화면이나 <b>플레이 기록</b> 창에서 <b>🎴 이 판으로 카드 만들기 / 최근 기록으로 카드 만들기</b>를 누르면, 판정·문구와 함께 <b>그 판의 결과 화면 그림</b>이 배경으로 들어온 채 이 편집기가 열립니다. 사건 조사실은 터미널 글자까지 그려서 보냅니다(IP는 자동으로 가림). 그 판의 <b>하이라이트 장면</b>도 함께 와서, 움직이는 카드에서 「게임 하이라이트」를 고를 수 있습니다.</p>
       <p>그림은 창 사이 메시지로 받는데, <b>게임 주소에서 · 이 편집기를 연 창이 · 이번에 연 창에만 맞는 일회용 값과 함께 · 정해진 형식으로</b> 보낸 것만 받고, 받은 그림도 파일을 불러올 때와 같은 검사를 다시 거칩니다. 다른 곳에서 온 메시지는 쓰지 않고 보안 로그에 남깁니다. 게임을 새로 고친 뒤에는 결과 화면이 없어 기록 글자만 넘어옵니다 — 그때는 캡처해서 <b>Ctrl+V</b>로 붙여넣으세요.</p>
     </section>
     <section id="h-test">

@@ -29,7 +29,7 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
   await ctx.route('https://evil.example/**', route => route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>evil</title><p>evil</p>' }));
   await ctx.addInitScript(() => { try { if (location.hostname === 'jisu0917.github.io') localStorage.setItem('ss_studio_seen_help', '1'); } catch (e) {} });
   const studioState = p => p.evaluate(() => ({
-    events: JSON.parse(localStorage.getItem('ss_studio_events_v1') || '[]').map(e => `${e.verdict} ${e.rule} ${e.title}`),
+    events: JSON.parse(localStorage.getItem('ss_studio_events_v1') || '[]').map(e => `${e.verdict} ${e.rule} ${e.title} ${e.detail}`),
     status: document.getElementById('fileStatus').textContent, hasImage: !document.getElementById('imageRemove').disabled,
     text: document.getElementById('text').value
   }));
@@ -85,6 +85,61 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
   const blocked2 = await waitFor(async () => { const s = await studioState(victim2); return s.events.some(e => e.startsWith('BLOCKED R-12')) ? s : null; }, 8000);
   const s3 = blocked2 || await studioState(victim2);
   record('H3', '게임 출처에서 왔어도 일회용 값이 다르면 R-12로 거부한다', !!blocked2 && !s3.hasImage, (s3.events.filter(e => /R-12/.test(e))[0] || '').slice(0, 60));
+
+  // ── H5: 게임 하이라이트 장면 묶음 → 「게임 하이라이트」 GIF 배경이 장면마다 바뀐다 ──
+  const game3 = await ctx.newPage(); game3.on('pageerror', e => gameErrs.push(String(e)));
+  await game3.goto(GAME + '/incident.html'); await game3.waitForFunction(() => window.SSKit && window.THREE, null, { timeout: 30000 });
+  await game3.evaluate(async () => {
+    SSKit.hl.reset({ keep: 12, w: 640, delay: 10 });
+    const colors = ['#c0392b', '#d35400', '#f39c12', '#27ae60', '#16a085', '#2980b9', '#8e44ad', '#2c3e50'];
+    for (const col of colors) { SSKit.hl.capture(() => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 1280, 720); return c; }); await new Promise(r => setTimeout(r, 60)); }
+    const e = SSKit.log.add('ss_log_incident', { dur: 95, side: 'red', result: 'win', diff: 'easy', mode: 'story', label: '하이라이트 검사', note: '' });
+    SSKit.snapshot(e.at, () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; c.getContext('2d').fillStyle = '#555'; c.getContext('2d').fillRect(0, 0, 1280, 720); return c; });
+    SSKit.hl.freeze(e.at);
+  });
+  await game3.waitForTimeout(800);
+  await game3.click('#recBtn'); await game3.waitForTimeout(300);
+  const [hlStudio] = await Promise.all([ctx.waitForEvent('page'), game3.click('#recCard')]);
+  await hlStudio.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  const gotHl = await waitFor(async () => { const st = await studioState(hlStudio); return st.events.some(e => e.startsWith('PASS I-10')) ? st : null; });
+  await hlStudio.bringToFront();
+  const sceneOk = await hlStudio.evaluate(() => { const o = document.querySelector('#gifScene option[value="highlight"]'); return { enabled: !o.disabled, selected: document.getElementById('gifScene').value, label: o.textContent }; });
+  await hlStudio.evaluate(() => { const e = document.getElementById('hlScrub'); e.value = '3'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await hlStudio.waitForTimeout(300);
+  const previewPx = await hlStudio.evaluate(() => { const c = document.getElementById('canvas'), d = c.getContext('2d').getImageData(c.width - 40, 140, 1, 1).data; return [d[0], d[1], d[2]]; });
+  const [gd] = await Promise.all([hlStudio.waitForEvent('download', { timeout: 60000 }), hlStudio.click('#dlGif')]);
+  const gbuf = fs.readFileSync(await gd.path());
+  const gifCheck = await hlStudio.evaluate(async b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const dec = new ImageDecoder({ data: bytes, type: 'image/gif' }); await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount, seen = new Set();
+    for (let i = 0; i < n; i++) { const { image } = await dec.decode({ frameIndex: i }); const c = new OffscreenCanvas(image.displayWidth, image.displayHeight), g = c.getContext('2d'); g.drawImage(image, 0, 0); image.close(); const d = g.getImageData(c.width - 20, 70, 1, 1).data; seen.add(`${d[0] >> 4},${d[1] >> 4},${d[2] >> 4}`); }
+    return { n, distinctBg: seen.size };
+  }, gbuf.toString('base64'));
+  record('H5', '게임 하이라이트 8장 → 「게임 하이라이트」 장면이 켜지고, 장면 미리보기·GIF 배경이 장면마다 바뀐다',
+    !!gotHl && sceneOk.label.includes('8장') && sceneOk.enabled && sceneOk.selected === 'highlight' && previewPx[1] > previewPx[0] && previewPx[1] > previewPx[2] && gifCheck.n >= 9 && gifCheck.distinctBg >= 5,
+    `${sceneOk.label} · 미리보기 4번째 장면 픽셀 ${previewPx} · GIF ${gifCheck.n}프레임 · 배경 색 ${gifCheck.distinctBg}가지 · ${gd.suggestedFilename()}`);
+
+  // ── H6: 하이라이트 중 한 장이 위장 파일이면 하이라이트 전체를 버리고 정지 그림만 쓴다 ──
+  const game4 = await ctx.newPage();
+  await game4.goto(GAME + '/incident.html'); await game4.waitForFunction(() => window.SSKit, null, { timeout: 30000 });
+  const NONCE6 = 'HighlightNonce1234567890';
+  const [v6] = await Promise.all([ctx.waitForEvent('page'), game4.evaluate(([t, n]) => {
+    window.w = window.open('https://jisu0917.github.io/spear-and-shield/#record=' + t + '&h=' + n, '_blank');
+    window.addEventListener('message', async ev => {
+      if (ev.source !== window.w || !ev.data || ev.data.type !== 'ss-card-ready') return;
+      const jpg = async col => { const c = new OffscreenCanvas(320, 180), g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 320, 180); return (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer(); };
+      const fake = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').buffer;
+      const frames = [await jpg('#f00'), fake, await jpg('#00f')], still = await jpg('#0a0');
+      window.w.postMessage({ type: 'ss-card-handoff', v: 2, nonce: n, image: { mime: 'image/jpeg', bytes: still }, highlight: { mime: 'image/jpeg', delay: 10, frames } }, 'https://jisu0917.github.io', [still, ...frames]);
+    });
+  }, [token, NONCE6])]);
+  await v6.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  const s6 = await waitFor(async () => { const st = await studioState(v6); return st.events.some(e => e.includes('하이라이트 장면을 쓰지 않습니다')) ? st : null; }, 15000) || await studioState(v6);
+  const opt6 = await v6.evaluate(() => document.querySelector('#gifScene option[value="highlight"]').disabled);
+  record('H6', '하이라이트 중 한 장이 위장 SVG면 하이라이트 전체를 버리고(R-01) 정지 그림만 쓴다',
+    s6.hasImage && s6.events.some(e => e.startsWith('PASS I-08')) && s6.events.some(e => e.startsWith('BLOCKED R-01') && e.includes('하이라이트')) && opt6,
+    (s6.events.find(e => e.includes('하이라이트 장면을')) || JSON.stringify({ img: s6.hasImage, opt6, ev: s6.events.slice(-4).map(e => e.slice(0, 60)) })).slice(0, 400));
 
   record('H4', '게임 페이지 스크립트 오류 없음', gameErrs.length === 0, gameErrs.slice(0, 2).join(' | '));
   await browser.close();

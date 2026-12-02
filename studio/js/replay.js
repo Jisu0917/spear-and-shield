@@ -6,12 +6,26 @@
 import { renderCard, graphemes } from './render.js';
 import { RATIOS } from './validate.js';
 
-export const SCENES = { intro: '등장', duel: '공방 전환' };
+export const SCENES = { intro: '등장', duel: '공방 전환', highlight: '게임 하이라이트' };
 const STAMP = [0.25, 0.5, 0.72, 0.86, 1];           // 도장 진행 단계(5프레임)
 
-/** @returns {{state: object, anim: object, delay: number}[]} */
-export function planFrames(S, scene) {
+/**
+ * @param {{count: number, delay: number}} [hl]  게임 하이라이트 장면 수와 장면 간격(1/100초) — scene이 'highlight'일 때
+ * @returns {{state: object, anim: object, delay: number}[]}  anim.bg가 있으면 그 번호의 하이라이트 장면을 배경으로 쓴다
+ */
+export function planFrames(S, scene, hl) {
   const plan = [], add = (state, anim, delay) => plan.push({ state, anim, delay });
+  if (scene === 'highlight' && hl && hl.count >= 2) {
+    // 게임 하이라이트: 움직이는 게임 장면 위에 카드 문구, 마지막 장면들에서 판정 도장, 마지막 장면에서 멈춤
+    const n = hl.count, hasBadge = S.verdict && S.verdict !== 'NONE', stampFrom = Math.max(0, n - STAMP.length);
+    for (let i = 0; i < n; i++) {
+      const anim = { bg: i };
+      if (hasBadge) { if (i < stampFrom) anim.hideBadge = true; else anim.stamp = STAMP[i - stampFrom]; }
+      add(S, anim, hl.delay);
+    }
+    add(S, { bg: n - 1 }, 160);
+    return plan;
+  }
   const n = graphemes(S.text || '').length;
   const hasBadge = S.verdict && S.verdict !== 'NONE';
   const scan = (state, label) => { for (let i = 0; i <= 11; i++) add(state, { scan: -0.05 + i * 0.1, scanLabel: label }, 5); };
@@ -41,14 +55,14 @@ export function planFrames(S, scene) {
  * 장면 목록을 실제 픽셀로 그린다. 카드는 원래 크기(예: 1080×1350)로 그린 뒤 width에 맞게 줄인다.
  * @returns {{frames: {data: Uint8ClampedArray, delay: number}[], width: number, height: number}}
  */
-export function renderFrames(plan, { image, view, width }) {
+export function renderFrames(plan, { image, view, width, frames: bgFrames }) {
   const [W, H] = RATIOS[plan[0].state.ratio] || RATIOS['1:1'];
   const outW = width, outH = Math.round((H * width) / W);
   const big = new OffscreenCanvas(W, H), small = new OffscreenCanvas(outW, outH), g = small.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   const frames = [];
   for (const f of plan) {
-    renderCard(big, f.state, { image, view, anim: f.anim });
+    renderCard(big, f.state, { image: f.anim.bg != null && bgFrames ? bgFrames[f.anim.bg] : image, view, anim: f.anim });
     g.clearRect(0, 0, outW, outH); g.drawImage(big, 0, 0, outW, outH);
     frames.push({ data: g.getImageData(0, 0, outW, outH).data, delay: f.delay });
   }
