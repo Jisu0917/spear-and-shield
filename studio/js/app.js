@@ -10,6 +10,7 @@ import { events, templates, draft } from './store.js';
 import { scanFields, blocking, summarize } from './dlp.js';
 import { planFrames, renderFrames, SCENES } from './replay.js';
 import { encodeGif, gifInfo } from './gif.js';
+import { parseHash, allowedOrigins, validateHandoff, looksLikeHandoff } from './handoff.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -257,7 +258,19 @@ async function handleFile(file) {
   events.pass('I-01', `이미지 수락 — 매직 바이트 ${r.format}`, `${name} · ${r.width}×${r.height}px · ${kb(bytes.length)} · 메타데이터 ${meta.count}건${meta.gps ? '(위치 정보 포함)' : ''} · SHA-256 ${source.sha256.slice(0, 16)}…`, '편집기에 반영');
   $('imageRemove').disabled = false;
   syncRedactUI(); render(); renderEvidence();
+  return true;
 }
+// 캡처한 그림을 Ctrl+V로 붙여넣기 — 파일을 불러올 때와 똑같은 검사를 거친다. 글자 칸에 붙여넣을 때는 건드리지 않는다.
+document.addEventListener('paste', e => {
+  if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  const items = e.clipboardData ? Array.from(e.clipboardData.items) : [];
+  const item = items.find(i => i.kind === 'file');
+  if (!item) return;
+  e.preventDefault();
+  const f = item.getAsFile();
+  const ext = f && /jpe?g/.test(f.type) ? 'jpg' : 'png';
+  if (f) handleFile(f.name && f.name !== 'image.png' ? f : new File([f], `붙여넣은 그림.${ext}`, { type: f.type }));
+});
 $('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
 const drop = $('drop');
 for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
@@ -605,10 +618,10 @@ document.addEventListener('keydown', e => {
 // ───────── 게임에서 넘어온 전투 기록 (#record=…) ─────────
 // 주소는 누구나 만들어 보낼 수 있다. 템플릿 JSON과 똑같이 검증하고, 통과한 값만 문구로 쓴다.
 function receiveRecord() {
-  const m = /^#record=(.*)$/.exec(location.hash);
-  if (!m) return;
+  const h = parseHash(location.hash);
+  if (!h) return;
   history.replaceState(null, '', location.pathname + location.search);   // 주소에서 값을 지운다(새로고침 때 반복 방지)
-  const r = decodeRecord(m[1]);
+  const r = decodeRecord(h.record);
   if (!r.ok) {
     events.blocked(r, '링크의 기록을 쓰지 않음 · 편집 내용 유지');
     toast('게임 기록 링크가 올바르지 않아 사용하지 않았습니다.', true);
@@ -618,6 +631,43 @@ function receiveRecord() {
   currentTplId = null; syncUI(); changed(); renderTemplates();
   events.pass('I-04', '게임 전투 기록 수신 — 검증 통과', `${r.record.game === 'arena' ? '전투 아레나' : '사건 조사실'} · ${r.record.label || '기록'}`, '카드 초안에 반영');
   toast('게임 전투 기록으로 카드 초안을 만들었습니다.');
+  if (h.badNonce) events.blocked({ rule: 'R-12', reason: '주소의 일회용 값 형식이 올바르지 않아 그림을 기다리지 않습니다.' }, '기록 글자만 사용');
+  else if (h.nonce && window.opener) receiveGameImage(h.nonce);
+}
+
+// ───────── 게임 결과 화면 그림 받기 (교차 출처 메시지 · handoff.js) ─────────
+let handoffListener = null;
+function receiveGameImage(nonce) {
+  const allowed = allowedOrigins(location.hostname), opener = window.opener;
+  if (handoffListener) removeEventListener('message', handoffListener);
+  let finished = false, timer = 0;
+  const stop = () => { finished = true; clearTimeout(timer); removeEventListener('message', handoffListener); handoffListener = null; };
+  handoffListener = async ev => {
+    if (!looksLikeHandoff(ev.data)) return;                          // 우리와 무관한 메시지는 조용히 무시
+    if (!allowed.includes(ev.origin) || ev.source !== opener) {       // ①출처 ②보낸 창
+      events.blocked({ rule: 'R-11', reason: `허용되지 않은 ${allowed.includes(ev.origin) ? '창' : `출처(${String(ev.origin).slice(0, 60)})`}에서 온 그림 전달 메시지입니다.` }, '무시 · 그림을 쓰지 않음');
+      return;
+    }
+    if (finished) return;
+    const r = validateHandoff(ev.data, nonce);                       // ③일회용 값 ④형식
+    if (!r.ok) { events.blocked(r, '무시 · 그림을 쓰지 않음'); return; }
+    stop();
+    const file = new File([r.image.bytes], `게임 결과 화면.${r.image.mime === 'image/png' ? 'png' : 'jpg'}`, { type: r.image.mime });
+    if (await handleFile(file)) {                                    // 업로드 파일과 같은 매직 바이트·크기 검사
+      if (S.dim < 0.5) { S.dim = 0.5; syncUI(); changed(); }          // 게임 화면은 밝은 편이라 글자가 잘 보이게 조금 어둡게
+      events.pass('I-08', '게임 결과 화면 수신 — 출처 · 창 · 일회용 값 · 형식 확인', `${ev.origin} · ${kb(r.image.bytes.byteLength)}`, '배경으로 사용');
+      toast('게임 결과 화면을 배경으로 넣었습니다.');
+    }
+  };
+  addEventListener('message', handoffListener);
+  for (const o of allowed) { try { opener.postMessage({ type: 'ss-card-ready', v: 1, nonce }, o); } catch (e) { /* 출처가 다르면 전달되지 않을 뿐 */ } }
+  setStatus($('fileStatus'), '', '', '게임에서 결과 화면을 받는 중…');
+  timer = setTimeout(() => {
+    if (finished) return;
+    stop();
+    events.info('I-09', '게임 결과 화면을 받지 못함', '20초 안에 전달되지 않아 기록 글자만 사용', '—');
+    setStatus($('fileStatus'), 'warn', '', '게임 결과 화면이 오지 않아 기록 글자만 썼습니다. 캡처해서 Ctrl+V로 붙여넣을 수 있습니다.');
+  }, 20000);
 }
 
 // 이미 열려 있는 화면에서 주소만 바뀌는 경우(게임에서 같은 탭으로 다시 넘어옴)에도 받는다.

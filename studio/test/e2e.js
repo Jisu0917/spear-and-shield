@@ -325,6 +325,26 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     okGif && lastE.rule === 'I-07', gifResults.map(g => `${g.scene} ${g.n}프레임 가림 ${g.darkAll ? '전 프레임' : '빠짐'}`).join(' · '));
   await page.click('#redactClear');
 
+  // ── 붙여넣기(Ctrl+V) — 캡처한 그림을 붙여넣으면 파일과 같은 검사를 거쳐 배경이 된다 ──
+  await open();
+  const pasteBefore = await sig();
+  const pasted = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(800, 450), g = c.getContext('2d'); g.fillStyle = '#2b8f5a'; g.fillRect(0, 0, 800, 450);
+    const blob = await c.convertToBlob({ type: 'image/png' }), dt = new DataTransfer();
+    dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    const bad = new DataTransfer(); bad.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'image.png', { type: 'image/png' }));
+    await new Promise(r => setTimeout(r, 400));
+    const ok = document.getElementById('fileStatus').textContent;
+    document.getElementById('text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));   // 글자 칸에 붙여넣기는 건드리지 않음
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: bad, bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    return { ok, bad: document.getElementById('fileStatus').textContent };
+  });
+  const pasteAfter = await sig(), pe = await lastEvent();
+  record('EXTRA-4', '붙여넣기(Ctrl+V): 캡처 그림은 배경이 되고, 위장 파일은 R-01로 거부, 글자 칸에 붙여넣기는 건드리지 않음',
+    pasted.ok.includes('PNG 800×450') && pasteAfter !== pasteBefore && pasted.bad.includes('SVG') && pe.rule === 'R-01', `${pasted.ok.slice(0, 22)} · 거부 「${pasted.bad.slice(0, 30)}」`);
+
   // ── 사용법 대화상자 ──
   await open();
   await page.click('#helpOpen');
@@ -337,7 +357,7 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
   const codes = await Promise.all(links.map(async h => (await page.request.get(base + '/' + h)).status()));
   await page.click('#help a[data-close]:text("정상 기록 링크")'); await page.waitForTimeout(300);
   const h4 = { closed: !(await page.evaluate(() => document.getElementById('help').open)), text: await page.inputValue('#text') };
-  record('EXTRA-4', '사용법 버튼·? 키로 열리고 Esc로 닫히며, 테스트 파일·링크가 동작한다',
+  record('EXTRA-9', '사용법 버튼·? 키로 열리고 Esc로 닫히며, 테스트 파일·링크가 동작한다',
     h1 && !h2 && h3 && codes.every(c => c === 200) && h4.closed && h4.text.includes('첫 모의 침투'), `테스트 파일 ${codes.filter(c => c === 200).length}/${codes.length}개 열림`);
 
   record('EXTRA-3', '검사 전체에서 스크립트 오류·CSP 위반이 없다', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
