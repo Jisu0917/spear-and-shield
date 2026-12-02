@@ -17,7 +17,21 @@ export const VERDICT_STYLE = {
   TRAPPED: { label: 'TRAPPED · 미끼 탐지', bg: '#f2b33d', fg: '#1a1206' }
 };
 const NIGHT = '#0e131c';
-const MARGIN = 64;          // 카드 가장자리 여백(px, 출력 기준)
+const MARGIN = 64;          // 기본 스타일의 카드 가장자리 여백(px, 출력 기준)
+export const FRAMES = ['classic', 'athena'];
+const BRONZE = '#e6c58b', BRONZE_DIM = 'rgba(230,197,139,.42)', MINT = '#8edac6';
+
+/** 스타일별 배치 틀. 문구 묶음은 [left·right 여백, topLimit~bottomLimit] 안에만 놓인다. */
+function geometry(frame, W, H) {
+  if (frame === 'athena') {
+    const inset = 34;                                   // 안쪽 청동 틀의 위치
+    const medal = { cx: W / 2, cy: inset + 96, r: 78 }; // 위쪽 가운데 인장
+    const footerH = 88;
+    return { frame, inset, medal, margin: inset + 54, footerTop: H - inset - footerH, footerH,
+      topLimit: medal.cy + medal.r + 30, bottomLimit: H - inset - footerH - 18 };
+  }
+  return { frame: 'classic', margin: MARGIN, footerTop: H - 84, footerH: 84, topLimit: 10 + 36, bottomLimit: H - 84 - 20 };
+}
 const MIN_SIZE = 24;        // 문구가 넘칠 때 줄일 수 있는 최소 글자 크기
 
 const segGrapheme = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null;
@@ -82,6 +96,82 @@ function drawGeneratedBackground(ctx, W, H, side) {
   ctx.restore();
 }
 
+// ───────── 아테나 프레임 (0xathena 디자인: 청동 이중 틀 · 모서리 장식 · 인장 · 회로망) ─────────
+
+function drawAthenaBackground(ctx, W, H, img) {
+  // 회로망 그림을 카드 비율에 맞게 꽉 채우고, 부엉이 머리가 위쪽 3분의 1에 오도록 맞춘다
+  const scale = Math.max(W / img.width, H / img.height);
+  const dw = img.width * scale, dh = img.height * scale;
+  const dx = (W - dw) * 0.57, dy = (H - dh) * 0.28;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, 'rgba(4,14,25,.25)'); g.addColorStop(0.55, 'rgba(4,14,25,.55)'); g.addColorStop(1, 'rgba(3,12,20,.88)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function bracket(ctx, x, y, sx, sy, len) {
+  // 모서리의 ㄱ자 청동 장식 + 작은 마름모
+  ctx.beginPath(); ctx.moveTo(x, y + sy * len); ctx.lineTo(x, y); ctx.lineTo(x + sx * len, y); ctx.stroke();
+  const d = 7, cx = x + sx * 16, cy = y + sy * 16;
+  ctx.beginPath(); ctx.moveTo(cx, cy - d); ctx.lineTo(cx + d, cy); ctx.lineTo(cx, cy + d); ctx.lineTo(cx - d, cy); ctx.closePath(); ctx.fill();
+}
+
+function drawAthenaFrame(ctx, W, H, G, assets) {
+  const a = G.inset, b = a - 12;
+  ctx.save();
+  // 가장자리를 살짝 어둡게 (액자 느낌)
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  // 이중 틀
+  ctx.strokeStyle = BRONZE; ctx.lineWidth = 2; ctx.strokeRect(b + 1, b + 1, W - 2 * b - 2, H - 2 * b - 2);
+  ctx.strokeStyle = BRONZE_DIM; ctx.lineWidth = 1; ctx.strokeRect(a + 0.5, a + 0.5, W - 2 * a - 1, H - 2 * a - 1);
+  // 네 모서리 장식
+  ctx.strokeStyle = BRONZE; ctx.fillStyle = BRONZE; ctx.lineWidth = 3;
+  const L = 58;
+  bracket(ctx, a + 8, a + 8, 1, 1, L); bracket(ctx, W - a - 8, a + 8, -1, 1, L);   // 아래 두 모서리는 바닥 띠 위에 그린다
+  // 인장 양옆으로 뻗는 청동 선
+  const { cx, cy, r } = G.medal;
+  ctx.lineWidth = 1.5; ctx.strokeStyle = BRONZE_DIM;
+  ctx.beginPath(); ctx.moveTo(a + 90, cy); ctx.lineTo(cx - r - 18, cy); ctx.moveTo(cx + r + 18, cy); ctx.lineTo(W - a - 90, cy); ctx.stroke();
+  // 인장: 바깥 원 · 빛 고리(정지 화면) · 점선 고리 · 투구 그림
+  ctx.fillStyle = 'rgba(6,16,22,.72)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#93805a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffdf94'; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI * 0.62, -Math.PI * 0.38); ctx.stroke();
+  ctx.setLineDash([6, 7]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(207,172,113,.6)';
+  ctx.beginPath(); ctx.arc(cx, cy, r - 8, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffe3a5'; ctx.beginPath(); ctx.arc(cx, cy, r - 8, Math.PI * 0.85, Math.PI * 1.15); ctx.stroke();
+  ctx.strokeStyle = MINT; ctx.beginPath(); ctx.arc(cx, cy, r - 8, -Math.PI * 0.15, Math.PI * 0.15); ctx.stroke();
+  ctx.lineCap = 'butt';
+  if (assets && assets.seal) {
+    const d = (r - 14) * 2;
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+    ctx.drawImage(assets.seal, cx - d / 2, cy - d / 2, d, d);
+  }
+  ctx.restore();
+}
+
+function drawAthenaFooter(ctx, W, H, G) {
+  const a = G.inset, top = G.footerTop, mid = top + G.footerH / 2 + 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,12,18,.72)'; ctx.fillRect(a + 1, top, W - 2 * a - 2, G.footerH - 1);
+  ctx.strokeStyle = BRONZE_DIM; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(a + 1, top + 0.5); ctx.lineTo(W - a - 1, top + 0.5); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillStyle = BRONZE; ctx.font = `700 26px ${FONT_MONO}`;
+  ctx.fillText('0xΛTHΞNΛ', G.margin, mid);
+  const wm = ctx.measureText('0xΛTHΞNΛ').width;
+  ctx.font = `400 26px ${FONT_DISPLAY}`; ctx.fillStyle = '#f2f3f5';
+  ctx.fillText('창과 방패', G.margin + wm + 22, mid);
+  ctx.textAlign = 'right'; ctx.font = `400 20px ${FONT_MONO}`; ctx.fillStyle = '#9aa3b2';
+  ctx.fillText('SPEAR & SHIELD · BATTLE RECORD', W - G.margin, mid);
+  ctx.strokeStyle = BRONZE; ctx.fillStyle = BRONZE; ctx.lineWidth = 3;
+  bracket(ctx, a + 8, H - a - 8, 1, -1, 58); bracket(ctx, W - a - 8, H - a - 8, -1, -1, 58);
+  ctx.restore();
+}
+
 function drawImageFitted(ctx, img, W, H, fit) {
   const iw = img.width, ih = img.height;
   if (!iw || !ih) return null;
@@ -103,6 +193,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
  */
 export function renderCard(canvas, s, extra = {}) {
   const [W, H] = RATIOS[s.ratio] || RATIOS['1:1'];
+  const G = geometry(s.frame, W, H);
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const ctx = canvas.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -113,6 +204,7 @@ export function renderCard(canvas, s, extra = {}) {
   ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H);
   let imageRect = null;
   if (extra.image) imageRect = drawImageFitted(ctx, extra.image, W, H, s.fit);
+  else if (G.frame === 'athena' && extra.assets && extra.assets.network) drawAthenaBackground(ctx, W, H, extra.assets.network);
   else drawGeneratedBackground(ctx, W, H, s.side);
 
   // 2) 가림 처리 — 흐림(블러)·모자이크는 원래 글자를 추정해 되살릴 수 있으므로 불투명한 단색으로 덮는다.
@@ -128,12 +220,12 @@ export function renderCard(canvas, s, extra = {}) {
 
   // 3) 가독성을 위한 어둡기 + 진영 색 띠
   if (s.dim > 0) { ctx.fillStyle = `rgba(8,11,17,${s.dim})`; ctx.fillRect(0, 0, W, H); }
-  ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 10);
+  if (G.frame === 'athena') drawAthenaFrame(ctx, W, H, G, extra.assets);
+  else { ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 10); }
 
   // 4) 문구 묶음: [판정 배지] → [태그] → [문구] → [보조 문구]
-  const maxW = W - MARGIN * 2;
-  const footerH = 84;
-  const topLimit = 10 + 36, bottomLimit = H - footerH - 20;
+  const M = G.margin, maxW = W - M * 2;
+  const { topLimit, bottomLimit } = G;
   const badge = VERDICT_STYLE[s.verdict] || null;
   const badgeFont = `400 34px ${FONT_DISPLAY}`, tagFont = `400 27px ${FONT_MONO}`;
   const noteSize = 30, noteFont = `400 ${noteSize}px ${FONT_BODY}`;
@@ -169,7 +261,7 @@ export function renderCard(canvas, s, extra = {}) {
 
   // 위치: (x, y)는 묶음의 기준점(왼쪽 정렬=왼쪽 위, 가운데 정렬=위쪽 가운데). 카드 밖으로 나가지 않게 당긴다.
   const center = s.align === 'center';
-  const left = clamp(s.x * W - (center ? blockW / 2 : 0), MARGIN, W - MARGIN - blockW);
+  const left = clamp(s.x * W - (center ? blockW / 2 : 0), M, W - M - blockW);
   const top = clamp(s.y * H, topLimit, bottomLimit - blockH);
   const ax = center ? left + blockW / 2 : left;
   ctx.textAlign = center ? 'center' : 'left';
@@ -204,17 +296,21 @@ export function renderCard(canvas, s, extra = {}) {
   shadow(false);
 
   // 5) 바닥 표기
-  ctx.fillStyle = 'rgba(8,11,17,.78)'; ctx.fillRect(0, H - footerH, W, footerH);
-  ctx.fillStyle = accent; ctx.fillRect(MARGIN, H - footerH + 30, 6, 26);
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  ctx.font = `400 28px ${FONT_DISPLAY}`; ctx.fillStyle = '#f1ede4';
-  ctx.fillText('창과 방패', MARGIN + 20, H - footerH / 2 + 2);
-  ctx.textAlign = 'right'; ctx.font = `400 22px ${FONT_MONO}`; ctx.fillStyle = '#9aa3b2';
-  ctx.fillText('SPEAR & SHIELD · BATTLE RECORD', W - MARGIN, H - footerH / 2 + 2);
+  if (G.frame === 'athena') drawAthenaFooter(ctx, W, H, G);
+  else {
+    const footerH = G.footerH;
+    ctx.fillStyle = 'rgba(8,11,17,.78)'; ctx.fillRect(0, H - footerH, W, footerH);
+    ctx.fillStyle = accent; ctx.fillRect(M, H - footerH + 30, 6, 26);
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.font = `400 28px ${FONT_DISPLAY}`; ctx.fillStyle = '#f1ede4';
+    ctx.fillText('창과 방패', M + 20, H - footerH / 2 + 2);
+    ctx.textAlign = 'right'; ctx.font = `400 22px ${FONT_MONO}`; ctx.fillStyle = '#9aa3b2';
+    ctx.fillText('SPEAR & SHIELD · BATTLE RECORD', W - M, H - footerH / 2 + 2);
+  }
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 
   return {
-    width: W, height: H, imageRect,
+    width: W, height: H, imageRect, frame: G.frame, limits: { left: M, right: W - M, top: topLimit, bottom: bottomLimit },
     block: { left, top, width: blockW, height: blockH },
     fontSize: size, shrunk: size < Math.round(s.size), truncated,
     lines, tagLines, noteLines

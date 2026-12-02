@@ -116,7 +116,7 @@ export const DEFAULT_DRAFT = Object.freeze({
   tag: '경로 B · T1190 · 초기 침투',
   text: '웹 입력을 통한\n서버 명령 실행',
   note: '서버가 외부 입력을 실행해도 되는 명령의 일부로 다룬 것이 근본 원인.',
-  x: 0.06, y: 0.42, size: 92, color: '#f1ede4', align: 'left', dim: 0.35, fit: 'cover', redactions: []
+  x: 0.06, y: 0.42, size: 92, color: '#f1ede4', align: 'left', dim: 0.35, fit: 'cover', frame: 'classic', redactions: []
 });
 export const draft = {
   load() {
@@ -124,7 +124,8 @@ export const draft = {
     const out = { ...DEFAULT_DRAFT, redactions: [] };
     if (!d || typeof d !== 'object' || Array.isArray(d)) return out;
     const probe = validateTemplate({ id: '00000000-0000-4000-8000-000000000000', name: 'x', updatedAt: 0,
-      ratio: d.ratio, side: d.side, verdict: d.verdict, tag: d.tag, text: d.text, note: d.note, x: d.x, y: d.y, size: d.size, color: d.color, align: d.align, dim: d.dim });
+      ratio: d.ratio, side: d.side, verdict: d.verdict, tag: d.tag, text: d.text, note: d.note, x: d.x, y: d.y, size: d.size, color: d.color, align: d.align, dim: d.dim,
+      ...(d.frame === undefined ? {} : { frame: d.frame }) });
     if (!probe.ok) return out;
     const { id, name, updatedAt, ...fields } = probe.template;
     Object.assign(out, fields);
@@ -132,8 +133,8 @@ export const draft = {
     return out;   // 가림 사각형은 이미지에 딸린 것이라 초안에 저장하지 않는다
   },
   save(d) {
-    const { ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit } = d;
-    set(K_DRAFT, JSON.stringify({ ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit }));
+    const { ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit, frame } = d;
+    set(K_DRAFT, JSON.stringify({ ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit, frame }));
   }
 };
 
