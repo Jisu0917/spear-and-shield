@@ -1,4 +1,4 @@
-// 검증 모듈 단위 검사 — 브라우저 없이:  node --test studio/test/validate.test.mjs
+// 검증 모듈 단위 검사 — 브라우저 없이:  node --test studio/test/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
       - name: 검증 모듈 단위 검사
-        run: node --test studio/test/validate.test.mjs
+        run: node --test studio/test/*.test.mjs
 
   deploy:
     needs: test
