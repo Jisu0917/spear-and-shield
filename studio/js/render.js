@@ -11,11 +11,31 @@ export const FONT_BODY = '"IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Got
 export const FONT_MONO = '"IBM Plex Mono", "IBM Plex Sans KR", ui-monospace, Menlo, Consolas, monospace';
 
 export const SIDE_COLOR = { red: '#e8553f', blue: '#4fb3e8', honey: '#f2b33d' };
-export const VERDICT_STYLE = {
-  BREACH:  { label: 'BREACH · 침투 성공', bg: '#e8553f', fg: '#1a0b08' },
-  BLOCKED: { label: 'BLOCKED · 방어 성공', bg: '#4fb3e8', fg: '#06141d' },
-  TRAPPED: { label: 'TRAPPED · 미끼 탐지', bg: '#f2b33d', fg: '#1a1206' }
+// 판정 배지 — 색은 "무슨 일이 일어났나"(사건)에 묶고, 한국어 말은 고른 진영의 입장으로 바꾼다.
+//   같은 사건이면 어느 쪽 카드든 같은 색이고(BREACH 빨강 · BLOCKED 파랑), 진 쪽도 자기 입장의 말로 카드를 만들 수 있다.
+//   미끼(기만) 진영은 방어 팀의 작전이라 방패와 같은 입장으로 읽는다.
+const VERDICT_COLOR = {
+  BREACH:  { bg: '#e8553f', fg: '#1a0b08' },
+  BLOCKED: { bg: '#4fb3e8', fg: '#06141d' },
+  TRAPPED: { bg: '#f2b33d', fg: '#1a1206' },
+  EVADED:  { bg: '#9aa3b2', fg: '#0e131c' }
 };
+const VERDICT_WORD = {
+  BREACH:  { red: '침투 성공', blue: '방어 실패', honey: '방어 실패' },
+  BLOCKED: { red: '침투 실패', blue: '방어 성공', honey: '방어 성공' },
+  TRAPPED: { red: '미끼에 걸림', blue: '미끼 탐지', honey: '미끼 탐지' },
+  EVADED:  { red: '미끼 회피', blue: '미끼 회피', honey: '미끼 회피' }
+};
+/** 진영 입장의 배지 말(예: BLOCKED + red → '침투 실패'). 배지가 없는 판정이면 '' */
+export function verdictWord(verdict, side) {
+  const w = VERDICT_WORD[verdict];
+  return w ? (w[side] || w.blue) : '';
+}
+/** 카드에 그릴 배지: { label, bg, fg } 또는 null(배지 없음) */
+export function badgeStyle(verdict, side) {
+  const c = VERDICT_COLOR[verdict];
+  return c ? { label: `${verdict} · ${verdictWord(verdict, side)}`, ...c } : null;
+}
 const NIGHT = '#0e131c';
 const MARGIN = 64;          // 기본 스타일의 카드 가장자리 여백(px, 출력 기준)
 /** 배치 틀. 문구 묶음은 [left·right 여백, topLimit~bottomLimit] 안에만 놓인다. */
@@ -175,7 +195,7 @@ export function renderCard(canvas, s, extra = {}) {
   // 4) 문구 묶음: [판정 배지] → [태그] → [문구] → [보조 문구]
   const M = G.margin, maxW = W - M * 2;
   const { topLimit, bottomLimit } = G;
-  const badge = VERDICT_STYLE[s.verdict] || null;
+  const badge = badgeStyle(s.verdict, s.side);
   const badgeFont = `400 34px ${FONT_DISPLAY}`, tagFont = `400 27px ${FONT_MONO}`;
   const noteSize = 30, noteFont = `400 ${noteSize}px ${FONT_BODY}`;
 

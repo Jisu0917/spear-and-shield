@@ -35,7 +35,7 @@ export const RULES = Object.freeze({
 
 export const RATIOS = Object.freeze({ '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920] });
 export const SIDES = ['red', 'blue', 'honey'];
-export const VERDICTS = ['BREACH', 'BLOCKED', 'TRAPPED', 'NONE'];
+export const VERDICTS = ['BREACH', 'BLOCKED', 'TRAPPED', 'EVADED', 'NONE'];
 export const ALIGNS = ['left', 'center'];
 export const FILE_SCHEMA = 'ss-studio/templates@1';
 
@@ -215,7 +215,7 @@ const TEMPLATE_FIELDS = {
   name:      v => cleanStr(v, 1, 40) && v.trim().length > 0 || '이름은 1~40자여야 합니다',
   ratio:     v => Object.hasOwn(RATIOS, v) || '화면비는 1:1 · 4:5 · 9:16 중 하나여야 합니다',
   side:      v => SIDES.includes(v) || '진영은 red · blue · honey 중 하나여야 합니다',
-  verdict:   v => VERDICTS.includes(v) || '판정은 BREACH · BLOCKED · TRAPPED · NONE 중 하나여야 합니다',
+  verdict:   v => VERDICTS.includes(v) || '판정은 BREACH · BLOCKED · TRAPPED · EVADED · NONE 중 하나여야 합니다',
   tag:       v => cleanStr(v, 0, 60) || '태그는 60자 이하의 글자여야 합니다',
   text:      v => cleanStr(v, 0, 600) || '문구는 600자 이하의 글자여야 합니다',
   note:      v => cleanStr(v, 0, 240) || '보조 문구는 240자 이하의 글자여야 합니다',

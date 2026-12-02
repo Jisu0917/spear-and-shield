@@ -78,7 +78,7 @@
           <select id="side"><option value="red">창 · 공격</option><option value="blue">방패 · 방어</option><option value="honey">미끼 · 기만</option></select>
         </label>
         <label>판정 배지
-          <select id="verdict"><option value="BREACH">BREACH 침투 성공</option><option value="BLOCKED">BLOCKED 방어 성공</option><option value="TRAPPED">TRAPPED 미끼 탐지</option><option value="NONE">배지 없음</option></select>
+          <select id="verdict"><option value="BREACH">BREACH 침투 성공</option><option value="BLOCKED">BLOCKED 침투 실패</option><option value="TRAPPED">TRAPPED 미끼에 걸림</option><option value="EVADED">EVADED 미끼 회피</option><option value="NONE">배지 없음</option></select>
         </label>
       </div>
       <div class="catalog">
@@ -246,7 +246,7 @@
       <h3>문구</h3>
       <dl class="kv">
         <dt>진영</dt><dd>창(빨강) · 방패(파랑) · 미끼(노랑). 카드의 강조색이 바뀝니다.</dd>
-        <dt>판정 배지</dt><dd>BREACH(침투 성공) · BLOCKED(방어 성공) · TRAPPED(미끼 탐지) · 배지 없음.</dd>
+        <dt>판정 배지</dt><dd>배지 색은 사건을, 말은 고른 <b>진영의 입장</b>을 나타냅니다. BREACH(빨강): 창이면 「침투 성공」, 방패·미끼면 「방어 실패」 · BLOCKED(파랑): 창이면 「침투 실패」, 방패·미끼면 「방어 성공」 · TRAPPED(꿀색): 창이면 「미끼에 걸림」, 방패·미끼면 「미끼 탐지」 · EVADED(회색): 「미끼 회피」 · 배지 없음. 진 쪽 입장에서도 카드를 만들 수 있습니다.</dd>
         <dt>카탈로그로 채우기</dt><dd>경로(A~P3)를 고르고 <b>채우기</b>를 누르면 태그·제목·보조 문구가 채워집니다. 진영에 따라 창은 근본 원인, 방패는 조치, 미끼는 탐지 신호를 씁니다.</dd>
         <dt>위치</dt><dd>미리보기에서 문구를 직접 끌거나, <b>가로 위치·세로 위치</b> 막대를 움직입니다.</dd>
         <dt>크기·색상</dt><dd>문구가 카드보다 길면 글자가 자동으로 작아지고, 그래도 넘치면 끝이 「…」로 줄어듭니다. 그때는 문구 칸 아래 노란 안내가 뜹니다.</dd>
