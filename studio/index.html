@@ -125,6 +125,10 @@
           <button type="button" data-ratio="4:5">4:5</button>
           <button type="button" data-ratio="9:16">9:16</button>
         </div>
+        <div class="seg" id="frameSeg" role="group" aria-label="카드 스타일">
+          <button type="button" data-frame="classic">기본</button>
+          <button type="button" data-frame="athena">아테나 프레임</button>
+        </div>
         <span class="muted" id="sizeLabel"></span>
       </div>
       <div class="stage" id="stage">
@@ -187,11 +191,12 @@
 <section class="gallery" aria-labelledby="galT">
   <p class="eyebrow">0x&Lambda;TH&Xi;N&Lambda; · BATTLE RECORDS</p>
   <h2 id="galT">완성 예시</h2>
-  <p class="hint">이 편집기로 만든 카드 3장입니다. 배경은 직접 만든 게임 「창과 방패」의 화면 캡처(본인 제작 · 3D 모델은 KayKit CC0)이고, 누르면 원본 크기로 열립니다.</p>
+  <p class="hint">이 편집기로 만든 카드입니다. 앞의 세 장은 직접 만든 게임 「창과 방패」의 화면 캡처(본인 제작 · 3D 모델은 KayKit CC0)를, 네 번째는 아테나 프레임의 회로망 배경을 썼습니다. 누르면 원본 크기로 열립니다.</p>
   <div class="shots">
     <a href="gallery/01-breach-1x1.png"><img src="gallery/01-breach-1x1.png" width="1080" height="1080" loading="lazy" alt="침투 보고 카드 1:1 — 열린 문부터 찾는다, 22번·80번 포트. 대상 주소는 가림 처리."><span>1:1 · BREACH · 침투 보고</span></a>
     <a href="gallery/02-blocked-4x5.png"><img src="gallery/02-blocked-4x5.png" width="1080" height="1350" loading="lazy" alt="탐지 경보 카드 4:5 — 같은 공격, 이번엔 막혔다."><span>4:5 · BLOCKED · 탐지 경보</span></a>
     <a href="gallery/03-trapped-9x16.png"><img src="gallery/03-trapped-9x16.png" width="1080" height="1920" loading="lazy" alt="기만 인텔 카드 9:16 — 미끼를 집은 순간 위치가 드러났다."><span>9:16 · TRAPPED · 기만 인텔</span></a>
+    <a href="gallery/04-athena-4x5.png"><img src="gallery/04-athena-4x5.png" width="1080" height="1350" loading="lazy" alt="아테나 프레임 카드 4:5 — 지혜로 읽고, 방패로 막는다. 청동 이중 틀과 위쪽 가운데 아테나 인장."><span>4:5 · BLOCKED · 아테나 프레임</span></a>
   </div>
 </section>
 
@@ -213,7 +218,7 @@
       <ol class="steps">
         <li>왼쪽 <b>① 이미지</b>의 <b>PNG · JPEG 불러오기</b>를 눌러 그림을 고릅니다. (없어도 됩니다 — 진영 색 배경으로 만들어집니다.)</li>
         <li><b>② 문구</b>에서 진영·판정 배지를 고르고 문구를 적습니다. 가운데 미리보기가 바로 바뀝니다.</li>
-        <li>가운데 위 <b>1:1 · 4:5 · 9:16</b> 중 하나를 고릅니다.</li>
+        <li>가운데 위 <b>1:1 · 4:5 · 9:16</b> 중 하나와, 카드 스타일 <b>기본 · 아테나 프레임</b> 중 하나를 고릅니다.</li>
         <li><b>PNG로 저장</b>을 누릅니다. 미리보기와 똑같은 그림이 내려받아집니다.</li>
       </ol>
     </section>
@@ -239,6 +244,7 @@
     </section>
     <section id="h-save">
       <h3>저장</h3>
+      <p><b>카드 스타일</b>: <b>기본</b>은 진영 색 띠, <b>아테나 프레임</b>은 청동 이중 틀 · 네 모서리 장식 · 위쪽 가운데 아테나 인장이 들어갑니다. 아테나 프레임에서 배경 그림을 넣지 않으면 부엉이 회로망 배경이 깔립니다. 템플릿에 함께 저장됩니다.</p>
       <p><b>PNG로 저장</b>(깨끗한 화질) 또는 <b>JPEG로 저장</b>(작은 용량). 저장 파일은 미리보기 그림을 다시 만들어 저장하므로, 원본 사진의 촬영 기기·위치 정보(EXIF)가 따라가지 않습니다. 저장 직후 버튼 아래에 <b>메타데이터 0건</b>이 표시됩니다.</p>
     </section>
     <section id="h-tpl">

@@ -75,7 +75,7 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     const base = { ratio: '1:1', side: 'red', verdict: 'BREACH', tag: 'T', text: '', note: '', x: .06, y: .4, size: 92, color: '#ffffff', align: 'left', dim: .3, fit: 'cover', redactions: [] };
     const L = r.renderCard(c, { ...base, ...st });
     const seg = t => Array.from(new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t), x => x.segment);
-    const inside = L.block.left >= 0 && L.block.top >= 0 && L.block.left + L.block.width <= L.width + .5 && L.block.top + L.block.height <= L.height + .5;
+    const m = L.limits, inside = L.block.left >= m.left - .5 && L.block.top >= m.top - .5 && L.block.left + L.block.width <= m.right + .5 && L.block.top + L.block.height <= m.bottom + .5;
     // 줄바꿈이 "사람이 보는 한 글자"를 쪼갰는지: 각 줄을 다시 글자 단위로 나눠 이어 붙였을 때 원문 글자열의 앞부분과 같아야 한다
     const want = seg((st.text || '').replace(/\s+/g, '')), got = L.lines.flatMap(l => seg(l.replace(/\s+/g, '').replace(/…$/, '')));
     const intact = got.every((g, i) => g === want[i]);
@@ -234,6 +234,26 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
   await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/invalid-missing-field.json')); await page.waitForTimeout(200);
   ev = await lastEvent(); st = await status('#tplStatus');
   record('T03-C24', '필수 항목이 빠진 JSON은 저장 전에 거부되고 기존 템플릿이 유지된다', ev.rule === 'R-06' && (await snapshot()) === snap && st.text.includes('ratio'), st.text.slice(0, 60));
+
+  // ── 아테나 프레임 카드 스타일 ──
+  await open();
+  const fBefore = await sig();
+  await page.click('#frameSeg [data-frame="athena"]'); await page.waitForTimeout(300);
+  const fAfter = await sig();
+  await page.click('#ratioSeg [data-ratio="9:16"]'); await frame();
+  const fd = await download('#dlPng'), fcmp = await diffWithPreview(fd.buf);
+  await setText('#tplName', '아테나 카드'); await page.click('#tplCreate');
+  const savedFrame = await page.evaluate(() => JSON.parse(localStorage.getItem('ss_studio_templates_v1')).find(t => t.name === '아테나 카드').frame);
+  await page.click('#frameSeg [data-frame="classic"]');
+  await page.click('#tplList li:has(.nm:text-is("아테나 카드")) [data-act="load"]'); await frame();
+  const pressed = await page.getAttribute('#frameSeg [data-frame="athena"]', 'aria-pressed');
+  await open();
+  const keptAfterReload = await page.getAttribute('#frameSeg [data-frame="athena"]', 'aria-pressed');
+  const L2 = await layoutOf({ frame: 'athena', text: '창이 성문을 두드리면 방패는 로그를 읽는다. '.repeat(24).slice(0, 600) });
+  record('EXTRA-5', '아테나 프레임: 미리보기=저장 파일, 템플릿·새로고침 뒤 유지, 긴 문구가 틀 안에 머문다',
+    fBefore !== fAfter && fcmp.diff === 0 && fcmp.h === 1920 && savedFrame === 'athena' && pressed === 'true' && keptAfterReload === 'true' && L2.inside,
+    `9:16 다른 픽셀 ${fcmp.diff}개 · 템플릿 frame=${savedFrame} · 긴 문구 ${L2.fontSize}px`);
+  await page.click('#frameSeg [data-frame="classic"]');
 
   // ── 사용법 대화상자 ──
   await open();

@@ -129,6 +129,8 @@ output{color:var(--ink);font-family:var(--mono);font-size:12px;font-variant-nume
 
 /* ── 미리보기 ── */
 .stagebar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#frameSeg [data-frame="athena"][aria-pressed="true"]{background:var(--bronze);color:#1a1206}
+#frameSeg button{font-family:var(--body);font-weight:700}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
 .seg button{font:inherit;font-family:var(--mono);font-size:13px;color:var(--muted);background:transparent;border:0;padding:8px 14px;cursor:pointer;min-height:36px}
 .seg button + button{border-left:1px solid var(--line2)}
