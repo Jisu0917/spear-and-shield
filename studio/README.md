@@ -109,11 +109,11 @@ node studio/test/e2e.js --md
 | [`gallery/01-breach-1x1.png`](gallery/01-breach-1x1.png) | 1:1 · BREACH | 사건 조사실 「첫 모의 침투」 터미널 화면 (가림 2곳) | 본인 제작 — 직접 만든 게임 「창과 방패」의 화면 캡처 |
 | [`gallery/02-blocked-4x5.png`](gallery/02-blocked-4x5.png) | 4:5 · BLOCKED | 전투 아레나 방패 진영 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
 | [`gallery/03-trapped-9x16.png`](gallery/03-trapped-9x16.png) | 9:16 · TRAPPED | 전투 아레나 창 진영 정찰 결과 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
-| [`gallery/04-athena-4x5.png`](gallery/04-athena-4x5.png) | 4:5 · BLOCKED · 아테나 프레임 | 회로망 배경 + 아테나 인장 (그림 업로드 없음) | 본인 사이트 0xathena의 이미지(`assets/athena-network.webp` · `athena-seal.webp`) — 아래 출처 참고 |
+| [`gallery/04-athena-4x5.png`](gallery/04-athena-4x5.png) | 4:5 · BLOCKED · 아테나 프레임 | 회로망 배경 + 아테나 인장 (그림 업로드 없음) | 본인 프롬프트로 ChatGPT(OpenAI)가 생성한 이미지(`assets/athena-network.webp` · `athena-seal.webp`), 본인 사이트 0xathena에서 사용 중 — 아래 출처 참고 |
 
 - 화면에 보이는 주소(10.66.x.x)·계정은 게임이 만들어 낸 가상의 값이다. 실제 시스템·개인 정보는 없다.
 - 전투 아레나의 3D 모델 출처: KayKit Adventurers Character Pack 1.0 · KayKit Medieval Hexagon Pack 1.0 — Kay Lousberg (<https://www.kaylousberg.com>), CC0 ([GAME-DESIGN.md](../docs/GAME-DESIGN.md) G-11).
-- 화면 장식(머리말 인장 · 배경 회로 · 부엉이 비행): `assets/athena-seal.webp` · `athena-network.webp` · `owl-approach.webp` — 본인 자기소개 사이트 [0xathena](https://github.com/Jisu0917/0xathena)의 이미지를 그대로 가져왔다(커밋 `9460622` 기준). **아테나 프레임** 스타일을 고르면 인장과 회로망 그림이 저장되는 카드에도 들어간다.
+- 아테나 인장 · 부엉이 회로망 · 비행하는 부엉이(`assets/athena-seal.webp` · `athena-network.webp` · `owl-approach.webp`): **본인이 프롬프트를 작성하고 ChatGPT(OpenAI)가 생성한 이미지**다. 본인 자기소개 사이트 [0xathena](https://github.com/Jisu0917/0xathena)에서 쓰는 파일을 그대로 가져왔다(커밋 `9460622` 기준). 편집기 화면 장식에 쓰이고, **아테나 프레임** 스타일을 고르면 저장되는 카드에도 들어간다.
 - 카드 글꼴: Black Han Sans · IBM Plex Sans KR · IBM Plex Mono — SIL OFL 1.1 ([`fonts/`](fonts/)의 라이선스 파일).
 - 세 장은 `node studio/tools/make-gallery.js <캡처 폴더>`로 실제 편집기 화면을 조작해 만들었다.
 
