@@ -1,0 +1,453 @@
+// 창과 방패 스튜디오 — 화면 동작
+// 화면에 글자를 넣을 때는 textContent만 쓴다(innerHTML 금지). 문구·파일명·템플릿 이름이 HTML로 해석되지 않게 하기 위해서다.
+
+import {
+  LIMITS, RATIOS, inspectImage, scanMetadata, parseTemplateFile, buildTemplateFile,
+  validateRedaction, decodeRecord, recordToDraft, toHex
+} from './validate.js';
+import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO } from './render.js';
+import { events, templates, draft } from './store.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const canvas = $('canvas');
+
+// ───────── 상태 ─────────
+const S = draft.load();          // 편집 중인 카드 설정
+let image = null;                // 불러온 배경 이미지(ImageBitmap)
+let source = null;               // 원본 정보 { name, format, width, height, bytes, sha256, metadata[] }
+let lastExport = null;           // 마지막 저장 파일 정보
+let layout = null;               // 마지막 렌더 배치 결과
+let pending = null;              // 그리는 중인 가림 사각형
+let redacting = false;
+let currentTplId = null;
+let catalog = [];
+
+// ───────── 렌더 ─────────
+let raf = 0;
+function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderNow(); }); }
+function renderNow() {
+  layout = renderCard(canvas, S, { image, pending });
+  const [w, h] = RATIOS[S.ratio];
+  $('sizeLabel').textContent = `저장 크기 ${w}×${h}px`;
+  const warn = $('fitWarn');
+  if (layout.truncated) { warn.hidden = false; warn.textContent = '문구가 카드에 다 들어가지 않아 끝부분을 "…"로 줄였습니다. 문구를 줄이거나 세로가 긴 화면비를 써 보세요.'; }
+  else if (layout.shrunk) { warn.hidden = false; warn.textContent = `문구가 길어 글자 크기를 ${layout.fontSize}px로 자동으로 줄였습니다.`; }
+  else warn.hidden = true;
+  return layout;
+}
+async function ensureFonts() {
+  if (!document.fonts || !document.fonts.load) return;
+  const sample = '가나다 ABC 123';
+  await Promise.allSettled([
+    document.fonts.load(`400 40px ${FONT_DISPLAY}`, sample), document.fonts.load(`400 30px ${FONT_BODY}`, sample),
+    document.fonts.load(`400 27px ${FONT_MONO}`, 'ABC 123')
+  ]);
+}
+
+let saveTimer = 0;
+function changed() { render(); clearTimeout(saveTimer); saveTimer = setTimeout(() => draft.save(S), 250); }
+
+// ───────── 알림 ─────────
+let toastTimer = 0;
+function toast(msg, isErr = false) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 6500 : 3200);
+}
+function setStatus(node, kind, title, detail) {
+  node.className = 'status' + (kind ? ' ' + kind : '');
+  node.replaceChildren();
+  if (title) node.append(el('b', null, title));
+  if (detail) node.append(document.createTextNode(detail));
+}
+const pad = n => String(n).padStart(2, '0');
+const stamp = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+const clock = ts => { const d = new Date(ts); return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+const sha256 = async bytes => toHex(await crypto.subtle.digest('SHA-256', bytes));
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ───────── 화면 ← 상태 ─────────
+function syncUI() {
+  document.body.dataset.side = S.side;
+  $('fit').value = S.fit; $('dim').value = S.dim; $('dimOut').textContent = Math.round(S.dim * 100) + '%';
+  $('side').value = S.side; $('verdict').value = S.verdict;
+  $('tag').value = S.tag; $('text').value = S.text; $('note').value = S.note;
+  $('size').value = S.size; $('sizeOut').textContent = S.size + 'px';
+  $('align').value = S.align; $('color').value = S.color;
+  $('posX').value = S.x; $('posY').value = S.y;
+  $('xOut').textContent = Math.round(S.x * 100) + '%'; $('yOut').textContent = Math.round(S.y * 100) + '%';
+  $('textCount').textContent = `${S.text.length}/600자`;
+  for (const b of $('ratioSeg').children) b.setAttribute('aria-pressed', String(b.dataset.ratio === S.ratio));
+  for (const b of $('swatches').children) b.setAttribute('aria-pressed', String(b.dataset.color.toLowerCase() === S.color.toLowerCase()));
+  syncRedactUI();
+}
+function syncRedactUI() {
+  const n = S.redactions.length;
+  $('redactCount').textContent = `${n}개`;
+  $('redactUndo').disabled = $('redactClear').disabled = n === 0;
+  $('redactToggle').setAttribute('aria-pressed', String(redacting));
+  $('redactToggle').textContent = redacting ? '그리기 끝내기' : '가릴 영역 그리기';
+  canvas.classList.toggle('redacting', redacting);
+  $('modeHint').textContent = redacting ? '가릴 곳을 끌어서 사각형을 그리세요. 여러 개를 그릴 수 있습니다.' : '문구를 끌어 위치를 옮기세요.';
+}
+
+// ───────── 입력 연결 ─────────
+function bind(id, key, parse = v => v, evt = 'input') {
+  $(id).addEventListener(evt, e => { S[key] = parse(e.target.value); syncUI(); changed(); });
+}
+bind('fit', 'fit', v => v === 'contain' ? 'contain' : 'cover', 'change');
+bind('dim', 'dim', Number);
+bind('side', 'side', v => Object.hasOwn(SIDE_COLOR, v) ? v : 'red', 'change');
+bind('verdict', 'verdict', v => v, 'change');
+bind('tag', 'tag'); bind('text', 'text'); bind('note', 'note');
+bind('size', 'size', Number);
+bind('align', 'align', v => v === 'center' ? 'center' : 'left', 'change');
+bind('color', 'color');
+bind('posX', 'x', Number); bind('posY', 'y', Number);
+
+for (const c of ['#f1ede4', '#ffffff', '#f2b33d', '#e8553f', '#4fb3e8', '#6fd49a', '#10151e']) {
+  const b = el('button', 'sw'); b.type = 'button'; b.dataset.color = c; b.style.background = c; b.setAttribute('aria-label', `글자 색 ${c}`);
+  b.addEventListener('click', () => { S.color = c; syncUI(); changed(); });
+  $('swatches').append(b);
+}
+$('ratioSeg').addEventListener('click', e => {
+  const r = e.target.dataset && e.target.dataset.ratio;
+  if (r && Object.hasOwn(RATIOS, r)) { S.ratio = r; syncUI(); changed(); }
+});
+
+// ───────── 미리보기에서 끌기: 문구 이동 / 가림 사각형 그리기 ─────────
+const pointAt = e => { const r = canvas.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  const p = pointAt(e);
+  canvas.setPointerCapture(e.pointerId);
+  if (redacting) { drag = { kind: 'redact', x0: p.x, y0: p.y }; }
+  else {
+    // 화면에 실제로 그려진 위치를 기준점으로 삼아, 잡은 자리에서 그대로 따라오게 한다.
+    if (layout) { const b = layout.block; S.x = (S.align === 'center' ? b.left + b.width / 2 : b.left) / layout.width; S.y = b.top / layout.height; }
+    drag = { kind: 'move', dx: p.x - S.x, dy: p.y - S.y };
+    canvas.classList.add('dragging');
+  }
+  e.preventDefault();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = pointAt(e);
+  if (drag.kind === 'redact') {
+    pending = { x: Math.min(p.x, drag.x0), y: Math.min(p.y, drag.y0), w: Math.abs(p.x - drag.x0), h: Math.abs(p.y - drag.y0) };
+    render();
+  } else {
+    S.x = Math.min(1, Math.max(0, p.x - drag.dx)); S.y = Math.min(1, Math.max(0, p.y - drag.dy));
+    syncUI(); changed();
+  }
+});
+function endDrag() {
+  if (!drag) return;
+  if (drag.kind === 'redact' && pending) {
+    if (S.redactions.length >= LIMITS.REDACTIONS) toast(`가림 사각형은 최대 ${LIMITS.REDACTIONS}개까지 그릴 수 있습니다.`, true);
+    else if (validateRedaction(pending)) {
+      S.redactions.push(pending);
+      events.info('I-05', '가림 처리 추가', `불투명 사각형 ${S.redactions.length}개 적용 중`, '저장 파일에 그대로 반영');
+    }
+  }
+  pending = null; drag = null; canvas.classList.remove('dragging');
+  syncRedactUI(); render(); renderEvidence();
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+$('redactToggle').addEventListener('click', () => { redacting = !redacting; syncRedactUI(); });
+$('redactUndo').addEventListener('click', () => { S.redactions.pop(); syncRedactUI(); render(); renderEvidence(); });
+$('redactClear').addEventListener('click', () => { S.redactions = []; syncRedactUI(); render(); renderEvidence(); });
+
+// ───────── 이미지 불러오기 ─────────
+// 순서: ① 크기 상한 → ② 매직 바이트·해상도 검사(픽셀을 펼치기 전) → ③ 디코딩 → ④ 통과했을 때에만 기존 이미지를 교체.
+// 어느 단계에서든 실패하면 편집 중이던 이미지·문구·가림은 그대로 남는다.
+async function handleFile(file) {
+  if (!file) return;
+  const name = String(file.name || '이름 없음').slice(0, 80);
+  const status = $('fileStatus');
+  const reject = r => {
+    setStatus(status, 'err', `불러오지 않았습니다 — ${name}`, `${r.reason} 편집 중이던 내용은 그대로입니다. (규칙 ${r.rule})`);
+    events.blocked({ rule: r.rule, reason: `${name}: ${r.reason}` }, '불러오지 않음 · 기존 작업 유지');
+    toast('이 파일은 불러오지 않았습니다. 기존 작업은 그대로입니다.', true);
+  };
+  if (file.size > LIMITS.FILE_BYTES) return reject({ rule: 'R-02', reason: `파일이 ${kb(file.size)}입니다. 최대 ${LIMITS.FILE_BYTES / 1048576}MB까지 불러올 수 있습니다.` });
+  let bytes;
+  try { bytes = new Uint8Array(await file.arrayBuffer()); }
+  catch (e) { return reject({ rule: 'R-04', reason: '파일을 읽는 중 오류가 났습니다.' }); }
+  const r = inspectImage(bytes, { name: file.name, type: file.type });
+  if (!r.ok) return reject(r);
+  let bmp;
+  try { bmp = await createImageBitmap(new Blob([bytes], { type: r.format === 'PNG' ? 'image/png' : 'image/jpeg' })); }
+  catch (e) { return reject({ rule: 'R-04', reason: `${r.format} 머리말은 맞지만 그림으로 해석할 수 없습니다. 파일이 손상된 것 같습니다.` }); }
+
+  const meta = scanMetadata(bytes);
+  const hadRedactions = S.redactions.length;
+  if (image && image.close) image.close();
+  image = bmp; S.redactions = []; lastExport = null;
+  source = { name, format: r.format, width: r.width, height: r.height, bytes: bytes.length, sha256: await sha256(bytes), metadata: meta.items };
+  const metaMsg = meta.count ? `원본에서 메타데이터 ${meta.count}건(${[...new Set(meta.items)].join(', ')})을 발견했습니다. 저장 파일에는 따라가지 않습니다.` : '원본 메타데이터 0건.';
+  setStatus(status, meta.gps ? 'warn' : 'ok', `${r.format} ${r.width}×${r.height}px · ${kb(bytes.length)}`, `${metaMsg}${hadRedactions ? ' 이전 이미지의 가림 사각형은 지웠습니다.' : ''}`);
+  events.pass('I-01', `이미지 수락 — 매직 바이트 ${r.format}`, `${name} · ${r.width}×${r.height}px · ${kb(bytes.length)} · 메타데이터 ${meta.count}건${meta.gps ? '(위치 정보 포함)' : ''} · SHA-256 ${source.sha256.slice(0, 16)}…`, '편집기에 반영');
+  $('imageRemove').disabled = false;
+  syncRedactUI(); render(); renderEvidence();
+}
+$('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
+const drop = $('drop');
+for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const t of ['dragleave', 'drop']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', e => handleFile(e.dataTransfer && e.dataTransfer.files[0]));
+// 창 아무 데나 떨어뜨린 파일을 브라우저가 열어 버려 작업이 사라지는 일을 막는다.
+for (const t of ['dragover', 'drop']) window.addEventListener(t, e => e.preventDefault());
+$('imageRemove').addEventListener('click', () => {
+  if (image && image.close) image.close();
+  image = null; source = null; lastExport = null; S.redactions = [];
+  $('imageRemove').disabled = true;
+  setStatus($('fileStatus'), '', '', '이미지를 뺐습니다. 진영 색 배경으로 카드를 만듭니다.');
+  syncRedactUI(); render(); renderEvidence();
+});
+
+// ───────── 저장(다운로드) ─────────
+// 화면에 보이는 그 캔버스를 그대로 파일로 만든다. 다시 인코딩하므로 원본의 EXIF·위치 정보는 들어갈 길이 없고,
+// 만들어진 파일을 한 번 더 훑어 메타데이터가 0건인지 스스로 확인한다.
+async function exportCard(format) {
+  await ensureFonts();
+  pending = null; renderNow();
+  const type = format === 'JPEG' ? 'image/jpeg' : 'image/png';
+  const blob = await new Promise(res => canvas.toBlob(res, type, 0.92));
+  const status = $('exportStatus');
+  if (!blob) { setStatus(status, 'err', '저장하지 못했습니다', '브라우저가 이미지를 만들지 못했습니다. 다시 시도해 주세요.'); return; }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const meta = scanMetadata(bytes), hash = await sha256(bytes);
+  const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}-${stamp()}.${format === 'JPEG' ? 'jpg' : 'png'}`;
+  lastExport = { name, format, width: canvas.width, height: canvas.height, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now() };
+  downloadBlob(blob, name);
+  setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`,
+    `${canvas.width}×${canvas.height}px · ${kb(bytes.length)} · 메타데이터 ${meta.count}건 · SHA-256 ${hash.slice(0, 16)}…`);
+  events.pass('I-02', `카드 저장 — 메타데이터 ${meta.count}건`, `${name} · ${canvas.width}×${canvas.height}px · 가림 ${S.redactions.length}개 · SHA-256 ${hash.slice(0, 16)}…`, '다시 인코딩해 원본 메타데이터 제거');
+  renderEvidence();
+}
+$('dlPng').addEventListener('click', () => exportCard('PNG'));
+$('dlJpeg').addEventListener('click', () => exportCard('JPEG'));
+
+// ───────── 증적 패널 ─────────
+function renderEvidence() {
+  const rows = [];
+  if (source) rows.push(['원본 파일', source.name], ['원본 형식', `${source.format} · ${source.width}×${source.height}px · ${kb(source.bytes)}`],
+    ['원본 SHA-256', source.sha256], ['원본 메타데이터', source.metadata.length ? [...new Set(source.metadata)].join(', ') : '0건']);
+  else rows.push(['원본 파일', '없음 (자체 생성 배경)']);
+  rows.push(['가림 처리', `${S.redactions.length}개`]);
+  if (lastExport) rows.push(['저장 파일', lastExport.name], ['저장 형식', `${lastExport.format} · ${lastExport.width}×${lastExport.height}px · ${kb(lastExport.bytes)}`],
+    ['저장 SHA-256', lastExport.sha256], ['저장 메타데이터', `${lastExport.metadataCount}건`]);
+  else rows.push(['저장 파일', '아직 저장하지 않았습니다']);
+  const dl = $('evList'); dl.replaceChildren();
+  for (const [k, v] of rows) dl.append(el('dt', null, k), el('dd', null, v));
+  $('evExport').disabled = !lastExport;
+}
+$('evExport').addEventListener('click', () => {
+  if (!lastExport) return;
+  const manifest = {
+    schema: 'ss-studio/evidence@1', createdAt: new Date().toISOString(),
+    source: source ? { name: source.name, format: source.format, width: source.width, height: source.height, bytes: source.bytes, sha256: source.sha256, metadataFound: [...new Set(source.metadata)] } : null,
+    output: { name: lastExport.name, format: lastExport.format, width: lastExport.width, height: lastExport.height, bytes: lastExport.bytes, sha256: lastExport.sha256, metadataCount: lastExport.metadataCount },
+    redactions: S.redactions.length,
+    card: { ratio: S.ratio, side: S.side, verdict: S.verdict }
+  };
+  downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), lastExport.name.replace(/\.(png|jpg)$/, '') + '.evidence.json');
+});
+
+// ───────── 템플릿 CRUD ─────────
+const tplFields = name => ({ name, ratio: S.ratio, side: S.side, verdict: S.verdict, tag: S.tag, text: S.text, note: S.note, x: S.x, y: S.y, size: S.size, color: S.color, align: S.align, dim: S.dim });
+function applyTemplate(t) {
+  const { id, name, updatedAt, ...fields } = t;
+  Object.assign(S, fields); currentTplId = id; $('tplName').value = name;
+  syncUI(); changed(); renderTemplates();
+}
+function renderTemplates() {
+  const list = templates.list(), ul = $('tplList');
+  $('tplCount').textContent = `${list.length}/${LIMITS.TEMPLATES}`;
+  $('tplExport').disabled = list.length === 0;
+  ul.replaceChildren();
+  if (!list.length) { ul.append(el('li', 'empty', '저장된 템플릿이 없습니다. 위에서 새로 저장하거나 기본 팩을 넣어 보세요.')); return; }
+  for (const t of [...list].sort((a, b) => b.updatedAt - a.updatedAt)) {
+    const li = el('li', t.id === currentTplId ? 'current' : ''); li.dataset.id = t.id; li.style.setProperty('--c', SIDE_COLOR[t.side]);
+    li.append(el('span', 'nm', t.name), el('span', 'meta', `${t.ratio} · ${t.verdict} · 수정 ${clock(t.updatedAt)}`));
+    const row = el('div', 'btnrow');
+    const mk = (label, act, cls = 'btn') => { const b = el('button', cls, label); b.type = 'button'; b.dataset.act = act; return b; };
+    row.append(mk('불러오기', 'load'), mk('현재 설정으로 수정', 'update'), mk('삭제', 'delete', 'btn ghost'));
+    li.append(row); ul.append(li);
+  }
+}
+$('tplList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.closest('li').dataset.id, t = templates.get(id), status = $('tplStatus');
+  if (!t) { renderTemplates(); return; }
+  if (b.dataset.act === 'load') { applyTemplate(t); setStatus(status, 'ok', '', `"${t.name}" 템플릿을 불러왔습니다.`); }
+  else if (b.dataset.act === 'update') {
+    const name = (currentTplId === id && $('tplName').value.trim()) || t.name;
+    const r = templates.update(id, tplFields(name));
+    if (!r.ok) { setStatus(status, 'err', '수정하지 못했습니다', r.reason); return; }
+    currentTplId = id; renderTemplates(); setStatus(status, 'ok', '', `"${name}" 템플릿을 현재 설정으로 수정했습니다.`);
+  } else if (b.dataset.act === 'delete') {
+    if (b.dataset.armed !== '1') {      // 두 번 눌러야 지운다
+      b.dataset.armed = '1'; b.textContent = '정말 삭제'; b.className = 'btn danger';
+      setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = '삭제'; b.className = 'btn ghost'; } }, 4000);
+      return;
+    }
+    templates.remove(id); if (currentTplId === id) currentTplId = null;
+    renderTemplates(); setStatus(status, 'ok', '', `"${t.name}" 템플릿을 삭제했습니다.`);
+  }
+});
+$('tplCreate').addEventListener('click', () => {
+  const name = $('tplName').value.trim(), status = $('tplStatus');
+  if (!name) { setStatus(status, 'err', '', '템플릿 이름을 먼저 적어 주세요.'); $('tplName').focus(); return; }
+  const r = templates.create(tplFields(name));
+  if (!r.ok) { setStatus(status, 'err', '저장하지 못했습니다', r.reason); return; }
+  currentTplId = r.template.id; renderTemplates(); setStatus(status, 'ok', '', `"${name}" 템플릿을 저장했습니다.`);
+});
+$('tplExport').addEventListener('click', () => {
+  const list = templates.list(); if (!list.length) return;
+  downloadBlob(new Blob([buildTemplateFile(list)], { type: 'application/json' }), `ss-studio-templates-${stamp()}.json`);
+  events.info('I-06', '템플릿 내보내기', `${list.length}건`, 'JSON 파일로 저장');
+});
+
+// 가져오기: 전체 검증 → 통과했을 때에만 저장. 실패하면 저장소를 아예 건드리지 않는다.
+function importTemplates(text, label) {
+  const status = $('tplStatus'), before = templates.list().length;
+  const parsed = parseTemplateFile(text);
+  const r = parsed.ok ? templates.merge(parsed.templates) : parsed;
+  if (!r.ok) {
+    setStatus(status, 'err', `가져오지 않았습니다 — ${label}`, `${r.reason} 기존 템플릿 ${before}개는 그대로입니다. (규칙 ${r.rule})`);
+    events.blocked({ rule: r.rule, reason: `${label}: ${r.reason}` }, `저장 전 거부 · 기존 템플릿 ${before}개 유지`);
+    toast('JSON을 가져오지 않았습니다. 기존 템플릿은 그대로입니다.', true);
+    return false;
+  }
+  renderTemplates();
+  setStatus(status, 'ok', `가져왔습니다 — ${label}`, `새로 추가 ${r.added}개 · 같은 ID 갱신 ${r.updated}개 · 현재 ${r.total}개`);
+  events.pass('I-03', '템플릿 가져오기 — 스키마 검증 통과', `${label} · 추가 ${r.added} · 갱신 ${r.updated}`, '저장소에 반영');
+  return true;
+}
+$('tplImport').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const label = String(f.name || 'JSON').slice(0, 60);
+  if (f.size > LIMITS.JSON_BYTES) {
+    const r = { rule: 'R-08', reason: `JSON이 ${kb(f.size)}입니다. 최대 ${LIMITS.JSON_BYTES / 1024}KB까지 가져옵니다.` };
+    setStatus($('tplStatus'), 'err', `가져오지 않았습니다 — ${label}`, `${r.reason} 기존 템플릿은 그대로입니다. (규칙 R-08)`);
+    events.blocked({ rule: r.rule, reason: `${label}: ${r.reason}` }, '읽기 전 거부'); return;
+  }
+  let text; try { text = await f.text(); } catch (err) { text = null; }
+  importTemplates(text, label);
+});
+$('tplStarter').addEventListener('click', async () => {
+  // 기본 팩도 사용자가 가져오는 JSON과 똑같은 검증 경로를 지난다.
+  try { const res = await fetch('samples/starter-pack.json'); if (!res.ok) throw 0; importTemplates(await res.text(), '기본 팩 3종'); }
+  catch (e) { setStatus($('tplStatus'), 'err', '', '기본 팩 파일을 불러오지 못했습니다.'); }
+});
+
+// ───────── 카탈로그 경로로 채우기 ─────────
+const STAGE = { initial_access: '초기 침투', lateral: '측면 이동', privesc: '권한 상승' };
+async function loadCatalog() {
+  try {
+    const data = await (await fetch('data/catalog.json')).json();
+    const ok = p => p && [p.id, p.name, p.stage, p.rootCause, p.signal, p.harden].every(v => typeof v === 'string') && Array.isArray(p.attack) && p.attack.every(a => typeof a === 'string');
+    catalog = Array.isArray(data.paths) ? data.paths.filter(ok) : [];
+  } catch (e) { catalog = []; }
+  const sel = $('pathPick');
+  for (const p of catalog) { const o = el('option', null, `${p.id} · ${p.name}`); o.value = p.id; sel.append(o); }
+}
+$('pathPick').addEventListener('change', e => { $('pathFill').disabled = !e.target.value; });
+$('pathFill').addEventListener('click', () => {
+  const p = catalog.find(c => c.id === $('pathPick').value); if (!p) return;
+  S.tag = `경로 ${p.id} · ${p.attack.join(' · ')} · ${STAGE[p.stage] || p.stage}`.slice(0, 60);
+  S.text = p.name.slice(0, 600);
+  if (S.side === 'red') { S.verdict = 'BREACH'; S.note = `근본 원인 — ${p.rootCause}`; }
+  else if (S.side === 'blue') { S.verdict = 'BLOCKED'; S.note = `조치 — ${p.harden}`; }
+  else { S.verdict = 'TRAPPED'; S.note = `탐지 신호 — ${p.signal}`; }
+  S.note = S.note.slice(0, 240);
+  syncUI(); changed();
+  toast(`경로 ${p.id}의 내용을 ${S.side === 'red' ? '창(근본 원인)' : S.side === 'blue' ? '방패(조치)' : '미끼(탐지 신호)'} 관점으로 채웠습니다.`);
+});
+
+// ───────── 보안 로그 패널 ─────────
+let unseenBlocked = 0;
+function renderLog() {
+  const list = events.read(), ol = $('logList');
+  const n = v => list.filter(e => e.verdict === v).length;
+  const sum = $('logSum'); sum.replaceChildren();
+  for (const [num, label] of [[n('BLOCKED'), '막음 (BLOCKED)'], [n('PASS'), '검증 통과 (PASS)'], [list.length, '전체 기록']]) {
+    const d = el('div'); d.append(el('b', null, String(num)), el('small', null, label)); sum.append(d);
+  }
+  ol.replaceChildren();
+  if (!list.length) ol.append(el('li', 'empty', '아직 기록이 없습니다. 파일을 불러오거나 JSON을 가져오면 판정이 여기에 쌓입니다.'));
+  for (const e of [...list].reverse()) {
+    const li = el('li', e.verdict), hd = el('div', 'hd');
+    hd.append(el('span', 'vd', e.verdict), el('span', null, e.rule), el('span', null, clock(e.ts)), el('span', null, e.sev === 'info' ? '' : `심각도 ${e.sev === 'high' ? '높음' : e.sev === 'med' ? '중간' : '낮음'}`));
+    li.append(hd, el('span', 'tt', e.title));
+    if (e.detail) li.append(el('span', 'dt', e.detail));
+    if (e.action) li.append(el('span', 'ac', e.action));
+    ol.append(li);
+  }
+  $('logExport').disabled = $('logClear').disabled = list.length === 0;
+  const badge = $('logBadge'); badge.hidden = unseenBlocked === 0; badge.textContent = String(unseenBlocked);
+}
+events.onChange(e => {
+  if (e && e.verdict === 'BLOCKED' && $('panel-log').hidden) unseenBlocked++;
+  renderLog();
+});
+$('logExport').addEventListener('click', () => {
+  const list = events.read();
+  downloadBlob(new Blob([JSON.stringify({ schema: 'ss-studio/events@1', exportedAt: new Date().toISOString(), events: list }, null, 2)], { type: 'application/json' }), `ss-studio-events-${stamp()}.json`);
+});
+$('logClear').addEventListener('click', () => { unseenBlocked = 0; events.clear(); });
+
+// ───────── 탭 ─────────
+const tabs = ['tpl', 'log', 'ev'];
+function selectTab(name, focus = false) {
+  for (const t of tabs) {
+    const on = t === name, b = $('tab-' + t);
+    b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; $('panel-' + t).hidden = !on;
+    if (on && focus) b.focus();
+  }
+  if (name === 'log') { unseenBlocked = 0; renderLog(); }
+}
+for (const t of tabs) {
+  $('tab-' + t).addEventListener('click', () => selectTab(t));
+  $('tab-' + t).addEventListener('keydown', e => {
+    const i = tabs.indexOf(t);
+    if (e.key === 'ArrowRight') selectTab(tabs[(i + 1) % tabs.length], true);
+    else if (e.key === 'ArrowLeft') selectTab(tabs[(i + tabs.length - 1) % tabs.length], true);
+  });
+}
+
+// ───────── 게임에서 넘어온 전투 기록 (#record=…) ─────────
+// 주소는 누구나 만들어 보낼 수 있다. 템플릿 JSON과 똑같이 검증하고, 통과한 값만 문구로 쓴다.
+function receiveRecord() {
+  const m = /^#record=(.*)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);   // 주소에서 값을 지운다(새로고침 때 반복 방지)
+  const r = decodeRecord(m[1]);
+  if (!r.ok) {
+    events.blocked(r, '링크의 기록을 쓰지 않음 · 편집 내용 유지');
+    toast('게임 기록 링크가 올바르지 않아 사용하지 않았습니다.', true);
+    return;
+  }
+  Object.assign(S, recordToDraft(r.record), { x: 0.06, y: 0.4, align: 'left', size: 92 });
+  currentTplId = null;
+  events.pass('I-04', '게임 전투 기록 수신 — 검증 통과', `${r.record.game === 'arena' ? '전투 아레나' : '사건 조사실'} · ${r.record.label || '기록'}`, '카드 초안에 반영');
+  toast('게임 전투 기록으로 카드 초안을 만들었습니다.');
+}
+
+// ───────── 시작 ─────────
+receiveRecord();
+syncUI(); renderTemplates(); renderLog(); renderEvidence();
+renderNow();                                   // 글꼴이 오기 전에도 일단 그린다
+ensureFonts().then(() => { renderNow(); document.documentElement.dataset.ready = '1'; });
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', render);
+loadCatalog();
+draft.save(S);

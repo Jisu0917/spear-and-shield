@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 콘텐츠 보안 정책: 이 폴더 안의 파일만 실행·불러오기 허용. 외부 스크립트·인라인 스크립트·외부 전송 전부 차단. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>전투 기록 카드 스튜디오 · 창과 방패</title>
+<meta name="description" content="창과 방패 전투 기록을 이미지 카드로 만드는 편집기. 이미지·문구 합성, 가림 처리, 메타데이터 제거, 템플릿 관리.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>전투 기록 카드 스튜디오</h1>
+      <p>창과 방패 · 침투와 방어의 기록을 한 장의 카드로</p>
+    </div>
+  </div>
+  <nav class="toplinks" aria-label="관련 링크">
+    <a href="https://spear-and-shield-online.onrender.com/" target="_blank" rel="noopener noreferrer">게임 열기</a>
+    <a href="https://github.com/Jisu0917/spear-and-shield/tree/main/studio" target="_blank" rel="noopener noreferrer">소스</a>
+  </nav>
+</header>
+
+<main class="grid">
+  <!-- ───────── 왼쪽: 이미지 도구 + 문구 도구 (첫 화면에 둘 다 보인다) ───────── -->
+  <section class="col tools" aria-label="편집 도구">
+    <div class="card" id="imageTool">
+      <h2><span class="n">1</span>이미지</h2>
+      <label class="drop" id="drop" for="fileInput">
+        <b>PNG · JPEG 불러오기</b>
+        <small>누르거나 파일을 끌어다 놓으세요 · 최대 15MB · 4천만 픽셀</small>
+      </label>
+      <input class="vh" type="file" id="fileInput" accept="image/png,image/jpeg,.png,.jpg,.jpeg">
+      <p class="status" id="fileStatus" role="status" aria-live="polite">이미지가 없으면 진영 색 배경으로 카드를 만듭니다.</p>
+      <div class="row2">
+        <label>맞춤
+          <select id="fit"><option value="cover">꽉 채우기</option><option value="contain">전체 보이기</option></select>
+        </label>
+        <label>배경 어둡기 <output id="dimOut"></output>
+          <input type="range" id="dim" min="0" max="0.9" step="0.05">
+        </label>
+      </div>
+      <div class="redact">
+        <div class="redact-head">
+          <b>가림 처리</b>
+          <span id="redactCount" class="muted">0개</span>
+        </div>
+        <p class="hint">공개 전에 IP·계정·이름을 검은 사각형으로 덮습니다. 흐림 효과와 달리 되살릴 수 없습니다.</p>
+        <div class="btnrow">
+          <button type="button" class="btn" id="redactToggle" aria-pressed="false">가릴 영역 그리기</button>
+          <button type="button" class="btn ghost" id="redactUndo" disabled>마지막 취소</button>
+          <button type="button" class="btn ghost" id="redactClear" disabled>모두 지우기</button>
+        </div>
+      </div>
+      <button type="button" class="btn ghost wide" id="imageRemove" disabled>이미지 빼기</button>
+    </div>
+
+    <div class="card" id="textTool">
+      <h2><span class="n">2</span>문구</h2>
+      <div class="row2">
+        <label>진영
+          <select id="side"><option value="red">창 · 공격</option><option value="blue">방패 · 방어</option><option value="honey">미끼 · 기만</option></select>
+        </label>
+        <label>판정 배지
+          <select id="verdict"><option value="BREACH">BREACH 침투 성공</option><option value="BLOCKED">BLOCKED 방어 성공</option><option value="TRAPPED">TRAPPED 미끼 탐지</option><option value="NONE">배지 없음</option></select>
+        </label>
+      </div>
+      <div class="catalog">
+        <label>카탈로그 경로로 채우기
+          <select id="pathPick"><option value="">경로 선택…</option></select>
+        </label>
+        <button type="button" class="btn" id="pathFill" disabled>채우기</button>
+      </div>
+      <label>태그 <small class="muted">경로 · ATT&amp;CK 번호 등</small>
+        <input type="text" id="tag" maxlength="60" autocomplete="off" spellcheck="false">
+      </label>
+      <label>문구 <small class="muted" id="textCount"></small>
+        <textarea id="text" rows="4" maxlength="600" spellcheck="false"></textarea>
+      </label>
+      <label>보조 문구
+        <textarea id="note" rows="2" maxlength="240" spellcheck="false"></textarea>
+      </label>
+      <p class="status warn" id="fitWarn" role="status" aria-live="polite" hidden></p>
+      <div class="row2">
+        <label>글자 크기 <output id="sizeOut"></output>
+          <input type="range" id="size" min="24" max="160" step="1">
+        </label>
+        <label>정렬
+          <select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
+        </label>
+      </div>
+      <div class="colors">
+        <label class="colorlabel">글자 색상
+          <input type="color" id="color">
+        </label>
+        <div class="swatches" id="swatches" role="group" aria-label="추천 색상"></div>
+      </div>
+      <div class="row2">
+        <label>가로 위치 <output id="xOut"></output>
+          <input type="range" id="posX" min="0" max="1" step="0.01">
+        </label>
+        <label>세로 위치 <output id="yOut"></output>
+          <input type="range" id="posY" min="0" max="1" step="0.01">
+        </label>
+      </div>
+      <p class="hint">미리보기에서 문구를 끌어 옮길 수도 있습니다.</p>
+    </div>
+  </section>
+
+  <!-- ───────── 가운데: 미리보기 = 저장될 파일 ───────── -->
+  <section class="col stagecol" aria-label="미리보기">
+    <div class="card stagecard">
+      <div class="stagebar">
+        <div class="seg" id="ratioSeg" role="group" aria-label="화면비">
+          <button type="button" data-ratio="1:1">1:1</button>
+          <button type="button" data-ratio="4:5">4:5</button>
+          <button type="button" data-ratio="9:16">9:16</button>
+        </div>
+        <span class="muted" id="sizeLabel"></span>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="canvas" width="1080" height="1080" aria-label="카드 미리보기. 저장되는 이미지와 같은 그림입니다."></canvas>
+      </div>
+      <p class="hint center" id="modeHint">문구를 끌어 위치를 옮기세요.</p>
+      <div class="btnrow center">
+        <button type="button" class="btn main" id="dlPng">PNG로 저장</button>
+        <button type="button" class="btn" id="dlJpeg">JPEG로 저장</button>
+      </div>
+      <p class="status" id="exportStatus" role="status" aria-live="polite">저장 파일은 캔버스를 다시 인코딩해 만들므로 원본의 EXIF·위치 정보가 따라가지 않습니다.</p>
+    </div>
+  </section>
+
+  <!-- ───────── 오른쪽: 템플릿 · 보안 로그 · 증적 ───────── -->
+  <section class="col side" aria-label="템플릿과 기록">
+    <div class="card">
+      <div class="tabs" role="tablist" aria-label="보조 패널">
+        <button type="button" role="tab" id="tab-tpl" aria-controls="panel-tpl" aria-selected="true">템플릿</button>
+        <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false" tabindex="-1">보안 로그 <span class="pillnum" id="logBadge" hidden></span></button>
+        <button type="button" role="tab" id="tab-ev" aria-controls="panel-ev" aria-selected="false" tabindex="-1">증적</button>
+      </div>
+
+      <div role="tabpanel" id="panel-tpl" aria-labelledby="tab-tpl">
+        <label>템플릿 이름
+          <input type="text" id="tplName" maxlength="40" autocomplete="off" placeholder="예: 침투 보고 카드">
+        </label>
+        <button type="button" class="btn main wide" id="tplCreate">현재 설정을 새 템플릿으로 저장</button>
+        <p class="status" id="tplStatus" role="status" aria-live="polite"></p>
+        <div class="listhead"><b>저장된 템플릿</b><span class="muted" id="tplCount"></span></div>
+        <ul class="tpl" id="tplList"></ul>
+        <div class="btnrow">
+          <button type="button" class="btn" id="tplStarter">기본 팩 3종 넣기</button>
+          <button type="button" class="btn" id="tplExport">JSON 내보내기</button>
+          <label class="btn filebtn" for="tplImport">JSON 가져오기</label>
+          <input class="vh" type="file" id="tplImport" accept="application/json,.json">
+        </div>
+        <p class="hint">가져온 JSON은 전체를 검사한 뒤에만 저장합니다. 하나라도 틀리면 기존 템플릿은 그대로 둡니다.</p>
+      </div>
+
+      <div role="tabpanel" id="panel-log" aria-labelledby="tab-log" hidden>
+        <p class="hint">이 편집기가 받은 입력을 어떻게 판정했는지 남기는 기록입니다. 이 브라우저에만 저장됩니다.</p>
+        <div class="logsum" id="logSum"></div>
+        <ol class="log" id="logList"></ol>
+        <div class="btnrow">
+          <button type="button" class="btn" id="logExport">로그 JSON 내보내기</button>
+          <button type="button" class="btn ghost" id="logClear">로그 지우기</button>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-ev" aria-labelledby="tab-ev" hidden>
+        <p class="hint">원본과 저장 파일의 SHA-256 지문입니다. 카드가 어떤 원본에서 나왔는지, 저장 뒤 바뀌지 않았는지 대조할 수 있습니다.</p>
+        <dl class="ev" id="evList"></dl>
+        <button type="button" class="btn wide" id="evExport" disabled>증적 명세(JSON) 내려받기</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section class="gallery" aria-labelledby="galT">
+  <h2 id="galT">완성 예시</h2>
+  <p class="hint">이 편집기로 만든 카드 3장입니다. 배경은 직접 만든 게임 「창과 방패」의 화면(본인 제작)이고, 누르면 원본 크기로 열립니다.</p>
+  <div class="shots">
+    <a href="gallery/01-breach-1x1.png"><img src="gallery/01-breach-1x1.png" width="1080" height="1080" loading="lazy" alt="침투 보고 카드 1:1 — 열린 문부터 찾는다, 22번·80번 포트. 대상 주소는 가림 처리."><span>1:1 · BREACH · 침투 보고</span></a>
+    <a href="gallery/02-blocked-4x5.png"><img src="gallery/02-blocked-4x5.png" width="1080" height="1350" loading="lazy" alt="탐지 경보 카드 4:5 — 같은 공격, 이번엔 막혔다."><span>4:5 · BLOCKED · 탐지 경보</span></a>
+    <a href="gallery/03-trapped-9x16.png"><img src="gallery/03-trapped-9x16.png" width="1080" height="1920" loading="lazy" alt="기만 인텔 카드 9:16 — 미끼를 집은 순간 위치가 드러났다."><span>9:16 · TRAPPED · 기만 인텔</span></a>
+  </div>
+</section>
+
+<footer class="foot">
+  <p>모든 처리는 이 브라우저 안에서만 이뤄집니다. 이미지·문구·템플릿은 서버로 전송되지 않습니다.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="noscript">이 편집기는 JavaScript가 필요합니다.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

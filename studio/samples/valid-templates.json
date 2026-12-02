@@ -1,0 +1,57 @@
+{
+  "schema": "ss-studio/templates@1",
+  "exportedAt": "2026-12-02T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "5a1e0b7c-1d2f-4a3b-8c4d-000000000001",
+      "name": "침투 보고 카드 (창)",
+      "ratio": "1:1",
+      "side": "red",
+      "verdict": "BREACH",
+      "tag": "경로 B · T1190 · T1059.004 · 초기 침투",
+      "text": "웹 입력을 통한\n서버 명령 실행",
+      "note": "근본 원인 — 서버가 외부 입력을 '신뢰할 수 없는 데이터'가 아니라 '실행해도 되는 명령의 일부'로 다룬다.",
+      "x": 0.06,
+      "y": 0.42,
+      "size": 92,
+      "color": "#f1ede4",
+      "align": "left",
+      "dim": 0.35,
+      "updatedAt": 1796169600000
+    },
+    {
+      "id": "5a1e0b7c-1d2f-4a3b-8c4d-000000000002",
+      "name": "탐지 경보 카드 (방패)",
+      "ratio": "4:5",
+      "side": "blue",
+      "verdict": "BLOCKED",
+      "tag": "경로 B · 같은 수법 재공격 · 방어 검증",
+      "text": "같은 공격,\n이번엔 막혔다",
+      "note": "조치 — 입력을 셸을 거치지 않고 처리하고(명령과 인자를 분리 실행), 허용된 형식만 통과시킨다.",
+      "x": 0.06,
+      "y": 0.5,
+      "size": 100,
+      "color": "#f1ede4",
+      "align": "left",
+      "dim": 0.4,
+      "updatedAt": 1796169600001
+    },
+    {
+      "id": "5a1e0b7c-1d2f-4a3b-8c4d-000000000003",
+      "name": "기만 인텔 카드 (미끼)",
+      "ratio": "9:16",
+      "side": "honey",
+      "verdict": "TRAPPED",
+      "tag": "HT-02 · 허니토큰 · MITRE Engage",
+      "text": "미끼를 집은 순간\n위치가 드러났다",
+      "note": "미끼는 신호만 보낸다. 여는 쪽에서 아무것도 실행하지 않는다 — 능동 방어의 경계.",
+      "x": 0.5,
+      "y": 0.46,
+      "size": 96,
+      "color": "#f2b33d",
+      "align": "center",
+      "dim": 0.45,
+      "updatedAt": 1796169600002
+    }
+  ]
+}
