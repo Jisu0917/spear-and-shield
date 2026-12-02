@@ -902,7 +902,7 @@ function challengeShare(lost, stats) { // 결과를 도전장 주인에게 돌�
 }
 
 /* ───────── Three.js 작전실 배경 ───────── */
-let renderer, scene, camera; const clock = new THREE.Clock(); let flagMesh, monitors = [], rings = [], camDrift = 0, shake = 0, alarm = 0, dangerOn = false;
+let renderer, scene, camera; const clock = new THREE.Clock(); let flagMesh, monitors = [], rings = [], camDrift = 0, shake = 0, alarm = 0, dangerOn = false, RM = window.SSKit ? SSKit.reduced() : false;
 const RED_C = new THREE.Color(0xe8553f);
 function Mt(c, o) { return new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .9, metalness: .1 }, o || {})); }
 function initScene() {
@@ -943,13 +943,13 @@ function ringHeat(v) { rings.forEach(r => r.material.color.setHex(0x4fb3e8).lerp
 function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
 function animate() {
   requestAnimationFrame(animate); const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime, k = Math.min(1, dt * 5);
-  if (flagMesh) { flagMesh.rotation.y += dt * .8; flagMesh.position.y = 2.1 + Math.sin(t * 1.4) * .12; }
-  alarm = Math.max(0, alarm - dt * 1.6); const a = Math.max(alarm, dangerOn ? .5 + Math.sin(t * 6) * .2 : 0);
-  monitors.forEach(m => { const f = .25 + (Math.sin(t * 2 + m.b) * .5 + .5) * .35; m.scr.material.opacity = f + a * .3; m.scr.material.color.setHex(m.c).lerp(RED_C, a); m.gl.color.copy(m.scr.material.color); m.gl.intensity = .3 + f + a * .6; });
-  rings.forEach(r => { const u = r.userData; r.rotation.z += dt * u.sp; r.rotation.y += dt * u.sp * .6; r.position.y = flagMesh.position.y;
+  if (flagMesh) { flagMesh.rotation.y += dt * (RM ? .15 : .8); flagMesh.position.y = 2.1 + (RM ? 0 : Math.sin(t * 1.4) * .12); }
+  alarm = Math.max(0, alarm - dt * 1.6); const a = Math.max(RM ? 0 : alarm, dangerOn ? (RM ? .5 : .5 + Math.sin(t * 6) * .2) : 0);
+  monitors.forEach(m => { const f = RM ? .42 : .25 + (Math.sin(t * 2 + m.b) * .5 + .5) * .35; m.scr.material.opacity = f + a * .3; m.scr.material.color.setHex(m.c).lerp(RED_C, a); m.gl.color.copy(m.scr.material.color); m.gl.intensity = .3 + f + a * .6; });
+  rings.forEach(r => { const u = r.userData; const sp = RM ? u.sp * .15 : u.sp; r.rotation.z += dt * sp; r.rotation.y += dt * sp * .6; r.position.y = flagMesh.position.y;
     r.scale.setScalar(r.scale.x + ((u.live ? 1 : 2.4) - r.scale.x) * k); r.material.opacity += ((u.live ? .8 : 0) - r.material.opacity) * k; r.visible = r.material.opacity > .02; });
-  camDrift += dt; camera.position.x = Math.sin(camDrift * .12) * 1.4; camera.position.y = 7.5;
-  if (shake > 0) { shake = Math.max(0, shake - dt * 2.5); camera.position.x += (Math.random() - .5) * shake * .5; camera.position.y += (Math.random() - .5) * shake * .35; }
+  if (!RM) camDrift += dt; camera.position.x = Math.sin(camDrift * .12) * 1.4; camera.position.y = 7.5;
+  if (shake > 0) { shake = Math.max(0, shake - dt * 2.5); if (!RM) camera.position.x += (Math.random() - .5) * shake * .5; if (!RM) camera.position.y += (Math.random() - .5) * shake * .35; }
   camera.lookAt(0, 2.2, -2); renderer.render(scene, camera);
 }
 function setDanger(on) { dangerOn = on; byId('vignette').classList.toggle('danger', on); if (flagMesh) flagMesh.material.emissive.setHex(on ? 0xe8553f : 0xf2b33d); }
@@ -969,7 +969,7 @@ function bgmTick() { if (!AU.ctx) return; const ch = DARK[Math.floor(AU.step / 2
   if (AU.step % 8 === 5) tone(ch[2] * 4, 2.2, 'sine', .03); // 멀리서 울리는 소리
   AU.step++; }
 function startBGM() { if (!AU.ctx || AU.timer) return; bgmTick(); AU.timer = setInterval(bgmTick, 1700); }
-function toggleSound() { AU.on = !AU.on; if (AU.drone) AU.drone.gain.value = AU.on ? .12 : 0; if (AU.master) AU.master.gain.value = AU.on ? .5 : 0; byId('sound').textContent = AU.on ? '🔊' : '🔇'; }
+function toggleSound() { AU.on = !AU.on; if (AU.drone) AU.drone.gain.value = AU.on ? .12 : 0; if (AU.master) AU.master.gain.value = AU.on ? .5 : 0; byId('sound').textContent = AU.on ? '🔊' : '🔇'; syncPauseUI(); }
 
 // 효과음 — 전부 짧은 합성음
 const SFX = {
@@ -994,7 +994,7 @@ function toggleFS() { try { if (document.fullscreenElement) { document.exitFulls
 /* ───────── 공통 UI ───────── */
 let toastT; function toast(msg, bad) { const e = byId('toast'); e.textContent = msg; e.className = 'toast' + (bad ? ' bad' : ''); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, Math.min(6000, 2200 + msg.length * 45)); }
 function renderHud() { byId('hud').innerHTML = `<span>⚡ 통찰 ${G.tokens}</span><span>🎖️ 훈장 ${G.medals}</span><span>📖 ${Object.keys(G.codex).filter(id => CODEX[id]).length}/${Object.keys(CODEX).length}</span>`; }
-function confetti() { const b = byId('confetti'); b.hidden = false; b.innerHTML = ''; const c = ['#f2b33d', '#6fd49a', '#4fb3e8', '#e8553f', '#f1ede4']; for (let i = 0; i < 44; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = c[i % 5]; p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; p.style.animationDelay = (Math.random() * .5) + 's'; b.appendChild(p); } setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 3600); }
+function confetti() { if (RM) return; const b = byId('confetti'); b.hidden = false; b.innerHTML = ''; const c = ['#f2b33d', '#6fd49a', '#4fb3e8', '#e8553f', '#f1ede4']; for (let i = 0; i < 44; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = c[i % 5]; p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; p.style.animationDelay = (Math.random() * .5) + 's'; b.appendChild(p); } setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 3600); }
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { byId(b.dataset.close).hidden = true; syncDock(); }));
 
 /* ───────── 로비 ───────── */
@@ -1052,7 +1052,14 @@ const HOW = {
   blue: ['🚨 들어오는 신호 중 수상한 것만 눌러 표시하세요 — 정상 신호를 누르면 오탐!', '🛡️ 맞는 대응 버튼을 꾹 눌러 실행해요', '⏱ 침투도가 100%가 되기 전에 막으세요 (난이도가 낮을수록 시간이 넉넉해요)', '💡 막히면 힌트 — 지금 단계에 맞춰 단계별로 열려요'],
 };
 function stopTimer() { if (mTimer) { clearInterval(mTimer); mTimer = null; } }
-function stopMission() { stopTimer(); M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
+// 작전 중 예약 동작(신호 도착 등) — 일시정지하면 남은 시간을 보관했다가 이어서 실행
+const LATER = new Set();
+function later(fn, ms) { const t = { due: Date.now() + ms, left: ms, id: 0 }; t.run = () => { LATER.delete(t); fn(); }; t.id = setTimeout(t.run, ms); LATER.add(t); return t; }
+function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeout(t.id); t.left = Math.max(0, t.due - now); }); }
+function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
+function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
+function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1072,14 +1079,14 @@ function beginMission() {
 function missionChrome(m) {
   syncChips();
   byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + (m.random ? '' : ` · LV.${m.lvl}`);
-  byId('mhud').hidden = false; byId('dock').hidden = false; resetWins();
+  byId('mhud').hidden = false; byId('dock').hidden = false; byId('pauseBtn').hidden = PVP.on; resetWins();
 }
 byId('bGo').addEventListener('click', beginMission);
 byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
 function curKey() { return M.def.side === 'red' ? (M.goal || 0) : (M.stageI || 0); }
 function keyLabel(key) { return M.def.side === 'red' ? `목표 ${key + 1}` : (M.def.stages[key] ? M.def.stages[key].name : '단계'); }
 byId('hintBtn').addEventListener('click', () => {
-  if (!M || M.won || M.lost) return;
+  if (!M || M.won || M.lost || M.paused) return;
   const key = curKey(), arr = (M.def.hints && M.def.hints[key]) || [];
   if (!arr.length) { toast('지금은 힌트가 없어요.'); return; }
   if (M.hintGoal !== key) { M.hintGoal = key; M.hintStage = 0; }
@@ -1096,7 +1103,8 @@ function updateGuide() { // 쉬움 모드: 지금 할 일을 HUD에 항상 띄�
   const arr = (M.def.hints && M.def.hints[curKey()]) || []; if (!arr.length) { el.hidden = true; return; }
   el.innerHTML = `<b>🧭 다음 할 일</b> ${esc(arr[0].d)}`; el.hidden = false;
 }
-byId('quitBtn').addEventListener('click', () => { if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: PVP.side === 'red' ? 'blue' : 'red' }); pvpEnd(); } else clearRun(); openLobby(); });
+function quitMission() { if (M && !M.won && !M.lost) logRun('quit'); audioResume(); if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: PVP.side === 'red' ? 'blue' : 'red' }); pvpEnd(); } else clearRun(); openLobby(); }
+byId('quitBtn').addEventListener('click', quitMission);
 function setMeter(v) { byId('meterFill').style.width = v + '%'; byId('meterNum').textContent = Math.round(v) + '%'; }
 function renderGoals(names, cur) { byId('goals').innerHTML = names.map((g, i) => `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✓' : i === cur ? '▶' : '□'} ${esc(g)}</li>`).join(''); }
 function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 박동
@@ -1446,15 +1454,15 @@ function writeFile(arg, txt, append) { // echo 글 > 파일
   refreshFiles();
   if (p.endsWith('/cleanup.sh') && txt.includes('flag')) {
     tprint('⏳ cron이 cleanup.sh 를 실행 중…', 'w');
-    setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_j0b_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
+    later(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_j0b_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
   }
   if (p.endsWith('/rootrun.sh') && txt.toLowerCase().includes('chmod') && txt.includes('shadow')) {
     tprint('⏳ cron이 rootrun.sh 를 실행 중…', 'w');
-    setTimeout(() => { if (!M || M.won || M.lost) return; const shadow = resolve('/etc/shadow'); if (shadow) { shadow.read = 'all'; const us = Object.keys(M.def.users); shadow.content = 'root:$6$rOOtsalt$Kq7xL2J8b4N9Gh5Rm3dPv1:19500:0:99999:7:::\n' + us.map(u => u + ':$6$...(hash):19500:0:99999:7:::').join('\n') + '\nbackup:!:19500::::::\ndeploy:!:19500::::::'; M.cronPersistDone = true; tprint('✓ cron 실행 완료 — /etc/shadow 의 권한이 777로 변경되었습니다', 'g'); refreshFiles(); } }, 2000);
+    later(() => { if (!M || M.won || M.lost) return; const shadow = resolve('/etc/shadow'); if (shadow) { shadow.read = 'all'; const us = Object.keys(M.def.users); shadow.content = 'root:$6$rOOtsalt$Kq7xL2J8b4N9Gh5Rm3dPv1:19500:0:99999:7:::\n' + us.map(u => u + ':$6$...(hash):19500:0:99999:7:::').join('\n') + '\nbackup:!:19500::::::\ndeploy:!:19500::::::'; M.cronPersistDone = true; tprint('✓ cron 실행 완료 — /etc/shadow 의 권한이 777로 변경되었습니다', 'g'); refreshFiles(); } }, 2000);
   }
   if (p.endsWith('/rootrun.sh') && txt.includes('flag')) {
     tprint('⏳ cron이 rootrun.sh 를 실행 중…', 'w');
-    setTimeout(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_p3rsist_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
+    later(() => { if (!M || M.won || M.lost) return; const tmp = resolve('/tmp'); if (tmp && tmp.t === 'd') { tmp.children['flag.txt'] = { t: 'f', own: 'root', read: 'all', content: 'FLAG{cr0n_p3rsist_pwn3d}' }; tprint('✓ cron 실행 완료 — /tmp/flag.txt 생성됨', 'g'); refreshFiles(); } }, 1500);
   }
 }
 const CMD_HELP = {
@@ -2448,7 +2456,7 @@ function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경�
 let pwCb = null;
 function askPw(label, cb) { M.pwMode = true; pwCb = cb; byId('tprompt').textContent = label; byId('tin').type = 'password'; byId('tin').value = ''; byId('tin').focus(); }
 byId('tform').addEventListener('submit', e => {
-  e.preventDefault(); const v = byId('tin').value; byId('tin').value = '';
+  e.preventDefault(); if (M && M.paused) return; const v = byId('tin').value; byId('tin').value = '';
   if (M && M.pwMode) { M.pwMode = false; byId('tin').type = 'text'; byId('tout').innerHTML += line('••••••', ''); const cb = pwCb; pwCb = null; setPrompt(); if (cb) cb(v); return; }
   if (M && M.def.side === 'red' && !M.won && !M.lost) { SFX.enter(); runCmd(v); }
 });
@@ -2460,9 +2468,9 @@ byId('tin').addEventListener('keydown', e => {
   else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); byId('tout').innerHTML = ''; }
 });
 byId('tin').addEventListener('input', () => SFX.key());
-byId('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode) return; const c = b.dataset.c; if (c.endsWith(' ')) typeCmd(c); else if (!M.won && !M.lost) { SFX.enter(); runCmd(c); byId('tin').focus(); } });
+byId('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode || M.paused) return; const c = b.dataset.c; if (c.endsWith(' ')) typeCmd(c); else if (!M.won && !M.lost) { SFX.enter(); runCmd(c); byId('tin').focus(); } });
 byId('tout').addEventListener('click', () => { if (!String(getSelection())) byId('tin').focus(); });
-function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
+function redStats() { return `⏱ ${fmtTime(elapsedMs())} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
 function winRed() {
   stopTimer(); if (!PVP.on) clearRun(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
@@ -2531,8 +2539,8 @@ function enterStage(i) {
   if (i > 0) { const d = document.createElement('div'); d.className = 'sdiv'; d.textContent = '▼ 새 신호'; log.appendChild(d); }
   byId('sact').innerHTML = '📡 신호 수신 중…';
   const live = () => M === me && M.stageI === i && !M.won && !M.lost;
-  st.sig.forEach((s, k) => setTimeout(() => { if (live()) pushSignal(s); }, 400 + k * 900));
-  setTimeout(() => { if (live()) { M.arrived = true; showActions(st); } }, 400 + st.sig.length * 900);
+  st.sig.forEach((s, k) => later(() => { if (live()) pushSignal(s); }, 400 + k * 900));
+  later(() => { if (live()) { M.arrived = true; showActions(st); } }, 400 + st.sig.length * 900);
   saveRun();
 }
 function sevLabel(s) { return ({ info: 'INFO', low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' })[s] || 'INFO'; }
@@ -2609,7 +2617,7 @@ function chooseAct(st, i) {
   if (a.ok) { M.answered = true; M.meter = Math.max(0, M.meter - 18); SFX.ok(); toast('✅ ' + st.pass);
     if (PVP.on && PVP.side === 'blue') pvpSend({ t: 'pvp', k: 'defense', s: M.stageI });
     const advance = () => { if (M !== me || M.lost) return; if (M.stageI + 1 >= M.def.stages.length) winBlue(); else enterStage(M.stageI + 1); };
-    if (st.tech && ATTACK[st.tech]) askTech(st, me, advance); else { byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`; setTimeout(advance, 1100); } }
+    if (st.tech && ATTACK[st.tech]) askTech(st, me, advance); else { byId('sact').innerHTML = `<div class="pass">✅ ${esc(st.pass)}</div>`; later(advance, 1100); } }
   else { M.wrong++; M.meter = Math.min(100, M.meter + 16); shake = .8; alarm = 1; SFX.bad();
     const b = byId('sact').querySelector(`.acts button[data-i="${i}"]`); if (b) { b.classList.add('wrong'); b.disabled = true; }
     const w = byId('why'); if (w) w.textContent = '❌ ' + (a.why || '잘못된 대응이에요.'); else toast('❌ ' + (a.why || '잘못된 대응이에요.'), true); }
@@ -2622,7 +2630,7 @@ function askTech(st, me, advance) { // 이 단계가 어떤 ATT&CK 기법인지 
     byId('sact').querySelectorAll('.acts button').forEach(x => { x.disabled = true; if (x.dataset.tk === st.tech) x.classList.add('tright'); else if (x === b) x.classList.add('wrong'); });
     if (right) { M.techRight = (M.techRight || 0) + 1; SFX.ok(); } else { SFX.err(); }
     byId('why').innerHTML = `${right ? '✅ 정확해요' : '❌ 정답은 ' + esc(techLabel(st.tech))} — ${esc(ATTACK[st.tech].ds)}`;
-    setTimeout(() => { M.techDone = false; advance(); }, right ? 1300 : 2200);
+    later(() => { M.techDone = false; advance(); }, right ? 1300 : 2200);
   }));
 }
 function blueTick() {
@@ -2630,7 +2638,7 @@ function blueTick() {
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
   if (M.meter >= 100) loseBlue(); else autoSave();
 }
-function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 📌 IOC ${(M.iocs || []).length}개 · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
+function blueStats() { return `⏱ ${fmtTime(elapsedMs())} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 📌 IOC ${(M.iocs || []).length}개 · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
 function winBlue() {
   if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: 'blue' }); finishMission('🛡️', '침입 저지!', '상대 창보다 먼저 모든 단계를 방어했어요!', [], null, false, blueStats()); pvpEnd(); return; }
@@ -2651,7 +2659,7 @@ function loseBlue() {
 
 /* ───────── 진행 저장 · 이어하기 ───────── */
 const RUN_SAVE = 'ss_incident_run', RUN_V = 1;
-const RUN_SKIP = new Set(['def', 'diff', 'decoys', 'pwMode', 'rcDone', 'techDone', 'beatT', 'saveT', 'answered', 'arrived', 'flagged', 't0']);
+const RUN_SKIP = new Set(['def', 'diff', 'decoys', 'pwMode', 'rcDone', 'techDone', 'beatT', 'saveT', 'answered', 'arrived', 'flagged', 't0', 'paused', 'pauseAt']);
 const SAFE_NAME = /^[\w.-]{1,40}$/, SAFE_PATH = /^\/[^<>"'&]*$/;
 let runBroken = false;
 function clearRun() { try { localStorage.removeItem(RUN_SAVE); } catch (e) {} }
@@ -2690,7 +2698,7 @@ function saveRun() {
   if (!M || !M.def || M.won || M.lost || PVP.on) return;
   const st = {}; for (const k in M) if (!RUN_SKIP.has(k)) st[k] = M[k];
   st.decoys = M.decoys ? [...M.decoys] : [];
-  const run = { v: RUN_V, at: Date.now(), ref: runRef(M.def), side: M.def.side, title: M.def.title, diff: M.diff.key, el: Date.now() - M.t0, prog: runProgress(), st, log: M.def.side === 'red' ? termSnapshot() : [] };
+  const run = { v: RUN_V, at: Date.now(), ref: runRef(M.def), side: M.def.side, title: M.def.title, diff: M.diff.key, el: elapsedMs(), prog: runProgress(), st, log: M.def.side === 'red' ? termSnapshot() : [] };
   try { localStorage.setItem(RUN_SAVE, JSON.stringify(run)); }
   catch (e) { try { run.log = []; localStorage.setItem(RUN_SAVE, JSON.stringify(run)); } catch (e2) {} }
 }
@@ -2773,7 +2781,62 @@ function resumeBlue() {
   openWin('winSoc'); enterStage(M.stageI); // 현재 단계의 신호를 처음부터 다시 받는다
   mTimer = setInterval(blueTick, 100);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(true); saveRun(); } });
+addEventListener('blur', () => pauseGame(true));
+
+/* ───────── 일시정지 ───────── */
+function canPause() { return !!M && !M.won && !M.lost && !M.paused && !PVP.on && byId('lobby').hidden && byId('result').hidden && byId('brief').hidden && byId('concept').hidden; }
+function audioResume() { if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {}); }
+function syncPauseUI() {
+  const on = RM, s = byId('pzSnd'), m = byId('pzMotion'), b = byId('motionBtn');
+  s.textContent = AU.on ? '🔊 소리 켬' : '🔇 소리 끔'; s.setAttribute('aria-pressed', AU.on ? 'true' : 'false');
+  m.textContent = '🎞 움직임 줄이기 ' + (on ? '켬' : '끔'); m.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = '움직임 줄이기: ' + (on ? '켬' : '끔');
+  const l = byId('motionLobby'); l.textContent = '🎞 움직임 줄이기 ' + (on ? '켬' : '끔'); l.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function pauseGame(auto) {
+  if (!canPause()) return;
+  M.paused = true; M.pauseAt = Date.now(); stopTimer(); laterPause();
+  const a = document.activeElement; if (a && a.blur) a.blur();
+  byId('pzWhy').textContent = auto ? '다른 창이나 탭으로 이동해서 자동으로 멈췄어요. 준비되면 계속하세요.' : '작전을 멈췄어요. 준비되면 계속하세요.';
+  syncPauseUI(); byId('toast').hidden = true; byId('pauseModal').hidden = false;
+  if (AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
+  saveRun(); setTimeout(() => { if (M && M.paused) byId('pzGo').focus(); }, 0);
+}
+function resumeGame() {
+  if (!M || !M.paused) return;
+  M.t0 += Date.now() - M.pauseAt; M.paused = false; M.pauseAt = 0;
+  byId('pauseModal').hidden = true; laterResume(); audioResume();
+  stopTimer(); mTimer = setInterval(M.def.side === 'red' ? redTick : blueTick, 100);
+  if (M.def.side === 'red' && !byId('winTerm').hidden) byId('tin').focus();
+}
+byId('pauseBtn').addEventListener('click', () => { if (PVP.on) return toast('온라인 대전은 일시정지할 수 없어요', true); pauseGame(false); });
+byId('pzGo').addEventListener('click', resumeGame);
+byId('pzRetry').addEventListener('click', () => { if (!M) return; const def = M.def; logRun('quit'); audioResume(); clearRun(); stopMission(); pending = def; beginMission(); });
+byId('pzQuit').addEventListener('click', quitMission);
+byId('pzSnd').addEventListener('click', toggleSound);
+byId('pzMotion').addEventListener('click', () => SSKit.setReduced(!RM));
+byId('motionBtn').addEventListener('click', () => SSKit.setReduced(!RM));
+byId('motionLobby').addEventListener('click', () => SSKit.setReduced(!RM));
+SSKit.onMotion(v => { RM = v; syncPauseUI(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !M) return; if (M.paused) { e.preventDefault(); resumeGame(); } else if (canPause()) { e.preventDefault(); pauseGame(false); } });
+
+/* ───────── 플레이 기록 ───────── */
+const LOG_KEY = 'ss_log_incident';
+const LOG_OPT = { diffLabel: { easy: '쉬움', normal: '보통', hard: '어려움' }, diffOrder: ['easy', 'normal', 'hard'], modeLabel: { story: '단계 작전', random: '랜덤 사건', daily: '오늘의 사건', challenge: '도전장', pvp: '온라인 대전' } };
+function logRun(result) {
+  if (!M || !M.def || !M.diff) return; const d = M.def;
+  const mode = (PVP.on || PVP.seed) ? 'pvp' : d.challenge ? 'challenge' : d.daily ? 'daily' : d.random ? 'random' : 'story';
+  const n = d.stages ? d.stages.length : 0, done = result === 'win' ? n : Math.min(M.stageI || 0, n);
+  const note = d.side === 'red' ? `명령 ${M.cmds || 0} · 소음 ${M.errs || 0} · 힌트 ${M.hintI || 0}` : `단계 ${done}/${n} · 오탐 ${M.fp || 0} · 오판 ${M.wrong || 0} · 힌트 ${M.hintI || 0}`;
+  SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
+}
+function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); byId('recCsv').disabled = byId('recClear').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
+byId('recBtn').addEventListener('click', openRec);
+byId('recX').addEventListener('click', () => { byId('recModal').hidden = true; });
+byId('recCsv').addEventListener('click', () => { const list = SSKit.log.read(LOG_KEY); if (list.length) SSKit.log.download('spear-shield-incident-records.csv', SSKit.log.csv(list, LOG_OPT)); });
+byId('recClear').addEventListener('click', () => { if (!confirm('사건 조사실 플레이 기록을 모두 지울까요?')) return; SSKit.log.clear(LOG_KEY); openRec(); });
+syncPauseUI();
 addEventListener('pagehide', saveRun);
 
 /* ───────── 보상 공통 ───────── */
@@ -2805,7 +2868,7 @@ function buildAAR() {
   return steps.map(s => `<div class="aar-step"><b>${esc(s.title)}</b><span class="att">${s.tag}</span><p>${esc(s.desc)}</p></div>`).join('');
 }
 function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel) {
-  stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
+  logRun(lost ? 'lose' : 'win'); stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
   byId('rDrops').innerHTML = drops.map(d => `<div class="drop"><span class="di">${d.di}</span><span><b>${esc(d.b)}</b><span>${esc(d.s)}</span></span></div>`).join('');
   byId('rLesson').innerHTML = (lesson && typeof lesson === 'string') ? `<b>${lessonLabel || '배운 것'}</b> · ${esc(lesson)}` : '';
   const aar = buildAAR(); byId('aarBody').innerHTML = aar; byId('rAAR').hidden = !aar;
