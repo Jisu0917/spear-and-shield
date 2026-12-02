@@ -112,7 +112,7 @@ export function inspectImage(bytes, claimed = {}) {
   if (!size || !size.width || !size.height) return fail('R-04', `${format} 머리말은 맞지만 크기 정보를 읽을 수 없습니다. 파일이 손상된 것 같습니다.`);
   const { width, height } = size;
   if (width > LIMITS.SIDE || height > LIMITS.SIDE || width * height > LIMITS.PIXELS) {
-    return fail('R-03', `해상도가 ${width}×${height}px입니다. 최대 ${LIMITS.PIXELS / 1e6}백만 픽셀(한 변 ${LIMITS.SIDE}px)까지 불러옵니다. 메모리를 고갈시키는 이미지를 막기 위한 상한입니다.`);
+    return fail('R-03', `해상도가 ${width}×${height}px입니다. 최대 ${LIMITS.PIXELS / 1e7}천만 픽셀(한 변 ${LIMITS.SIDE}px)까지 불러옵니다. 메모리를 고갈시키는 이미지를 막기 위한 상한입니다.`);
   }
   return { ok: true, format, width, height };
 }

@@ -21,6 +21,7 @@
     </div>
   </div>
   <nav class="toplinks" aria-label="관련 링크">
+    <button type="button" class="helpbtn" id="helpOpen" aria-haspopup="dialog" aria-keyshortcuts="?"><span aria-hidden="true">?</span>사용법</button>
     <a href="https://spear-and-shield-online.onrender.com/" target="_blank" rel="noopener noreferrer">게임 열기</a>
     <a href="https://github.com/Jisu0917/spear-and-shield/tree/main/studio" target="_blank" rel="noopener noreferrer">소스</a>
   </nav>
@@ -193,6 +194,108 @@
 <footer class="foot">
   <p>모든 처리는 이 브라우저 안에서만 이뤄집니다. 이미지·문구·템플릿은 서버로 전송되지 않습니다.</p>
 </footer>
+
+<dialog class="help" id="help" aria-labelledby="helpT">
+  <div class="helphead">
+    <h2 id="helpT">사용법</h2>
+    <button type="button" class="helpx" id="helpClose" aria-label="사용법 닫기"></button>
+  </div>
+  <nav class="helptoc" aria-label="사용법 목차">
+    <a href="#h-quick">빠른 시작</a><a href="#h-image">이미지</a><a href="#h-text">문구</a><a href="#h-save">저장</a><a href="#h-tpl">템플릿</a><a href="#h-log">보안 로그·증적</a><a href="#h-game">게임 연동</a><a href="#h-test">테스트 도구</a><a href="#h-faq">안 될 때</a>
+  </nav>
+  <div class="helpbody">
+    <section id="h-quick">
+      <h3>빠른 시작 — 카드 한 장 만들기</h3>
+      <ol class="steps">
+        <li>왼쪽 <b>① 이미지</b>의 <b>PNG · JPEG 불러오기</b>를 눌러 그림을 고릅니다. (없어도 됩니다 — 진영 색 배경으로 만들어집니다.)</li>
+        <li><b>② 문구</b>에서 진영·판정 배지를 고르고 문구를 적습니다. 가운데 미리보기가 바로 바뀝니다.</li>
+        <li>가운데 위 <b>1:1 · 4:5 · 9:16</b> 중 하나를 고릅니다.</li>
+        <li><b>PNG로 저장</b>을 누릅니다. 미리보기와 똑같은 그림이 내려받아집니다.</li>
+      </ol>
+    </section>
+    <section id="h-image">
+      <h3>이미지</h3>
+      <dl class="kv">
+        <dt>불러오기</dt><dd>PNG·JPEG만 받습니다(최대 15MB · 4천만 픽셀). 파일을 상자에 끌어다 놓아도 됩니다. 다른 파일은 거부되고, <b>왼쪽 빨간 상자</b>에 이유가 뜹니다. 편집 중이던 내용은 그대로 남습니다.</dd>
+        <dt>맞춤</dt><dd><b>꽉 채우기</b>는 카드를 빈틈없이 채우고 넘치는 부분을 자릅니다. <b>전체 보이기</b>는 그림 전체가 보이게 줄입니다.</dd>
+        <dt>배경 어둡기</dt><dd>배경을 어둡게 해 글자를 잘 보이게 합니다.</dd>
+        <dt>가림 처리</dt><dd><b>가릴 영역 그리기</b>를 누른 뒤 미리보기에서 끌면 검은 사각형이 생깁니다. 여러 개 그릴 수 있고, 다 그렸으면 <b>그리기 끝내기</b>를 누릅니다. 흐림 효과와 달리 저장 파일에서 원래 글자를 되살릴 수 없습니다.</dd>
+        <dt>이미지 빼기</dt><dd>배경 그림을 빼고 진영 색 배경으로 돌아갑니다. 가림 사각형도 함께 지워집니다.</dd>
+      </dl>
+    </section>
+    <section id="h-text">
+      <h3>문구</h3>
+      <dl class="kv">
+        <dt>진영</dt><dd>창(빨강) · 방패(파랑) · 미끼(노랑). 카드의 강조색이 바뀝니다.</dd>
+        <dt>판정 배지</dt><dd>BREACH(침투 성공) · BLOCKED(방어 성공) · TRAPPED(미끼 탐지) · 배지 없음.</dd>
+        <dt>카탈로그로 채우기</dt><dd>경로(A~P3)를 고르고 <b>채우기</b>를 누르면 태그·제목·보조 문구가 채워집니다. 진영에 따라 창은 근본 원인, 방패는 조치, 미끼는 탐지 신호를 씁니다.</dd>
+        <dt>위치</dt><dd>미리보기에서 문구를 직접 끌거나, <b>가로 위치·세로 위치</b> 막대를 움직입니다.</dd>
+        <dt>크기·색상</dt><dd>문구가 카드보다 길면 글자가 자동으로 작아지고, 그래도 넘치면 끝이 「…」로 줄어듭니다. 그때는 문구 칸 아래 노란 안내가 뜹니다.</dd>
+      </dl>
+    </section>
+    <section id="h-save">
+      <h3>저장</h3>
+      <p><b>PNG로 저장</b>(깨끗한 화질) 또는 <b>JPEG로 저장</b>(작은 용량). 저장 파일은 미리보기 그림을 다시 만들어 저장하므로, 원본 사진의 촬영 기기·위치 정보(EXIF)가 따라가지 않습니다. 저장 직후 버튼 아래에 <b>메타데이터 0건</b>이 표시됩니다.</p>
+    </section>
+    <section id="h-tpl">
+      <h3>템플릿</h3>
+      <dl class="kv">
+        <dt>저장</dt><dd>오른쪽 <b>템플릿</b> 탭에서 이름을 적고 <b>현재 설정을 새 템플릿으로 저장</b>. 이미지는 저장되지 않고 문구·색·위치·화면비가 저장됩니다.</dd>
+        <dt>불러오기 · 수정 · 삭제</dt><dd>목록의 <b>불러오기</b>, <b>현재 설정으로 수정</b>, <b>삭제</b>(한 번 더 <b>정말 삭제</b>를 눌러야 지워짐).</dd>
+        <dt>기본 팩 3종</dt><dd>창·방패·미끼 예시 템플릿 3개를 넣습니다.</dd>
+        <dt>JSON 내보내기 · 가져오기</dt><dd>템플릿을 파일로 백업하고 되살립니다. 가져온 파일은 전체를 검사한 뒤에만 저장하며, 하나라도 틀리면 기존 템플릿은 그대로입니다.</dd>
+      </dl>
+      <p class="hint">템플릿은 이 브라우저에만 저장됩니다. 다른 브라우저·기기에서는 보이지 않고, 시크릿 창은 닫으면 사라집니다.</p>
+    </section>
+    <section id="h-log">
+      <h3>보안 로그 · 증적</h3>
+      <dl class="kv">
+        <dt>보안 로그</dt><dd>편집기가 받은 파일·JSON·링크를 어떻게 판정했는지 기록합니다. <b>BLOCKED</b>(막음, 빨강) · <b>PASS</b>(검증 통과, 초록). 막힌 일이 생기면 탭에 빨간 숫자가 붙습니다.</dd>
+        <dt>증적</dt><dd>원본과 저장 파일의 SHA-256 지문을 보여 줍니다. 저장 뒤 <b>증적 명세(JSON) 내려받기</b>로 기록을 남길 수 있습니다.</dd>
+      </dl>
+    </section>
+    <section id="h-game">
+      <h3>게임에서 넘어오기</h3>
+      <p>게임(전투 아레나·사건 조사실)의 <b>플레이 기록</b> 창에서 <b>최근 기록으로 카드 만들기</b>를 누르면, 판정·문구가 채워진 채로 이 편집기가 열립니다. 넘어온 값도 검사하며, 조작된 값이면 쓰지 않고 보안 로그에 남깁니다.</p>
+    </section>
+    <section id="h-test">
+      <h3>테스트 도구</h3>
+      <p>직접 테스트할 때 쓰는 파일입니다. 모두 가짜 데이터이고 실행되는 코드는 없습니다. 눌러서 내려받은 뒤 편집기에 불러오세요.</p>
+      <table class="files">
+        <thead><tr><th>파일</th><th>기대 결과</th></tr></thead>
+        <tbody>
+          <tr><td><a href="samples/test-files/01-normal.png" download>01-normal.png</a></td><td>불러옴 (PNG)</td></tr>
+          <tr><td><a href="samples/test-files/02-photo-with-gps.jpg" download>02-photo-with-gps.jpg</a></td><td>불러옴 + 「GPS 위치」 발견 안내 → 저장 파일은 0건</td></tr>
+          <tr><td><a href="samples/test-files/03-vector.svg" download>03-vector.svg</a></td><td>거부 (R-01, SVG)</td></tr>
+          <tr><td><a href="samples/test-files/04-animation.gif" download>04-animation.gif</a></td><td>거부 (R-01, GIF)</td></tr>
+          <tr><td><a href="samples/test-files/05-disguised-html.png" download>05-disguised-html.png</a></td><td>거부 (R-01, 이름만 .png인 HTML)</td></tr>
+          <tr><td><a href="samples/test-files/06-pixel-bomb.png" download>06-pixel-bomb.png</a></td><td>거부 (R-03, 30000×30000 주장)</td></tr>
+          <tr><td><a href="samples/test-files/07-tall.png" download>07-tall.png</a> · <a href="samples/test-files/08-wide.png" download>08-wide.png</a></td><td>불러옴 (세로형 · 가로형)</td></tr>
+          <tr><td><a href="samples/test-files/09-transparent.png" download>09-transparent.png</a></td><td>불러옴 (투명 PNG)</td></tr>
+          <tr><td><a href="samples/valid-templates.json" download>valid-templates.json</a></td><td>템플릿 3개 복원</td></tr>
+          <tr><td><a href="samples/invalid-syntax.json" download>invalid-syntax.json</a></td><td>거부 (R-05, 구문 오류)</td></tr>
+          <tr><td><a href="samples/invalid-missing-field.json" download>invalid-missing-field.json</a></td><td>거부 (R-06, 필수 항목 ratio 없음)</td></tr>
+          <tr><td><a href="samples/invalid-forbidden-key.json" download>invalid-forbidden-key.json</a></td><td>거부 (R-07, __proto__ 키)</td></tr>
+        </tbody>
+      </table>
+      <p>게임 기록 링크 시험 — 누르면 이 창이 닫히고 결과가 보입니다.</p>
+      <div class="btnrow">
+        <a class="btn" href="#record=eyJ2IjoxLCJhdCI6MTc5NjE2OTYwMDAwMCwiZHVyIjoxOTIsInNpZGUiOiJyZWQiLCJyZXN1bHQiOiJ3aW4iLCJnYW1lIjoiaW5jaWRlbnQiLCJsYWJlbCI6IvCfl6HvuI8g7LKrIOuqqOydmCDsuajtiKwiLCJkaWZmIjoi7Ims7JuAIiwibW9kZSI6IuuLqOqzhCDsnpHsoIQiLCJub3RlIjoiIn0" data-close>정상 기록 링크</a>
+        <a class="btn" href="#record=eyJ2IjoxLCJhdCI6MTc5NjE2OTYwMDAwMCwiZHVyIjoxLCJzaWRlIjoicmVkIiwicmVzdWx0Ijoid2luIiwiZ2FtZSI6ImFyZW5hIiwibGFiZWwiOiLsobDsnpHrkJwg6riw66GdIiwiZGlmZiI6IiIsIm1vZGUiOiIiLCJub3RlIjoiIiwiYWRtaW4iOnRydWV9" data-close>조작된 기록 링크</a>
+      </div>
+      <p class="hint">항목별로 버튼 하나까지 적은 전체 테스트 순서: <a href="https://github.com/Jisu0917/spear-and-shield/blob/main/studio/TESTING.md" target="_blank" rel="noopener noreferrer">TESTING.md</a></p>
+    </section>
+    <section id="h-faq">
+      <h3>안 될 때</h3>
+      <dl class="kv">
+        <dt>파일이 안 열려요</dt><dd>왼쪽 <b>① 이미지</b> 아래 빨간 상자에 이유가 있습니다. 같은 내용이 <b>보안 로그</b> 탭에도 남습니다.</dd>
+        <dt>템플릿이 사라졌어요</dt><dd>템플릿은 브라우저마다 따로 저장됩니다. 시크릿 창이었다면 창을 닫을 때 지워집니다. 미리 <b>JSON 내보내기</b>로 백업해 두세요.</dd>
+        <dt>글씨가 잘려요</dt><dd>문구를 줄이거나, 세로가 긴 <b>4:5</b>·<b>9:16</b>을 쓰거나, 글자 크기를 줄여 보세요.</dd>
+        <dt>단축키</dt><dd><kbd>?</kbd> 사용법 열기 · <kbd>Esc</kbd> 닫기</dd>
+      </dl>
+    </section>
+  </div>
+</dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <noscript><p class="noscript">이 편집기는 JavaScript가 필요합니다.</p></noscript>
