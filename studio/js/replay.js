@@ -1,0 +1,56 @@
+// 창과 방패 스튜디오 — 공방 리플레이(움직이는 카드) 장면 구성
+//
+// 장면은 "어떤 상태를, 어떤 장면 값으로, 몇 /100초 보여 줄지"의 목록이다. 실제 그림은 renderCard가 그린다.
+// 가림 사각형은 상태(S.redactions)에 들어 있어 모든 프레임에 똑같이 그려진다 — 한 프레임이라도 가림이
+// 빠지면 GIF를 멈춰 그 장면만 볼 수 있기 때문이다.
+import { renderCard, graphemes } from './render.js';
+import { RATIOS } from './validate.js';
+
+export const SCENES = { intro: '등장', duel: '공방 전환' };
+const STAMP = [0.25, 0.5, 0.72, 0.86, 1];           // 도장 진행 단계(5프레임)
+
+/** @returns {{state: object, anim: object, delay: number}[]} */
+export function planFrames(S, scene) {
+  const plan = [], add = (state, anim, delay) => plan.push({ state, anim, delay });
+  const n = graphemes(S.text || '').length;
+  const hasBadge = S.verdict && S.verdict !== 'NONE';
+  const scan = (state, label) => { for (let i = 0; i <= 11; i++) add(state, { scan: -0.05 + i * 0.1, scanLabel: label }, 5); };
+  if (scene === 'duel') {
+    // 공방 전환: BREACH 도장 → 하드닝 스캔 → BLOCKED 도장
+    const red = { ...S, verdict: 'BREACH', side: 'red' }, blue = { ...S, verdict: 'BLOCKED', side: 'blue' };
+    add(red, { hideBadge: true }, 40);
+    for (const t of STAMP) add(red, { stamp: t }, 5);
+    add(red, {}, 70);
+    scan(red, 'HARDENING · 하드닝 적용');
+    add(blue, { hideBadge: true }, 25);
+    for (const t of STAMP) add(blue, { stamp: t }, 5);
+    add(blue, {}, 170);
+    return plan;
+  }
+  // 등장: 타자 효과 → 현재 판정 도장 → 스캔선 → 멈춤
+  const steps = Math.min(n, 22);
+  add(S, { reveal: 0, hideBadge: true }, steps ? 30 : 40);
+  for (let i = 1; i <= steps; i++) add(S, { reveal: Math.ceil((n * i) / steps), hideBadge: true }, 6);
+  if (hasBadge) for (const t of STAMP) add(S, { stamp: t }, 5);
+  scan(S, '');
+  add(S, {}, 150);
+  return plan;
+}
+
+/**
+ * 장면 목록을 실제 픽셀로 그린다. 카드는 원래 크기(예: 1080×1350)로 그린 뒤 width에 맞게 줄인다.
+ * @returns {{frames: {data: Uint8ClampedArray, delay: number}[], width: number, height: number}}
+ */
+export function renderFrames(plan, { image, view, assets, width }) {
+  const [W, H] = RATIOS[plan[0].state.ratio] || RATIOS['1:1'];
+  const outW = width, outH = Math.round((H * width) / W);
+  const big = new OffscreenCanvas(W, H), small = new OffscreenCanvas(outW, outH), g = small.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const frames = [];
+  for (const f of plan) {
+    renderCard(big, f.state, { image, view, assets, anim: f.anim });
+    g.clearRect(0, 0, outW, outH); g.drawImage(big, 0, 0, outW, outH);
+    frames.push({ data: g.getImageData(0, 0, outW, outH).data, delay: f.delay });
+  }
+  return { frames, width: outW, height: outH };
+}

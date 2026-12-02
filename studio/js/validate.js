@@ -6,6 +6,8 @@
 //   · 게임 기록 링크 → 주소(#record=)도 공격자가 만들 수 있는 입력이므로 같은 방식으로 검증
 // 검증에 실패하면 규칙 ID(R-xx)와 사람이 읽을 수 있는 사유를 돌려준다. 저장·화면 반영은 호출한 쪽이 한다.
 
+import { gifInfo } from './gif.js';
+
 export const LIMITS = Object.freeze({
   FILE_BYTES: 15 * 1024 * 1024,   // 이미지 파일 최대 15MB
   PIXELS: 40_000_000,             // 가로×세로 최대 4천만 픽셀 (픽셀 폭탄 방지)
@@ -148,6 +150,14 @@ export function scanMetadata(bytes) {
       else if (type === 'tEXt' || type === 'iTXt' || type === 'zTXt' || type === 'tIME') { found.textChunks++; found.items.push(type); }
       if (type === 'IEND') break;
       o += 12 + len;
+    }
+  } else if (ascii(bytes, 0, 4) === 'GIF8') {
+    // 저장한 GIF 확인용: 주석(Comment) · 글자(Plain Text) · 반복 설정 외의 앱 확장(XMP 등)을 메타데이터로 센다
+    const g = gifInfo(bytes);
+    if (g) {
+      if (g.comments) { found.comment = true; found.items.push('주석'); }
+      if (g.plainText) { found.textChunks += g.plainText; found.items.push('글자 확장'); }
+      for (const id of g.appIds) if (id !== 'NETSCAPE2.0') { if (id.startsWith('XMP')) found.xmp = true; found.items.push(id.startsWith('XMP') ? 'XMP' : '앱 확장'); }
     }
   }
   found.count = found.items.length;

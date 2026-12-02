@@ -149,6 +149,12 @@
         <button type="button" class="btn main" id="dlPng">PNG로 저장</button>
         <button type="button" class="btn" id="dlJpeg">JPEG로 저장</button>
       </div>
+      <div class="gifrow" role="group" aria-label="움직이는 카드(GIF)">
+        <span class="giflabel">움직이는 카드</span>
+        <select id="gifScene" aria-label="장면"><option value="intro">등장 — 타자 · 도장 · 스캔</option><option value="duel">공방 전환 — BREACH → BLOCKED</option></select>
+        <select id="gifSize" aria-label="GIF 크기"><option value="540">540px</option><option value="1080">1080px</option></select>
+        <button type="button" class="btn" id="dlGif">GIF로 저장</button>
+      </div>
       <p class="status" id="exportStatus" role="status" aria-live="polite">저장 파일은 캔버스를 다시 인코딩해 만들므로 원본의 EXIF·위치 정보가 따라가지 않습니다.</p>
     </div>
   </section>
@@ -207,6 +213,7 @@
     <a href="gallery/02-blocked-4x5.png"><img src="gallery/02-blocked-4x5.png" width="1080" height="1350" loading="lazy" alt="탐지 경보 카드 4:5 — 같은 공격, 이번엔 막혔다."><span>4:5 · BLOCKED · 탐지 경보</span></a>
     <a href="gallery/03-trapped-9x16.png"><img src="gallery/03-trapped-9x16.png" width="1080" height="1920" loading="lazy" alt="기만 인텔 카드 9:16 — 미끼를 집은 순간 위치가 드러났다."><span>9:16 · TRAPPED · 기만 인텔</span></a>
     <a href="gallery/04-athena-4x5.png"><img src="gallery/04-athena-4x5.png" width="1080" height="1350" loading="lazy" alt="아테나 프레임 카드 4:5 — 지혜로 읽고, 방패로 막는다. 청동 이중 틀과 위쪽 가운데 아테나 인장."><span>4:5 · BLOCKED · 아테나 프레임</span></a>
+    <a href="gallery/05-replay-duel.gif"><img src="gallery/05-replay-duel.gif" width="540" height="540" loading="lazy" alt="움직이는 카드 — 공방 전환: BREACH 도장, 하드닝 스캔선, BLOCKED 도장으로 바뀌는 GIF. 터미널의 대상 주소 두 줄은 모든 프레임에서 가림 처리."><span>GIF · 공방 전환 (BREACH → BLOCKED)</span></a>
   </div>
 </section>
 
@@ -256,6 +263,7 @@
     <section id="h-save">
       <h3>저장</h3>
       <p><b>카드 스타일</b>: <b>기본</b>은 진영 색 띠, <b>아테나 프레임</b>은 청동 이중 틀 · 네 모서리 장식 · 위쪽 가운데 아테나 인장이 들어갑니다. 아테나 프레임에서 배경 그림을 넣지 않으면 부엉이 회로망 배경이 깔립니다. 템플릿에 함께 저장됩니다.</p>
+      <p><b>움직이는 카드(GIF)</b>: <b>등장</b>은 문구가 타자 치듯 나타난 뒤 판정 도장이 찍히고 스캔선이 지나갑니다. <b>공방 전환</b>은 BREACH 도장 → 「하드닝 적용」 스캔 → BLOCKED 도장으로 바뀝니다. 기본 540px(가볍게), 1080px도 고를 수 있습니다. 가림 사각형은 첫 프레임부터 모든 프레임에 들어가고, GIF도 저장 전에 공개 전 점검을 거칩니다. GIF는 256색이라 정지 그림보다 색이 조금 거칠 수 있습니다.</p>
       <p><b>PNG로 저장</b>(깨끗한 화질) 또는 <b>JPEG로 저장</b>(작은 용량). 저장 파일은 미리보기 그림을 다시 만들어 저장하므로, 원본 사진의 촬영 기기·위치 정보(EXIF)가 따라가지 않습니다. 저장 직후 버튼 아래에 <b>메타데이터 0건</b>이 표시됩니다.</p>
     </section>
     <section id="h-tpl">

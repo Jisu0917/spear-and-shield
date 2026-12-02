@@ -8,6 +8,8 @@ import {
 import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, FRAMES, ZOOM_MIN, ZOOM_MAX } from './render.js';
 import { events, templates, draft } from './store.js';
 import { scanFields, blocking, summarize } from './dlp.js';
+import { planFrames, renderFrames, SCENES } from './replay.js';
+import { encodeGif, gifInfo } from './gif.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -342,6 +344,55 @@ async function exportCard(format) {
   events.pass('I-02', `카드 저장 — 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${canvas.width}×${canvas.height}px · 가림 ${S.redactions.length}개 · SHA-256 ${hash.slice(0, 16)}…`, '다시 인코딩해 원본 메타데이터 제거');
   renderEvidence();
 }
+// ───────── 움직이는 카드(GIF) ─────────
+// 같은 렌더러로 프레임을 그리고(가림은 모든 프레임에), 인코딩은 Web Worker에서 한다. 만든 파일을 다시 읽어
+// 프레임 수·메타데이터를 확인한 뒤 내려받는다.
+function encodeInWorker(frames, width, height) {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try { worker = new Worker(new URL('./gif-worker.js', import.meta.url), { type: 'module' }); }
+    catch (e) { reject(e); return; }
+    worker.onmessage = e => { worker.terminate(); e.data.ok ? resolve(e.data) : reject(new Error(e.data.error)); };
+    worker.onerror = e => { worker.terminate(); reject(new Error(e.message || 'worker error')); };
+    worker.postMessage({ frames: frames.map(f => ({ buffer: f.data.buffer, delay: f.delay })), width, height }, frames.map(f => f.data.buffer));
+  });
+}
+async function exportGif() {
+  const scene = Object.hasOwn(SCENES, $('gifScene').value) ? $('gifScene').value : 'intro';
+  const width = $('gifSize').value === '1080' ? 1080 : 540;
+  const check = await preflight(cardFields(), 'GIF 저장');
+  const status = $('exportStatus'), btn = $('dlGif');
+  if (!check.ok) { setStatus(status, 'warn', '저장하지 않았습니다', '공개 전 점검에서 멈췄습니다. 표시된 칸을 고친 뒤 다시 저장하세요.'); return; }
+  await ensureFonts(); await assetsReady;
+  btn.disabled = true; btn.textContent = '만드는 중…';
+  setStatus(status, '', '', `「${SCENES[scene]}」 GIF를 만드는 중입니다…`);
+  try {
+    await new Promise(r => requestAnimationFrame(() => r()));
+    const plan = planFrames({ ...S, redactions: S.redactions.slice() }, scene);
+    const { frames, width: w, height: h } = renderFrames(plan, { image, view, assets: frameAssets, width });
+    let out;
+    try { out = await encodeInWorker(frames, w, h); }
+    catch (e) {                                        // Worker를 못 쓰는 환경이면 화면 스레드에서 만든다
+      const again = renderFrames(plan, { image, view, assets: frameAssets, width });
+      out = encodeGif(again.frames, w, h);
+    }
+    const bytes = out.bytes instanceof Uint8Array ? out.bytes : new Uint8Array(out.bytes);
+    const info = gifInfo(bytes), meta = scanMetadata(bytes), hash = await sha256(bytes);
+    if (!info || info.frames < 2) throw new Error('만든 GIF를 다시 읽지 못했습니다');
+    const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}${S.frame === 'athena' ? '-athena' : ''}-${scene}-${stamp()}.gif`;
+    const secs = (info.delays.reduce((a, b) => a + b, 0) / 100).toFixed(1);
+    lastExport = { name, format: 'GIF', width: w, height: h, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now(), frames: info.frames };
+    downloadBlob(new Blob([bytes], { type: 'image/gif' }), name);
+    setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`, `${w}×${h}px · ${info.frames}프레임 · ${secs}초 · ${kb(bytes.length)} · 메타데이터 ${meta.count}건 · SHA-256 ${hash.slice(0, 16)}…`);
+    events.pass('I-07', `GIF 저장 — ${SCENES[scene]} · 메타데이터 ${meta.count}건`, `${name} · ${check.note} · ${info.frames}프레임 ${secs}초 · 가림 ${S.redactions.length}개(모든 프레임) · SHA-256 ${hash.slice(0, 16)}…`, '같은 렌더러로 프레임 생성 · 256색 GIF');
+    renderEvidence();
+  } catch (e) {
+    setStatus(status, 'err', 'GIF를 만들지 못했습니다', String(e && e.message || e).slice(0, 120));
+  } finally {
+    btn.disabled = false; btn.textContent = 'GIF로 저장';
+  }
+}
+$('dlGif').addEventListener('click', exportGif);
 $('dlPng').addEventListener('click', () => exportCard('PNG'));
 $('dlJpeg').addEventListener('click', () => exportCard('JPEG'));
 
@@ -355,6 +406,7 @@ function renderEvidence() {
   if (source) rows.push(['그림 크기', `${Math.round(view.zoom * 100)}%`]);
   if (lastExport) rows.push(['저장 파일', lastExport.name], ['저장 형식', `${lastExport.format} · ${lastExport.width}×${lastExport.height}px · ${kb(lastExport.bytes)}`],
     ['저장 SHA-256', lastExport.sha256], ['저장 메타데이터', `${lastExport.metadataCount}건`]);
+  if (lastExport && lastExport.frames) rows.push(['GIF 프레임', `${lastExport.frames}장`]);
   else rows.push(['저장 파일', '아직 저장하지 않았습니다']);
   const dl = $('evList'); dl.replaceChildren();
   for (const [k, v] of rows) dl.append(el('dt', null, k), el('dd', null, v));
@@ -365,12 +417,12 @@ $('evExport').addEventListener('click', () => {
   const manifest = {
     schema: 'ss-studio/evidence@1', createdAt: new Date().toISOString(),
     source: source ? { name: source.name, format: source.format, width: source.width, height: source.height, bytes: source.bytes, sha256: source.sha256, metadataFound: [...new Set(source.metadata)] } : null,
-    output: { name: lastExport.name, format: lastExport.format, width: lastExport.width, height: lastExport.height, bytes: lastExport.bytes, sha256: lastExport.sha256, metadataCount: lastExport.metadataCount },
+    output: { name: lastExport.name, format: lastExport.format, width: lastExport.width, height: lastExport.height, bytes: lastExport.bytes, sha256: lastExport.sha256, metadataCount: lastExport.metadataCount, ...(lastExport.frames ? { frames: lastExport.frames } : {}) },
     redactions: S.redactions.length,
     imageView: image ? { zoom: Math.round(view.zoom * 100) / 100, centerX: Math.round(view.cx * 1000) / 1000, centerY: Math.round(view.cy * 1000) / 1000 } : null,
     card: { ratio: S.ratio, side: S.side, verdict: S.verdict, frame: S.frame }
   };
-  downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), lastExport.name.replace(/\.(png|jpg)$/, '') + '.evidence.json');
+  downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), lastExport.name.replace(/\.(png|jpg|gif)$/, '') + '.evidence.json');
 });
 
 // ───────── 템플릿 CRUD ─────────

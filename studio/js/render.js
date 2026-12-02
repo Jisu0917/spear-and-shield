@@ -203,6 +203,10 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 export function renderCard(canvas, s, extra = {}) {
   const [W, H] = RATIOS[s.ratio] || RATIOS['1:1'];
   const G = geometry(s.frame, W, H);
+  // 움직이는 카드용 장면 값 — 배치(줄 나눔·글자 크기)는 항상 완성된 문구 기준으로 계산하고, 그리기만 바꾼다
+  //   reveal: 문구를 앞에서부터 몇 글자까지 보일지 · hideBadge: 배지 자리는 두고 그리지 않음
+  //   stamp: 배지 도장 진행(0~1) · scan: 스캔선 세로 위치(0~1) · scanLabel: 스캔선 옆 글
+  const A = extra.anim || {};
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const ctx = canvas.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -215,6 +219,26 @@ export function renderCard(canvas, s, extra = {}) {
   if (extra.image) imageRect = drawImageFitted(ctx, extra.image, W, H, s.fit, extra.view);
   else if (G.frame === 'athena' && extra.assets && extra.assets.network) drawAthenaBackground(ctx, W, H, extra.assets.network);
   else drawGeneratedBackground(ctx, W, H, s.side);
+
+  // 1-0) 가독성을 위한 어둡기 (가림보다 먼저 — 가린 자리는 어둡기와 상관없이 순수한 검정)
+  if (s.dim > 0) { ctx.fillStyle = `rgba(8,11,17,${s.dim})`; ctx.fillRect(0, 0, W, H); }
+  // 1-1) 스캔선 (움직이는 카드 전용) — 관제 화면처럼 위에서 아래로 훑는다.
+  //      가림 사각형보다 먼저 그려서, 가린 자리 위에는 어떤 장식도 올라가지 않게 한다.
+  if (A.scan != null) {
+    const sy = A.scan * H;
+    ctx.save();
+    const band = ctx.createLinearGradient(0, sy - 120, 0, sy);
+    band.addColorStop(0, 'rgba(115,227,207,0)'); band.addColorStop(1, 'rgba(115,227,207,.22)');
+    ctx.fillStyle = band; ctx.fillRect(0, sy - 120, W, 120);
+    ctx.fillStyle = 'rgba(166,255,239,.95)'; ctx.fillRect(0, sy - 2, W, 4);
+    if (A.scanLabel) {
+      ctx.font = `700 26px ${FONT_MONO}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+      const tw = ctx.measureText(A.scanLabel).width, lx = W - G.margin, ly = Math.min(Math.max(sy - 34, 40), H - 40);
+      ctx.fillStyle = 'rgba(4,16,20,.85)'; roundRect(ctx, lx - tw - 24, ly - 22, tw + 48, 44, 10); ctx.fill();
+      ctx.fillStyle = '#a6ffef'; ctx.fillText(A.scanLabel, lx, ly + 1);
+    }
+    ctx.restore();
+  }
 
   // 2) 가림 처리 — 흐림(블러)·모자이크는 원래 글자를 추정해 되살릴 수 있으므로 불투명한 단색으로 덮는다.
   //    사각형 좌표는 "그림 기준" 비율이다. 그림을 확대·이동해도 가린 자리가 그림을 따라가서, 가렸던 정보가 빠져나오지 않는다.
@@ -232,8 +256,7 @@ export function renderCard(canvas, s, extra = {}) {
     ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3); ctx.setLineDash([]);
   }
 
-  // 3) 가독성을 위한 어둡기 + 진영 색 띠
-  if (s.dim > 0) { ctx.fillStyle = `rgba(8,11,17,${s.dim})`; ctx.fillRect(0, 0, W, H); }
+  // 3) 진영 색 띠 · 아테나 틀
   if (G.frame === 'athena') drawAthenaFrame(ctx, W, H, G, extra.assets);
   else { ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 10); }
 
@@ -284,9 +307,24 @@ export function renderCard(canvas, s, extra = {}) {
 
   if (badge) {
     const bx = center ? ax - badgeW / 2 : left;
-    ctx.fillStyle = badge.bg; roundRect(ctx, bx, y, badgeW, badgeH, 12); ctx.fill();
-    ctx.font = badgeFont; ctx.fillStyle = badge.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(badge.label, bx + 22, y + badgeH / 2 + 2);
+    if (!A.hideBadge) {
+      ctx.save();
+      if (A.stamp != null) {
+        // 도장: 크게 떠 있다가 내려찍히며 제자리에, 마지막에 테두리 충격파
+        const t = Math.min(1, Math.max(0, A.stamp)), k = 1 + 0.9 * (1 - t) ** 2;
+        ctx.translate(bx + badgeW / 2, y + badgeH / 2); ctx.rotate(-0.06 * (1 - t)); ctx.scale(k, k); ctx.translate(-(bx + badgeW / 2), -(y + badgeH / 2));
+        ctx.globalAlpha = Math.min(1, t * 1.6);
+      }
+      ctx.fillStyle = badge.bg; roundRect(ctx, bx, y, badgeW, badgeH, 12); ctx.fill();
+      ctx.font = badgeFont; ctx.fillStyle = badge.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(badge.label, bx + 22, y + badgeH / 2 + 2);
+      ctx.restore();
+      if (A.stamp != null && A.stamp > 0.7) {
+        const p = (A.stamp - 0.7) / 0.3, g = 6 + 22 * p;
+        ctx.save(); ctx.globalAlpha = 0.85 * (1 - p); ctx.strokeStyle = badge.bg; ctx.lineWidth = 4;
+        roundRect(ctx, bx - g, y - g, badgeW + 2 * g, badgeH + 2 * g, 12 + g); ctx.stroke(); ctx.restore();
+      }
+    }
     ctx.textAlign = center ? 'center' : 'left'; ctx.textBaseline = 'top';
     y += badgeH + 22;
   }
@@ -299,7 +337,10 @@ export function renderCard(canvas, s, extra = {}) {
   }
   ctx.font = `400 ${size}px ${FONT_DISPLAY}`; ctx.fillStyle = s.color;
   ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * 0.09); ctx.strokeStyle = 'rgba(8,11,17,.82)';
-  for (const l of lines) {
+  let budget = A.reveal == null ? Infinity : Math.max(0, A.reveal);   // 타자 효과: 줄 나눔은 그대로, 앞에서부터 글자 수만큼만 그린다
+  for (const full of lines) {
+    let l = full;
+    if (budget !== Infinity) { const gs = graphemes(full); l = gs.slice(0, budget).join(''); budget = Math.max(0, budget - gs.length); }
     if (l) { shadow(false); ctx.strokeText(l, ax, y + size * 0.08); shadow(true); ctx.fillText(l, ax, y + size * 0.08); }
     y += lineH;
   }

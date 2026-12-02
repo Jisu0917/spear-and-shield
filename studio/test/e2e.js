@@ -308,6 +308,43 @@ function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!
     `표시 ${d1.items.length}건 「${(d1.items[0] || '').slice(0, 30)}」 · 멈춤 ${stopped} · 원문 미기록 ${noRaw} · 실습 대역 통과 ${labNoDialog} · 템플릿 이름 검사 ${tplDialog && tplNotSaved}`);
   await setText('#note', ''); await setText('#tplName', '');
 
+  // ── 움직이는 카드(GIF) — 모든 프레임에 가림이 있는지 브라우저 디코더로 프레임마다 확인 ──
+  await open();
+  await upload('gifsrc.png', 'image/png', png(1600, 900, x => [40 + (x % 200), 90, 140, 255]));
+  await page.evaluate(() => { const e = document.getElementById('dim'); e.value = '0'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  {
+    const gb = await page.locator('#canvas').boundingBox(), at = (x, y) => [gb.x + gb.width * x, gb.y + gb.height * y];
+    await page.click('#redactToggle');
+    await page.mouse.move(...at(0.72, 0.08)); await page.mouse.down(); await page.mouse.move(...at(0.92, 0.22), { steps: 3 }); await page.mouse.up();
+    await page.click('#redactToggle');
+  }
+  const gifResults = [];
+  for (const scene of ['intro', 'duel']) {
+    await page.selectOption('#gifScene', scene);
+    const [gd] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#dlGif')]);
+    const buf = fs.readFileSync(await gd.path());
+    const r = await page.evaluate(async b64 => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const v = await import('/js/validate.js'), gif = await import('/js/gif.js');
+      const info = gif.gifInfo(bytes), meta = v.scanMetadata(bytes);
+      const dec = new ImageDecoder({ data: bytes, type: 'image/gif' }); await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount; let darkAll = true, w = 0;
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i }); w = image.displayWidth;
+        const c = new OffscreenCanvas(image.displayWidth, image.displayHeight), g = c.getContext('2d'); g.drawImage(image, 0, 0); image.close();
+        const d = g.getImageData(Math.round(c.width * 0.82), Math.round(c.height * 0.15), 1, 1).data;
+        if (d[0] + d[1] + d[2] > 60) darkAll = false;
+      }
+      return { n, w, frames: info.frames, loop: info.loop, meta: meta.count, darkAll };
+    }, buf.toString('base64'));
+    gifResults.push({ scene, name: gd.suggestedFilename(), ...r });
+  }
+  const okGif = gifResults.every(g => g.n > 10 && g.n === g.frames && g.w === 540 && g.loop === 0 && g.meta === 0 && g.darkAll && g.name.endsWith('.gif'));
+  const lastE = await lastEvent();
+  record('EXTRA-8', '움직이는 카드(GIF): 등장·공방 전환 모두 프레임 10장 이상 · 무한 반복 · 메타데이터 0건 · 모든 프레임에 가림',
+    okGif && lastE.rule === 'I-07', gifResults.map(g => `${g.scene} ${g.n}프레임 가림 ${g.darkAll ? '전 프레임' : '빠짐'}`).join(' · '));
+  await page.click('#redactClear');
+
   // ── 사용법 대화상자 ──
   await open();
   await page.click('#helpOpen');
