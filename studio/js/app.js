@@ -718,6 +718,7 @@ function receiveGameImage(nonce) {
     const r = validateHandoff(ev.data, nonce);                       // ③일회용 값 ④형식
     if (!r.ok) { events.blocked(r, '무시 · 그림을 쓰지 않음'); return; }
     stop();
+    if (r.hlError) events.blocked({ rule: r.hlError.rule, reason: `하이라이트 장면을 쓰지 않습니다 — ${r.hlError.reason}` }, '정지 그림만 사용');
     const file = new File([r.image.bytes], `게임 결과 화면.${r.image.mime === 'image/png' ? 'png' : 'jpg'}`, { type: r.image.mime });
     if (await handleFile(file)) {                                    // 업로드 파일과 같은 매직 바이트·크기 검사
       if (S.dim < 0.5) { S.dim = 0.5; syncUI(); changed(); }          // 게임 화면은 밝은 편이라 글자가 잘 보이게 조금 어둡게
@@ -727,14 +728,22 @@ function receiveGameImage(nonce) {
     }
   };
   addEventListener('message', handoffListener);
-  for (const o of allowed) { try { opener.postMessage({ type: 'ss-card-ready', v: 1, nonce }, o); } catch (e) { /* 출처가 다르면 전달되지 않을 뿐 */ } }
-  setStatus($('fileStatus'), '', '', '게임에서 결과 화면을 받는 중…');
-  timer = setTimeout(() => {
-    if (finished) return;
-    stop();
-    events.info('I-09', '게임 결과 화면을 받지 못함', '20초 안에 전달되지 않아 기록 글자만 사용', '—');
-    setStatus($('fileStatus'), 'warn', '', '게임 결과 화면이 오지 않아 기록 글자만 썼습니다. 캡처해서 Ctrl+V로 붙여넣을 수 있습니다.');
-  }, 20000);
+  // 휴대폰(특히 iPhone)은 뒤로 간 게임 탭을 잠재워서 바로 답하지 못한다. 그래서 3분 동안 기다리며,
+  // 이 탭이 다시 보일 때(게임 탭에 갔다 돌아옴)와 몇 초마다 "준비됐다"를 다시 알린다. 게임은 첫 번째 것에만 답한다.
+  const ready = () => { if (finished || !opener || opener.closed) return; for (const o of allowed) { try { opener.postMessage({ type: 'ss-card-ready', v: 1, nonce }, o); } catch (e) { /* 출처가 다르면 전달되지 않을 뿐 */ } } };
+  const onVis = () => { if (document.visibilityState === 'visible') ready(); };
+  const deadline = Date.now() + 180000;
+  const tick = () => {
+    if (finished) { document.removeEventListener('visibilitychange', onVis); return; }
+    if (Date.now() < deadline) { ready(); timer = setTimeout(tick, 3000); return; }
+    stop(); document.removeEventListener('visibilitychange', onVis);
+    events.info('I-09', '게임 결과 화면을 받지 못함', '3분 안에 전달되지 않아 기록 글자만 사용', '—');
+    setStatus($('fileStatus'), 'warn', '', '게임 결과 화면이 오지 않아 기록 글자만 썼습니다. 캡처해서 Ctrl+V로 붙여넣거나 파일로 올릴 수 있습니다.');
+  };
+  document.addEventListener('visibilitychange', onVis);
+  ready();
+  setStatus($('fileStatus'), '', '', '게임에서 결과 화면을 받는 중… 휴대폰에서 그림이 안 오면 게임 탭으로 잠깐 돌아갔다가 다시 오세요.');
+  timer = setTimeout(tick, 3000);
 }
 
 // 이미 열려 있는 화면에서 주소만 바뀌는 경우(게임에서 같은 탭으로 다시 넘어옴)에도 받는다.

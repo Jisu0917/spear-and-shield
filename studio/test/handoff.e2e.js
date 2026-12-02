@@ -185,6 +185,61 @@ const record = (id, name, pass, detail = '') => { results.push(pass); console.lo
     lbl7.includes('128장') && info7.frames >= 128 && info7.secs >= 16 && info7b.frames >= 30 && info7b.frames < 40,
     `${lbl7} · 16초 GIF ${info7.frames}프레임 ${info7.secs}초 ${(buf7.length / 1048576).toFixed(1)}MB ${sec7}초 걸림 · 4초 GIF ${info7b.frames}프레임 ${(buf7b.length / 1048576).toFixed(2)}MB`);
 
+  // ── H8: 하이라이트가 상한(16MB)을 넘어도 정지 그림은 쓴다(하이라이트만 R-12로 버림) — 세로 화면 휴대폰에서 실제로 난 일 ──
+  const fakeGame = async (nonce, build, skipReady = 0) => {
+    const g = await ctx.newPage();
+    await g.goto(GAME + '/incident.html'); await g.waitForFunction(() => window.SSKit, null, { timeout: 30000 });
+    const [v] = await Promise.all([ctx.waitForEvent('page'), g.evaluate(([t, n, src, skip]) => {
+      window.w = window.open('https://jisu0917.github.io/spear-and-shield/#record=' + t + '&h=' + n, '_blank');
+      let seen = 0;
+      window.addEventListener('message', async ev => {
+        if (ev.source !== window.w || !ev.data || ev.data.type !== 'ss-card-ready') return;
+        if (seen++ < skip) return;                       // 잠든 탭처럼 처음 몇 번은 답하지 않는다
+        if (window.sent) return; window.sent = true;
+        const jpg = async col => { const c = new OffscreenCanvas(320, 180), x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, 320, 180); return (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer(); };
+        const msg = await (new Function('jpg', 'n', 'return (' + src + ')(jpg, n)'))(jpg, n);
+        window.w.postMessage(msg, 'https://jisu0917.github.io', [msg.image.bytes, ...(msg.highlight ? msg.highlight.frames : [])]);
+      });
+    }, [token, nonce, build.toString(), skipReady])]);
+    await v.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+    return { g, v };
+  };
+  const { v: v8 } = await fakeGame('OversizeNonce12345678901', async (jpg, n) => {
+    const frames = Array.from({ length: 41 }, () => new ArrayBuffer(400 * 1024));   // 41 × 400KB = 16.4MB
+    return { type: 'ss-card-handoff', v: 2, nonce: n, image: { mime: 'image/jpeg', bytes: await jpg('#0a0') }, highlight: { mime: 'image/jpeg', delay: 10, frames } };
+  });
+  const s8 = await waitFor(async () => { const st = await studioState(v8); return st.hasImage && st.events.some(e => e.startsWith('BLOCKED R-12') && e.includes('16MB')) ? st : null; }, 15000) || await studioState(v8);
+  record('H8', '하이라이트가 상한을 넘으면 하이라이트만 버리고(R-12) 결과 화면 그림은 배경으로 쓴다',
+    s8.hasImage && s8.events.some(e => e.startsWith('PASS I-08')) && s8.events.some(e => e.startsWith('BLOCKED R-12') && e.includes('16MB')),
+    (s8.events.find(e => e.startsWith('BLOCKED R-12') && e.includes('16MB')) || JSON.stringify({ img: s8.hasImage, ev: s8.events.slice(-4) })).slice(0, 200));
+
+  // ── H9: 게임 탭이 잠들어 첫 「준비」 신호에 답하지 못해도(휴대폰), 스튜디오가 다시 알려 결국 받는다 ──
+  const t9 = Date.now();
+  const { v: v9 } = await fakeGame('SleepyTabNonce1234567890', async (jpg, n) => ({ type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes: await jpg('#0a0') } }), 2);
+  const s9 = await waitFor(async () => { const st = await studioState(v9); return st.hasImage ? st : null; }, 20000) || await studioState(v9);
+  record('H9', '게임 탭이 처음 두 번의 「준비」 신호에 답하지 못해도 스튜디오가 다시 알려 그림을 받는다',
+    s9.hasImage && s9.events.some(e => e.startsWith('PASS I-08')), `받음 ${s9.hasImage} · ${((Date.now() - t9) / 1000).toFixed(1)}초`);
+
+  // ── H10: 세로 화면(휴대폰)에서 찍은 하이라이트도 긴 변 640px 안으로 줄여 보낸다(실제 게임 코드) ──
+  const game10 = await ctx.newPage(); game10.on('pageerror', e => gameErrs.push(String(e)));
+  await game10.goto(GAME + '/incident.html'); await game10.waitForFunction(() => window.SSKit, null, { timeout: 30000 });
+  await game10.evaluate(async () => {
+    SSKit.hl.reset({ keep: 140, w: 640, delay: 13 });
+    for (let k = 0; k < 6; k++) SSKit.hl.capture(() => { const c = document.createElement('canvas'); c.width = 1170; c.height = 2532; const g = c.getContext('2d'); g.fillStyle = `hsl(${k * 50},50%,40%)`; g.fillRect(0, 0, 1170, 2532); return c; });
+    const e = SSKit.log.add('ss_log_incident', { dur: 30, side: 'red', result: 'win', diff: 'easy', mode: 'story', label: '세로 화면', note: '' });
+    SSKit.snapshot(e.at, () => { const c = document.createElement('canvas'); c.width = 1170; c.height = 2532; c.getContext('2d').fillStyle = '#345'; c.getContext('2d').fillRect(0, 0, 1170, 2532); return c; });
+    SSKit.hl.freeze(e.at);
+  });
+  await game10.waitForTimeout(800);
+  await game10.click('#recBtn'); await game10.waitForTimeout(300);
+  const [st10] = await Promise.all([ctx.waitForEvent('page'), game10.click('#recCard')]);
+  await st10.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  const s10 = await waitFor(async () => { const st = await studioState(st10); return st.events.find(e => e.startsWith('PASS I-10') && e.includes('6장')) ? st : null; }, 20000) || await studioState(st10);
+  const ev10 = s10.events.find(e => e.startsWith('PASS I-10') && e.includes('6장')) || '';
+  const m10 = ev10.match(/(\d+)×(\d+)px/);
+  record('H10', '세로 화면 하이라이트는 긴 변 640px로 줄여 보낸다(결과 화면 그림과 함께 도착)',
+    s10.hasImage && !!m10 && Math.max(+m10[1], +m10[2]) === 640 && +m10[1] < +m10[2], (ev10 || JSON.stringify(s10.events.slice(-3))).slice(0, 200));
+
   record('H4', '게임 페이지 스크립트 오류 없음', gameErrs.length === 0, gameErrs.slice(0, 2).join(' | '));
   await browser.close();
   const ok = results.filter(Boolean).length;
