@@ -24,7 +24,6 @@
 | 카탈로그 연동 | `catalog/paths/*.yaml`의 경로(A~P3)를 골라 ATT&CK 번호·근본 원인·조치로 문구 채우기 |
 | 게임 연동 | 게임의 플레이 기록 창 → 「최근 기록으로 카드 만들기」 → 판정·문구 초안이 채워진 채 열림 |
 | 보안 이벤트 로그 | 모든 입력 판정을 `BLOCKED / PASS` + 규칙 ID + 사유 + 조치로 기록, JSON 내보내기 |
-| 카드 스타일 | **기본**(진영 색 띠) · **아테나 프레임**(청동 이중 틀 · 모서리 장식 · 아테나 인장 · 회로망 배경). 템플릿에 함께 저장 |
 | 사용법 | 오른쪽 위 **? 사용법** 버튼(또는 `?` 키) — 기능 설명, 테스트 파일 내려받기, 게임 기록 링크 시험 |
 
 ## 로컬 실행
@@ -49,7 +48,7 @@ node --test studio/test/*.test.mjs
 node studio/test/e2e.js --md
 ```
 
-첫째는 검증·공개 전 점검·GIF 인코더 단위 검사(37건, 의존성 없음 — GIF는 따로 쓴 디코더로 풀어 픽셀 단위로 비교), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(40건 — GIF는 브라우저 디코더로 모든 프레임을 풀어 가림 확인)다.
+첫째는 검증·공개 전 점검·GIF 인코더 단위 검사(37건, 의존성 없음 — GIF는 따로 쓴 디코더로 풀어 픽셀 단위로 비교), 둘째는 실제 브라우저(Playwright)로 화면을 조작하는 검사(39건 — GIF는 브라우저 디코더로 모든 프레임을 풀어 가림 확인)다.
 
 ## 위협 모델
 
@@ -104,7 +103,7 @@ node studio/test/e2e.js --md
 **대표 결함 (E12).** 편집기가 이미 열린 탭에서 주소의 `#record=` 값만 바뀌면 페이지가 다시 로드되지 않는다. 초판은 시작할 때 한 번만 주소를 읽었기 때문에 정상 기록은 무시됐고, 조작된 기록은 **검증도 로그도 없이 지나갔다**(탐지 공백). `hashchange`에서도 같은 검증 경로를 거치도록 고쳤다.
 수정 전 커밋 `ed1bd6e`(34/35) → 수정 커밋 `fix(studio): 열려 있는 화면에서 게임 기록 링크를 받지 못하던 문제 수정`(35/35).
 
-추가로 문구 배치만 따로 12,960가지 조합(카드 스타일 2 × 화면비 3 × 크기 3 × 문구 10종 × 보조 문구·태그·정렬·배지·위치)으로 돌려 카드 밖으로 나가거나 경고 없이 글자가 사라지는 경우가 0건임을 확인했다.
+추가로 문구 배치만 따로 6,480가지 조합(화면비 3 × 크기 3 × 문구 10종 × 보조 문구·태그·정렬·배지·위치)으로 돌려 카드 밖으로 나가거나 경고 없이 글자가 사라지는 경우가 0건임을 확인했다.
 
 ## 완성 이미지 3장과 사용 권한
 
@@ -113,12 +112,10 @@ node studio/test/e2e.js --md
 | [`gallery/01-breach-1x1.png`](gallery/01-breach-1x1.png) | 1:1 · BREACH | 사건 조사실 「첫 모의 침투」 터미널 화면 (가림 2곳) | 본인 제작 — 직접 만든 게임 「창과 방패」의 화면 캡처 |
 | [`gallery/02-blocked-4x5.png`](gallery/02-blocked-4x5.png) | 4:5 · BLOCKED | 전투 아레나 방패 진영 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
 | [`gallery/03-trapped-9x16.png`](gallery/03-trapped-9x16.png) | 9:16 · TRAPPED | 전투 아레나 창 진영 정찰 결과 화면 | 본인 제작 화면 캡처 · 화면 속 3D 모델은 KayKit(Kay Lousberg) **CC0** |
-| [`gallery/04-athena-4x5.png`](gallery/04-athena-4x5.png) | 4:5 · BLOCKED · 아테나 프레임 | 회로망 배경 + 아테나 인장 (그림 업로드 없음) | 본인 프롬프트로 ChatGPT(OpenAI)가 생성한 이미지(`assets/athena-network.webp` · `athena-seal.webp`), 본인 사이트 0xathena에서 사용 중 — 아래 출처 참고 |
-| [`gallery/05-replay-duel.gif`](gallery/05-replay-duel.gif) | GIF 540px · 공방 전환 · 아테나 프레임 | 사건 조사실 터미널 화면 (가림 2곳, 모든 프레임) | 본인 제작 게임 캡처 + 위 아테나 이미지 출처와 같음 |
+| [`gallery/04-replay-duel.gif`](gallery/04-replay-duel.gif) | GIF 540px · 공방 전환 | 사건 조사실 터미널 화면 (가림 2곳, 모든 프레임) | 본인 제작 — 직접 만든 게임 「창과 방패」의 화면 캡처 |
 
 - 화면에 보이는 주소(10.66.x.x)·계정은 게임이 만들어 낸 가상의 값이다. 실제 시스템·개인 정보는 없다.
 - 전투 아레나의 3D 모델 출처: KayKit Adventurers Character Pack 1.0 · KayKit Medieval Hexagon Pack 1.0 — Kay Lousberg (<https://www.kaylousberg.com>), CC0 ([GAME-DESIGN.md](../docs/GAME-DESIGN.md) G-11).
-- 아테나 인장 · 부엉이 회로망(`assets/athena-seal.webp` · `athena-network.webp`): **본인이 프롬프트를 작성하고 ChatGPT(OpenAI)가 생성한 이미지**다. 본인 자기소개 사이트 [0xathena](https://github.com/Jisu0917/0xathena)에서 쓰는 파일을 그대로 가져왔다(커밋 `9460622` 기준). 편집기 화면 장식에 쓰이고, **아테나 프레임** 스타일을 고르면 저장되는 카드에도 들어간다.
 - 카드 글꼴: Black Han Sans · IBM Plex Sans KR · IBM Plex Mono — SIL OFL 1.1 ([`fonts/`](fonts/)의 라이선스 파일).
 - 세 장은 `node studio/tools/make-gallery.js <캡처 폴더>`로 실제 편집기 화면을 조작해 만들었다.
 

@@ -5,7 +5,7 @@ import {
   LIMITS, RATIOS, inspectImage, scanMetadata, parseTemplateFile, buildTemplateFile,
   validateRedaction, decodeRecord, recordToDraft, toHex
 } from './validate.js';
-import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, FRAMES, ZOOM_MIN, ZOOM_MAX } from './render.js';
+import { renderCard, SIDE_COLOR, FONT_DISPLAY, FONT_BODY, FONT_MONO, ZOOM_MIN, ZOOM_MAX } from './render.js';
 import { events, templates, draft } from './store.js';
 import { scanFields, blocking, summarize } from './dlp.js';
 import { planFrames, renderFrames, SCENES } from './replay.js';
@@ -28,17 +28,12 @@ let view = { zoom: 1, cx: 0.5, cy: 0.5 };   // 그림 확대 배율 · 카드 �
 const resetView = () => { view = { zoom: 1, cx: 0.5, cy: 0.5 }; };
 let currentTplId = null;
 let catalog = [];
-// 아테나 프레임에 쓰는 그림(인장 · 회로망). 이 폴더 안의 파일이라 캔버스가 오염되지 않는다.
-const frameAssets = {};
-const assetsReady = Promise.all(Object.entries({ seal: 'assets/athena-seal.webp', network: 'assets/athena-network.webp' }).map(async ([k, url]) => {
-  try { frameAssets[k] = await createImageBitmap(await (await fetch(url)).blob()); } catch (e) { /* 없으면 그림 없이 틀만 그린다 */ }
-})).then(() => render());
 
 // ───────── 렌더 ─────────
 let raf = 0;
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderNow(); }); }
 function renderNow() {
-  layout = renderCard(canvas, S, { image, view, pending, assets: frameAssets });
+  layout = renderCard(canvas, S, { image, view, pending });
   const [w, h] = RATIOS[S.ratio];
   $('sizeLabel').textContent = `저장 크기 ${w}×${h}px`;
   const warn = $('fitWarn');
@@ -94,7 +89,6 @@ function syncUI() {
   $('xOut').textContent = Math.round(S.x * 100) + '%'; $('yOut').textContent = Math.round(S.y * 100) + '%';
   $('textCount').textContent = `${S.text.length}/600자`;
   for (const b of $('ratioSeg').children) b.setAttribute('aria-pressed', String(b.dataset.ratio === S.ratio));
-  for (const b of $('frameSeg').children) b.setAttribute('aria-pressed', String(b.dataset.frame === S.frame));
   for (const b of $('swatches').children) b.setAttribute('aria-pressed', String(b.dataset.color.toLowerCase() === S.color.toLowerCase()));
   syncRedactUI();
 }
@@ -141,10 +135,6 @@ for (const c of ['#f1ede4', '#ffffff', '#f2b33d', '#e8553f', '#4fb3e8', '#6fd49a
   b.addEventListener('click', () => { S.color = c; syncUI(); changed(); });
   $('swatches').append(b);
 }
-$('frameSeg').addEventListener('click', e => {
-  const f = e.target.dataset && e.target.dataset.frame;
-  if (f && FRAMES.includes(f)) { S.frame = f; syncUI(); changed(); }
-});
 $('ratioSeg').addEventListener('click', e => {
   const r = e.target.dataset && e.target.dataset.ratio;
   if (r && Object.hasOwn(RATIOS, r)) { S.ratio = r; syncUI(); changed(); }
@@ -328,7 +318,7 @@ async function preflight(fields, purpose) {
 async function exportCard(format) {
   const check = await preflight(cardFields(), `${format} 저장`);
   if (!check.ok) { setStatus($('exportStatus'), 'warn', '저장하지 않았습니다', '공개 전 점검에서 멈췄습니다. 표시된 칸을 고친 뒤 다시 저장하세요.'); return; }
-  await ensureFonts(); await assetsReady;
+  await ensureFonts();
   pending = null; renderNow();
   const type = format === 'JPEG' ? 'image/jpeg' : 'image/png';
   const blob = await new Promise(res => canvas.toBlob(res, type, 0.92));
@@ -336,7 +326,7 @@ async function exportCard(format) {
   if (!blob) { setStatus(status, 'err', '저장하지 못했습니다', '브라우저가 이미지를 만들지 못했습니다. 다시 시도해 주세요.'); return; }
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const meta = scanMetadata(bytes), hash = await sha256(bytes);
-  const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}${S.frame === 'athena' ? '-athena' : ''}-${stamp()}.${format === 'JPEG' ? 'jpg' : 'png'}`;
+  const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}-${stamp()}.${format === 'JPEG' ? 'jpg' : 'png'}`;
   lastExport = { name, format, width: canvas.width, height: canvas.height, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now() };
   downloadBlob(blob, name);
   setStatus(status, meta.count ? 'err' : 'ok', `저장했습니다 — ${name}`,
@@ -363,23 +353,23 @@ async function exportGif() {
   const check = await preflight(cardFields(), 'GIF 저장');
   const status = $('exportStatus'), btn = $('dlGif');
   if (!check.ok) { setStatus(status, 'warn', '저장하지 않았습니다', '공개 전 점검에서 멈췄습니다. 표시된 칸을 고친 뒤 다시 저장하세요.'); return; }
-  await ensureFonts(); await assetsReady;
+  await ensureFonts();
   btn.disabled = true; btn.textContent = '만드는 중…';
   setStatus(status, '', '', `「${SCENES[scene]}」 GIF를 만드는 중입니다…`);
   try {
     await new Promise(r => requestAnimationFrame(() => r()));
     const plan = planFrames({ ...S, redactions: S.redactions.slice() }, scene);
-    const { frames, width: w, height: h } = renderFrames(plan, { image, view, assets: frameAssets, width });
+    const { frames, width: w, height: h } = renderFrames(plan, { image, view, width });
     let out;
     try { out = await encodeInWorker(frames, w, h); }
     catch (e) {                                        // Worker를 못 쓰는 환경이면 화면 스레드에서 만든다
-      const again = renderFrames(plan, { image, view, assets: frameAssets, width });
+      const again = renderFrames(plan, { image, view, width });
       out = encodeGif(again.frames, w, h);
     }
     const bytes = out.bytes instanceof Uint8Array ? out.bytes : new Uint8Array(out.bytes);
     const info = gifInfo(bytes), meta = scanMetadata(bytes), hash = await sha256(bytes);
     if (!info || info.frames < 2) throw new Error('만든 GIF를 다시 읽지 못했습니다');
-    const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}${S.frame === 'athena' ? '-athena' : ''}-${scene}-${stamp()}.gif`;
+    const name = `ss-card-${S.ratio.replace(':', 'x')}-${S.verdict.toLowerCase()}-${scene}-${stamp()}.gif`;
     const secs = (info.delays.reduce((a, b) => a + b, 0) / 100).toFixed(1);
     lastExport = { name, format: 'GIF', width: w, height: h, bytes: bytes.length, sha256: hash, metadataCount: meta.count, at: Date.now(), frames: info.frames };
     downloadBlob(new Blob([bytes], { type: 'image/gif' }), name);
@@ -420,13 +410,13 @@ $('evExport').addEventListener('click', () => {
     output: { name: lastExport.name, format: lastExport.format, width: lastExport.width, height: lastExport.height, bytes: lastExport.bytes, sha256: lastExport.sha256, metadataCount: lastExport.metadataCount, ...(lastExport.frames ? { frames: lastExport.frames } : {}) },
     redactions: S.redactions.length,
     imageView: image ? { zoom: Math.round(view.zoom * 100) / 100, centerX: Math.round(view.cx * 1000) / 1000, centerY: Math.round(view.cy * 1000) / 1000 } : null,
-    card: { ratio: S.ratio, side: S.side, verdict: S.verdict, frame: S.frame }
+    card: { ratio: S.ratio, side: S.side, verdict: S.verdict }
   };
   downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), lastExport.name.replace(/\.(png|jpg|gif)$/, '') + '.evidence.json');
 });
 
 // ───────── 템플릿 CRUD ─────────
-const tplFields = name => ({ name, ratio: S.ratio, side: S.side, verdict: S.verdict, tag: S.tag, text: S.text, note: S.note, x: S.x, y: S.y, size: S.size, color: S.color, align: S.align, dim: S.dim, frame: S.frame });
+const tplFields = name => ({ name, ratio: S.ratio, side: S.side, verdict: S.verdict, tag: S.tag, text: S.text, note: S.note, x: S.x, y: S.y, size: S.size, color: S.color, align: S.align, dim: S.dim });
 function applyTemplate(t) {
   const { id, name, updatedAt, ...fields } = t;
   Object.assign(S, fields); currentTplId = id; $('tplName').value = name;
@@ -440,7 +430,7 @@ function renderTemplates() {
   if (!list.length) { ul.append(el('li', 'empty', '저장된 템플릿이 없습니다. 위에서 새로 저장하거나 기본 팩을 넣어 보세요.')); return; }
   for (const t of [...list].sort((a, b) => b.updatedAt - a.updatedAt)) {
     const li = el('li', t.id === currentTplId ? 'current' : ''); li.dataset.id = t.id; li.style.setProperty('--c', SIDE_COLOR[t.side]);
-    li.append(el('span', 'nm', t.name), el('span', 'meta', `${t.ratio} · ${t.verdict}${t.frame === 'athena' ? ' · 아테나' : ''} · 수정 ${clock(t.updatedAt)}`));
+    li.append(el('span', 'nm', t.name), el('span', 'meta', `${t.ratio} · ${t.verdict} · 수정 ${clock(t.updatedAt)}`));
     const row = el('div', 'btnrow');
     const mk = (label, act, cls = 'btn') => { const b = el('button', cls, label); b.type = 'button'; b.dataset.act = act; return b; };
     row.append(mk('불러오기', 'load'), mk('현재 설정으로 수정', 'update'), mk('삭제', 'delete', 'btn ghost'));

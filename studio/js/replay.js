@@ -41,14 +41,14 @@ export function planFrames(S, scene) {
  * 장면 목록을 실제 픽셀로 그린다. 카드는 원래 크기(예: 1080×1350)로 그린 뒤 width에 맞게 줄인다.
  * @returns {{frames: {data: Uint8ClampedArray, delay: number}[], width: number, height: number}}
  */
-export function renderFrames(plan, { image, view, assets, width }) {
+export function renderFrames(plan, { image, view, width }) {
   const [W, H] = RATIOS[plan[0].state.ratio] || RATIOS['1:1'];
   const outW = width, outH = Math.round((H * width) / W);
   const big = new OffscreenCanvas(W, H), small = new OffscreenCanvas(outW, outH), g = small.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   const frames = [];
   for (const f of plan) {
-    renderCard(big, f.state, { image, view, assets, anim: f.anim });
+    renderCard(big, f.state, { image, view, anim: f.anim });
     g.clearRect(0, 0, outW, outH); g.drawImage(big, 0, 0, outW, outH);
     frames.push({ data: g.getImageData(0, 0, outW, outH).data, delay: f.delay });
   }
