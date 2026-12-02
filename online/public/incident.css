@@ -166,6 +166,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .mcard b{display:flex;justify-content:space-between;font-size:14.5px} .mcard small{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.45}
 .mcard .lv{font-size:11px;color:var(--honey);font-weight:700;white-space:nowrap}
 .mcard.rnd{border-style:dashed}
+.resume{margin:-4px 0 14px;border:1.5px solid var(--ok);border-radius:12px;padding:11px 14px;background:rgba(111,212,154,.08);display:flex;align-items:center;gap:12px;flex-wrap:wrap;animation:pop .25s ease-out} .resume[hidden]{display:none}
+.resume .rs-info{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px} .resume .rs-info b{font-size:14px;color:var(--ink)} .resume .rs-info span{font-size:12.5px;color:var(--ink);overflow-wrap:anywhere} .resume .rs-info small{font-size:11.5px;color:var(--muted)}
+.resume .rs-btns{display:flex;gap:8px;flex-wrap:wrap}
+.savenote{margin:12px 0 0;font-size:11.5px;color:var(--muted);line-height:1.6} .linkbtn{border:0;background:none;padding:0 2px;color:var(--muted);font-size:11.5px;text-decoration:underline;cursor:pointer} .linkbtn:hover{color:var(--ink)}
 .lobbyfoot{margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap} .lobbyfoot .lf{display:flex;gap:8px;flex-wrap:wrap}
 /* 도전장 */
 .fpanel{max-width:720px}

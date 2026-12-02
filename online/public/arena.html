@@ -115,6 +115,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ldt{font-size:13px;color:var(--muted)}
 #title{background:radial-gradient(ellipse at 50% 38%,rgba(14,19,28,.1),rgba(14,19,28,.9) 72%)}
 .tsub{margin:0;font-size:clamp(14px,2.4vw,17px);color:var(--muted);letter-spacing:.14em;text-align:center}
+.campres{display:flex;justify-content:center;max-width:100%}.campres[hidden]{display:none}
+.campres button{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:100%;border:1.5px solid var(--ok);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 18px;font-size:14px;font-weight:800;backdrop-filter:blur(6px)}
+.campres button small{font-weight:600;color:var(--honey);font-size:12px}
+.savenote{margin:0;font-size:12px;color:var(--ink);text-align:center;line-height:1.5;max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 14px;backdrop-filter:blur(6px)}
+.linkbtn{border:0;background:none;padding:0 2px;color:var(--ink);font-size:12px;text-decoration:underline;cursor:pointer}.linkbtn[hidden]{display:none}
 .startbig{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:400;font-size:clamp(22px,3.6vw,30px);
   color:var(--night);background:linear-gradient(100deg,var(--red),var(--honey));border:0;border-radius:16px;padding:16px 38px;
   box-shadow:0 10px 36px rgba(232,85,63,.45);transition:transform .15s,box-shadow .15s}
@@ -407,6 +412,8 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
+  <div class="campres" id="campRes" hidden></div>
+  <p class="savenote">💾 이 브라우저에 자동 저장: 캠페인 진행(라운드·별) · 자유 대전 난이도 · 도감 <button class="linkbtn" id="campDel" type="button" hidden>캠페인 저장 삭제</button></p>
   <div class="teams">
     <button class="team r" id="pickRed" type="button" aria-label="레드 팀 창으로 플레이">
       <span class="crest" data-i="spear"></span>
@@ -1445,7 +1452,7 @@ function showEnd(){
   const st=[['clock',R_.mttd==null?'—':R_.mttd.toFixed(0)+'s','MTTD',HEX.honey],['bell',S.alarms,'경보',HEX.honey],['drop',S.decoyHits,'미끼 적중',HEX.honey],['search',S.evaded,'미끼 간파',HEX.red],['flag',Math.floor(S.t)+'s','경기 시간',HEX.muted]];
   $('#endStats').innerHTML=st.map(s=>'<div class="st">'+svg(s[0],s[3])+'<b>'+s[1]+'</b><small>'+s[2]+'</small></div>').join('');
   $('#report').innerHTML=(nw.length?'<section class="rc wide" style="border-color:var(--honey)"><h3>'+svg('book',HEX.honey)+'도감에 새로 발견 '+nw.length+'개</h3><div class="loot"><div class="p">'+nw.map(it=>it.name).join(' · ')+' — 도감에서 확인하세요.</div></div></section>':'')+R_.html;
-  if(CAMP){CAMP.stars[CAMP.round-1]=win?1:0;
+  if(CAMP){CAMP.stars[CAMP.round-1]=win?1:0;campSave(CAMP.round<6?{round:CAMP.round+1,side:CAMP.side,stars:CAMP.stars}:null);
     $('#campbar').hidden=false;
     $('#campbar').innerHTML='<span>캠페인 · 라운드 '+CAMP.round+'/6</span><span class="cs">'+CAMPAIGN.map((_,i)=>svg('star',i<=CAMP.round-1?(CAMP.stars[i]?HEX.honey:HEX.muted):'rgba(255,255,255,.12)')).join('')+'</span>';
     if(CAMP.round<6){$('#again').innerHTML=svg('flag')+'다음 라운드 ▶';$('#swap').innerHTML=svg('replay')+'이 라운드 다시';$('#home').innerHTML=svg('home')+'캠페인 나가기';}
@@ -2212,7 +2219,7 @@ function renderQuiz(){
 }
 
 // 테마 선택 제거 — 전장은 라운드마다 랜덤. 선택 화면 복귀 시 통찰 토큰만 갱신.
-function buildThemes(){if(typeof refreshInsight==='function')refreshInsight();}
+function buildThemes(){if(typeof refreshInsight==='function')refreshInsight();if(typeof renderCampResume==='function')renderCampResume();}
 const fsEl=document.documentElement;
 function fsActive(){return document.fullscreenElement||document.webkitFullscreenElement;}
 function enterFS(){try{localStorage.setItem('ss_fs','1');}catch(e){}try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r&&!fsActive())r.call(fsEl).catch(()=>{});}catch(e){}}
@@ -2256,7 +2263,18 @@ function spendInsight(team){const n=insightCount();if(n<=0)return;
 document.querySelectorAll('#modeseg button').forEach(btn=>btn.addEventListener('click',()=>{GAMEMODE=btn.dataset.m;document.querySelectorAll('#modeseg button').forEach(b=>b.setAttribute('aria-pressed',b===btn?'true':'false'));syncModeUI();}));
 document.querySelectorAll('#diffseg button').forEach(btn=>btn.addEventListener('click',()=>{FREE_DIFF=+btn.dataset.d;try{localStorage.setItem('ss_diff',FREE_DIFF);}catch(e){}applyDiffUI();sfx('click');}));
 syncModeUI();
-function pickSide(team){if(GAMEMODE==='camp'){CAMP={round:1,side:team,stars:[]};showBrief();}else{CAMP=null;start(team);}}
+// 캠페인 진행 저장(라운드 단위) — 손상된 값은 지우고 저장 없음으로 시작
+const CAMP_SAVE='ss_camp';
+function campLoad(){let raw;try{raw=localStorage.getItem(CAMP_SAVE);}catch(e){return null;}if(raw===null)return null;
+  try{const c=JSON.parse(raw);if(c&&typeof c==='object'&&Number.isInteger(c.round)&&c.round>=1&&c.round<=6&&(c.side==='red'||c.side==='blue')&&Array.isArray(c.stars)&&c.stars.length<=6&&c.stars.every(s=>s===0||s===1||s===null))return{round:c.round,side:c.side,stars:c.stars.map(s=>s?1:0)};}catch(e){}
+  try{localStorage.removeItem(CAMP_SAVE);}catch(e){}return null;}
+function campSave(c){try{if(c)localStorage.setItem(CAMP_SAVE,JSON.stringify({round:c.round,side:c.side,stars:c.stars.slice(0,6).map(s=>s?1:0)}));else localStorage.removeItem(CAMP_SAVE);}catch(e){}}
+function renderCampResume(){const el=$('#campRes'),c=campLoad();$('#campDel').hidden=!c;if(!c){el.hidden=true;el.innerHTML='';return;}
+  const won=c.stars.filter(x=>x).length;
+  el.innerHTML='<button type="button" id="campGo">⏯ 캠페인 이어하기 · 라운드 '+c.round+'/6 · '+(c.side==='red'?'창(공격)':'방패(방어)')+' <small>★ '+won+'개 획득</small></button>';el.hidden=false;
+  $('#campGo').onclick=()=>{const s=campLoad();if(!s){renderCampResume();return;}GAMEMODE='camp';document.querySelectorAll('#modeseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==='camp'?'true':'false'));syncModeUI();CAMP=s;sfx('click');showBrief();};}
+$('#campDel').addEventListener('click',()=>{if(!confirm('저장된 캠페인 진행을 지울까요?'))return;campSave(null);renderCampResume();});
+function pickSide(team){if(GAMEMODE==='camp'){const s=campLoad();if(s&&!confirm('진행 중인 캠페인(라운드 '+s.round+'/6)이 있어요. 지우고 라운드 1부터 새로 시작할까요?'))return;CAMP={round:1,side:team,stars:[]};showBrief();}else{CAMP=null;start(team);}}
 $('#pickRed').addEventListener('click',()=>pickSide('red'));
 $('#pickBlue').addEventListener('click',()=>pickSide('blue'));
 function showBrief(){const c=CAMPAIGN[CAMP.round-1],rf=ROUND_FOCUS[c.foc];const side=CAMP.side==='red'?'창(공격)':'방패(방어)';
@@ -2267,10 +2285,10 @@ function showBrief(){const c=CAMPAIGN[CAMP.round-1],rf=ROUND_FOCUS[c.foc];const 
     '<div class="obj">'+svg('flag',CAMP.side==='red'?HEX.red:HEX.blue)+'<span>'+c.obj+'</span></div>'+
     '<div class="desc">'+c.desc+'</div>'+
     '<div class="bbtns"><button class="startbig" id="briefGo" type="button">'+svg('flag')+'라운드 '+CAMP.round+' 시작</button><button class="btn" id="briefQuit" type="button">'+svg('home')+'나가기</button></div></div>';
-  $('#brief').hidden=false;$('#select').hidden=true;$('#end').hidden=true;$('#title').hidden=true;MODE='brief';
+  $('#brief').hidden=false;$('#select').hidden=true;$('#end').hidden=true;$('#title').hidden=true;MODE='brief';campSave(CAMP);
   $('#briefGo').onclick=()=>start(CAMP.side);$('#briefQuit').onclick=()=>{CAMP=null;$('#brief').hidden=true;$('#select').hidden=false;buildThemes();MODE='select';};
 }
-function showCampSummary(){const cleared=CAMP.stars.filter(x=>x).length;
+function showCampSummary(){campSave(null);const cleared=CAMP.stars.filter(x=>x).length;
   $('#brief').innerHTML='<div class="bcard" style="align-items:center;text-align:center"><div class="rnum">'+svg('medal',HEX.honey)+' 캠페인 완료</div>'+
     '<div class="bstars">'+CAMPAIGN.map((_,i)=>'<i>'+svg('star',CAMP.stars[i]?'var(--honey)':'var(--line)')+'</i>').join('')+'</div>'+
     '<div class="desc">6개 라운드 중 <b style="color:var(--honey)">'+cleared+'개</b> 클리어. 패스워드·웹 취약점·SQL·권한 상승·파일 공유·종합까지 강의 전 범위를 한 번 돌았어요.</div>'+

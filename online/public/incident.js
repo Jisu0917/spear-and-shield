@@ -9,8 +9,28 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 
 /* ───────── 저장 / 보상 ───────── */
 const SAVE = 'ss_incident';
-const G = Object.assign({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0, cleared: {}, diff: 'normal' }, (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) { return {}; } })());
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const G_DEFAULT = () => ({ items: {}, codex: {}, ach: {}, tokens: 0, medals: 0, cleared: {}, diff: 'normal' });
+let saveRecovered = false;
+function loadG() { // 손상된 저장값은 항목별로 버리고 기본값으로 채운다
+  const g = G_DEFAULT(); let raw = null;
+  try { raw = localStorage.getItem(SAVE); } catch (e) { return g; }
+  if (raw === null || raw === '') return g;
+  let s; try { s = JSON.parse(raw); } catch (e) { s = null; }
+  if (!isObj(s)) { saveRecovered = true; return g; }
+  const bad = () => { saveRecovered = true; };
+  ['items', 'codex', 'ach', 'cleared'].forEach(k => { if (k in s) { if (isObj(s[k])) g[k] = s[k]; else bad(); } });
+  ['tokens', 'medals', 'ops'].forEach(k => { if (k in s) { if (Number.isFinite(s[k]) && s[k] >= 0) g[k] = Math.floor(s[k]); else bad(); } });
+  if ('diff' in s) { if (['easy', 'normal', 'hard'].includes(s.diff)) g.diff = s.diff; else bad(); }
+  if ('daily' in s) { if (isObj(s.daily) && typeof s.daily.last === 'string' && Number.isFinite(s.daily.streak)) g.daily = { last: s.daily.last, streak: s.daily.streak }; else bad(); }
+  if (s.annDismissed === true) g.annDismissed = true;
+  return g;
+}
+const G = loadG();
 function persist() { try { localStorage.setItem(SAVE, JSON.stringify(G)); localStorage.setItem('ss_insight', String(G.tokens || 0)); } catch (e) {} }
+function resetSaveData() {
+  Object.keys(G).forEach(k => delete G[k]); Object.assign(G, G_DEFAULT()); persist(); clearRun();
+}
 const ITEMS = {
   keyring: { ic: '🗝️', nm: '탈취한 열쇠고리', ds: '창 작전으로 flag를 열었다' },
   lens: { ic: '🔍', nm: '탐문의 렌즈', ds: '힌트 없이 해결했다' },
@@ -971,7 +991,7 @@ function toggleFS() { try { if (document.fullscreenElement) { document.exitFulls
 
 /* ───────── 공통 UI ───────── */
 let toastT; function toast(msg, bad) { const e = byId('toast'); e.textContent = msg; e.className = 'toast' + (bad ? ' bad' : ''); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, Math.min(6000, 2200 + msg.length * 45)); }
-function renderHud() { byId('hud').innerHTML = `<span>⚡ 통찰 ${G.tokens}</span><span>🎖️ 훈장 ${G.medals}</span><span>📖 ${Object.keys(G.codex).length}/${Object.keys(CODEX).length}</span>`; }
+function renderHud() { byId('hud').innerHTML = `<span>⚡ 통찰 ${G.tokens}</span><span>🎖️ 훈장 ${G.medals}</span><span>📖 ${Object.keys(G.codex).filter(id => CODEX[id]).length}/${Object.keys(CODEX).length}</span>`; }
 function confetti() { const b = byId('confetti'); b.hidden = false; b.innerHTML = ''; const c = ['#f2b33d', '#6fd49a', '#4fb3e8', '#e8553f', '#f1ede4']; for (let i = 0; i < 44; i++) { const p = document.createElement('i'); p.style.left = Math.random() * 100 + 'vw'; p.style.background = c[i % 5]; p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; p.style.animationDelay = (Math.random() * .5) + 's'; b.appendChild(p); } setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 3600); }
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { byId(b.dataset.close).hidden = true; syncDock(); }));
 
@@ -992,7 +1012,7 @@ function renderAnnounce() {
   el.querySelector('.ann-x').onclick = () => { el.hidden = true; G.annDismissed = true; persist(); };
 }
 function renderLobby() {
-  renderAnnounce();
+  renderAnnounce(); renderResume();
   const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
   const streak = G.daily && G.daily.streak, t = today();
   const rnd = (side, open, k, title, tag, d) => `<button class="mcard rnd" data-${side} data-k="${k}" ${open ? '' : 'disabled'}><b>${title} <span class="lv">${tag}</span></b><small>${open ? d : '🔒 ' + (side === 'rside' ? '「열린 메모」' : '「관제탑 첫 근무」') + '를 먼저 해결하면 열려요'}</small></button>`;
@@ -1043,10 +1063,14 @@ function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'
 function beginMission() {
   const m = pending; if (!m) return; pending = null; byId('brief').hidden = true;
   M = { def: m, hintI: 0, usedHint: false, hintGoal: -1, hintStage: 0, diff: DIFFS[G.diff] || DIFFS.normal, t0: Date.now(), errs: 0 };
+  missionChrome(m); SFX.go();
+  if (m.side === 'red') startRed(m); else startBlue(m);
+  saveRun();
+}
+function missionChrome(m) {
   syncChips();
   byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + (m.random ? '' : ` · LV.${m.lvl}`);
-  byId('mhud').hidden = false; byId('dock').hidden = false; resetWins(); SFX.go();
-  if (m.side === 'red') startRed(m); else startBlue(m);
+  byId('mhud').hidden = false; byId('dock').hidden = false; resetWins();
 }
 byId('bGo').addEventListener('click', beginMission);
 byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
@@ -1070,7 +1094,7 @@ function updateGuide() { // 쉬움 모드: 지금 할 일을 HUD에 항상 띄�
   const arr = (M.def.hints && M.def.hints[curKey()]) || []; if (!arr.length) { el.hidden = true; return; }
   el.innerHTML = `<b>🧭 다음 할 일</b> ${esc(arr[0].d)}`; el.hidden = false;
 }
-byId('quitBtn').addEventListener('click', () => { if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: PVP.side === 'red' ? 'blue' : 'red' }); pvpEnd(); } openLobby(); });
+byId('quitBtn').addEventListener('click', () => { if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: PVP.side === 'red' ? 'blue' : 'red' }); pvpEnd(); } else clearRun(); openLobby(); });
 function setMeter(v) { byId('meterFill').style.width = v + '%'; byId('meterNum').textContent = Math.round(v) + '%'; }
 function renderGoals(names, cur) { byId('goals').innerHTML = names.map((g, i) => `<li class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${i < cur ? '✓' : i === cur ? '▶' : '□'} ${esc(g)}</li>`).join(''); }
 function pressure(v) { // 게이지가 높아지면 붉은 비네트 + 심장 박동
@@ -1199,7 +1223,7 @@ function startRed(m) {
   if (m.extPhase) {
     M.phase = 'ext'; M.user = 'kali'; M.pwd = '/home/kali'; M.ustack = [];
     M.fs = { t: 'd', own: 'root', children: { home: D({ kali: { t: 'd', own: 'kali', children: { 'mission.txt': F('kali', 'all', m.extPhase.missionNote) } } }) } };
-    M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports; M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
+    M.targetIP = m.extPhase.ip; M.targetWeb = m.extPhase.webPages; M.targetPorts = m.extPhase.ports.map(p => Object.assign({}, p)); M.sshUser = m.extPhase.sshUser; M.sshPw = m.extPhase.sshPw; M.nmapDone = false; M.enumDone = false;
     M.attackPath = m.extPhase.attackPath || 'web_recon'; M.niktoFinds = m.extPhase.niktoFinds; M.gobusterFinds = m.extPhase.gobusterFinds; M.niktoDone = false; M.gobusterDone = false;
     M.hashFile = m.extPhase.hashFile; M.crackedHash = m.extPhase.crackedHash;
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
@@ -1224,7 +1248,7 @@ function startRed(m) {
   if (PVP.on) { pvpUpdateOpp(); toast('⚔️ 대전 시작! 상대 방패보다 먼저 flag를 열어야 해요'); }
   else toast(m.extPhase ? '🔭 공격 머신에서 정찰을 시작하세요' : '📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
 }
-function redTick() { if (!M || M.won || M.lost) return; const r = PVP.on ? M.rate * .05 : M.rate * .1; M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); }
+function redTick() { if (!M || M.won || M.lost) return; const r = PVP.on ? M.rate * .05 : M.rate * .1; M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); else autoSave(); }
 function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
 function redGoal(i) {
   if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal);
@@ -1233,6 +1257,7 @@ function redGoal(i) {
   if (i < goalN() - 1) toast('🔓 ' + G[i] + ' — 추적도 -' + Math.round(prev - M.trace) + '%'); updateGuide(); byId('hintBox').hidden = true;
   if (M.net) updateNet();
   if (PVP.on && PVP.side === 'red') pvpSend({ t: 'pvp', k: 'goal', g: i });
+  saveRun();
 }
 function resolve(path) { // 절대경로 노드 반환
   const parts = (path === '/' ? [] : path.replace(/^\//, '').split('/')); let n = M.fs;
@@ -1396,6 +1421,7 @@ function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += promptHtml() + ' ' + esc(cmd) + '\n';
   if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
+  saveRun();
 }
 function makeNode(c, arg, dir) { // touch / mkdir
   if (!arg) return tprint(`${c}: 이름을 적어주세요 (예: ${c} ${dir ? 'work' : 'memo.txt'})`, 'e');
@@ -2425,7 +2451,7 @@ byId('chips').addEventListener('click', e => { const b = e.target.closest('butto
 byId('tout').addEventListener('click', () => { if (!String(getSelection())) byId('tin').focus(); });
 function redStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
 function winRed() {
-  stopTimer(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
+  stopTimer(); if (!PVP.on) clearRun(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
   tprint('🏴 flag 획득! 보석을 손에 넣었어요.', 'g');
   if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: 'red' }); finishMission('🏴', 'flag 획득!', '상대 방패보다 먼저 보석을 열었어요!', [], null, false, redStats()); pvpEnd(); return; }
   const drops = [], rnd = M.def.random;
@@ -2456,7 +2482,7 @@ function askRootCause(me, drops, finish) { // "왜 root가 됐나?" — 행동�
   byId('concept').hidden = false;
 }
 function loseRed() {
-  M.lost = true; stopTimer(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
+  M.lost = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); tprint('🚨 연결이 끊겼습니다 — 방패가 흔적을 따라왔어요.', 'e');
   if (PVP.on) { pvpEnd(); finishMission('🚨', '발각!', '상대 방패에게 발각됐어요!', [], null, true, redStats()); return; }
   const h0 = M.def.hints && M.def.hints[0]; const loseHint = Array.isArray(h0) && h0[0] ? h0[0].d : (typeof h0 === 'string' ? h0 : null);
   finishMission('🚨', '발각!', '추적도가 가득 찼어요. 더 조용하고 빠르게 다시 도전!', [], loseHint, true, redStats(), '다음엔');
@@ -2475,7 +2501,7 @@ function startBlue(m) {
   byId('slog').innerHTML = ''; byId('sioc').hidden = true; byId('siocList').innerHTML = '';
   byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
   byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
-  initLogFilter(); openWin('winSoc'); enterStage(0);
+  openWin('winSoc'); enterStage(0);
   mTimer = setInterval(blueTick, 100);
   if (PVP.on) { pvpUpdateOpp(); toast('🛡️ 대전 시작! 상대 창이 flag를 열기 전에 모든 단계를 방어하세요'); }
   else toast('🗼 수상한 신호를 눌러 표시하고, 맞는 대응을 꾹 눌러 실행하세요');
@@ -2494,6 +2520,7 @@ function enterStage(i) {
   const live = () => M === me && M.stageI === i && !M.won && !M.lost;
   st.sig.forEach((s, k) => setTimeout(() => { if (live()) pushSignal(s); }, 400 + k * 900));
   setTimeout(() => { if (live()) { M.arrived = true; showActions(st); } }, 400 + st.sig.length * 900);
+  saveRun();
 }
 function sevLabel(s) { return ({ info: 'INFO', low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' })[s] || 'INFO'; }
 function srcLabel(s) { return ({ auth: 'auth.log', access: 'access.log', syslog: 'syslog', suricata: 'Suricata', wazuh: 'Wazuh' })[s] || s; }
@@ -2535,12 +2562,10 @@ function checkCorrelation() {
     toast('🔗 상관분석 완료! 공격 신호를 모두 연결했어요 (침투도 -8)');
   }
 }
-function initLogFilter() {
-  byId('sfilter').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-    byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on'); applyLogFilter();
-  }));
-}
+byId('sfilter').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); applyLogFilter();
+}));
 function applyLogFilter() {
   const on = byId('sfilter').querySelector('.on'); if (!on) return;
   const src = on.dataset.src;
@@ -2590,11 +2615,11 @@ function askTech(st, me, advance) { // 이 단계가 어떤 ATT&CK 기법인지 
 function blueTick() {
   if (!M || M.won || M.lost) return; const r = PVP.on ? M.rise * .03 : M.rise * .1; if (!M.answered) M.meter = Math.min(100, M.meter + r);
   setMeter(M.meter); pressure(M.meter); ringHeat(M.meter / 100);
-  if (M.meter >= 100) loseBlue();
+  if (M.meter >= 100) loseBlue(); else autoSave();
 }
 function blueStats() { return `⏱ ${fmtTime(Date.now() - M.t0)} · 🧭 기법 ${M.techRight || 0}/${M.def.stages.length} · 📌 IOC ${(M.iocs || []).length}개 · 🚨 오탐 ${M.fp}회 · ❌ 오판 ${M.wrong}회 · 💡 힌트 ${M.hintI}회`; }
 function winBlue() {
-  if (M.won) return; M.won = true; stopTimer(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
+  if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a); renderGoals(M.def.stages.map(s => s.name), M.def.stages.length);
   if (PVP.on) { pvpSend({ t: 'pvp', k: 'win', w: 'blue' }); finishMission('🛡️', '침입 저지!', '상대 창보다 먼저 모든 단계를 방어했어요!', [], null, false, blueStats()); pvpEnd(); return; }
   const drops = [], rnd = M.def.random;
   if (rnd) randomDrops(drops);
@@ -2606,10 +2631,137 @@ function winBlue() {
   persist(); finishMission('🛡️', '침입 저지!', rnd ? '방어 성공! 막은 경로: ' + M.def.route : '단계마다 맞는 방어로 보석을 지켰어요.', drops, M.def.teach, false, blueStats());
 }
 function loseBlue() {
-  M.lost = true; stopTimer(); setDanger(false); setRings(0);
+  M.lost = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); setRings(0);
   if (PVP.on) { pvpEnd(); finishMission('🏴', '침투당했어요!', '침투도가 가득 찼어요 — 상대 창이 너무 빨랐어요!', [], null, true, blueStats()); return; }
   finishMission('🏴', '침투 성공…', '창이 보석을 열었어요. 어느 단계에서 늦었는지 복기하고 다시 도전!', [], M.def.teach, true, blueStats());
 }
+
+/* ───────── 진행 저장 · 이어하기 ───────── */
+const RUN_SAVE = 'ss_incident_run', RUN_V = 1;
+const RUN_SKIP = new Set(['def', 'diff', 'decoys', 'pwMode', 'rcDone', 'techDone', 'beatT', 'saveT', 'answered', 'arrived', 'flagged', 't0']);
+const SAFE_NAME = /^[\w.-]{1,40}$/, SAFE_PATH = /^\/[^<>"'&]*$/;
+let runBroken = false;
+function clearRun() { try { localStorage.removeItem(RUN_SAVE); } catch (e) {} }
+function autoSave() { M.saveT = (M.saveT || 0) + 1; if (M.saveT >= 20) { M.saveT = 0; saveRun(); } }
+function runRef(def) {
+  if (!def.random) return { k: 'id', id: def.id };
+  if (def.side === 'blue') return { k: 'bx', seed: def.seed, daily: !!def.daily };
+  return { k: 'rx', seed: def.seed, daily: !!def.daily, code: def.code || null };
+}
+function defFromRef(ref) {
+  if (!isObj(ref)) return null;
+  if (ref.k === 'id') return [...RED, ...BLUE].find(m => m.id === ref.id) || null;
+  if (typeof ref.seed !== 'string' || !/^[0-9A-Z]{1,12}$/.test(ref.seed)) return null;
+  if (ref.k === 'bx') return genBlueCase(ref.seed, { daily: !!ref.daily });
+  if (ref.k !== 'rx') return null;
+  if (ref.code) { const ch = unpackChallenge(ref.code); return ch && ch.seed === ref.seed ? genCase(ch.seed, { cfg: ch.cfg, code: ch.code }) : null; }
+  return genCase(ref.seed, { daily: !!ref.daily });
+}
+function runProgress() {
+  if (M.def.side === 'red') { const g = redGoals(), i = Math.min(M.goal || 0, g.length - 1); return `목표 ${Math.min(M.goal || 0, g.length) + 1}/${g.length} · ${g[i]}`; }
+  const st = M.def.stages; return `단계 ${M.stageI + 1}/${st.length} · ${st[M.stageI].name}`;
+}
+function termSnapshot() { // 터미널은 HTML이 아닌 (클래스, 텍스트) 쌍으로 저장한다
+  const out = [], nodes = byId('tout').childNodes;
+  for (let i = Math.max(0, nodes.length - 600); i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.nodeType === 3) out.push(['', n.nodeValue]); else if (n.nodeName === 'SPAN') out.push([n.className, n.textContent]);
+  }
+  return out;
+}
+function termRestore(log) {
+  const ok = Array.isArray(log) ? log.filter(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string') : [];
+  byId('tout').innerHTML = ok.map(([c, t]) => c && /^[\w -]+$/.test(c) ? `<span class="${c}">${esc(t)}</span>` : esc(t)).join('');
+}
+function saveRun() {
+  if (!M || !M.def || M.won || M.lost || PVP.on) return;
+  const st = {}; for (const k in M) if (!RUN_SKIP.has(k)) st[k] = M[k];
+  st.decoys = M.decoys ? [...M.decoys] : [];
+  const run = { v: RUN_V, at: Date.now(), ref: runRef(M.def), side: M.def.side, title: M.def.title, diff: M.diff.key, el: Date.now() - M.t0, prog: runProgress(), st, log: M.def.side === 'red' ? termSnapshot() : [] };
+  try { localStorage.setItem(RUN_SAVE, JSON.stringify(run)); }
+  catch (e) { try { run.log = []; localStorage.setItem(RUN_SAVE, JSON.stringify(run)); } catch (e2) {} }
+}
+function readRun() {
+  let raw; try { raw = localStorage.getItem(RUN_SAVE); } catch (e) { return null; }
+  if (raw === null) return null;
+  try {
+    const r = JSON.parse(raw);
+    if (!isObj(r) || r.v !== RUN_V || !isObj(r.ref) || !isObj(r.st) || (r.side !== 'red' && r.side !== 'blue') || !DIFFS[r.diff] || !Number.isFinite(r.el) || !Number.isFinite(r.at) || typeof r.title !== 'string') throw new Error('bad run');
+    return r;
+  } catch (e) { clearRun(); runBroken = true; return null; }
+}
+function checkRunState(st, def) { // 타입이 하나라도 어긋나면 손상으로 본다
+  const num = v => Number.isFinite(v), fail = () => { throw new Error('bad state'); };
+  if (!isObj(st) || !num(st.hintI || 0)) fail();
+  if (def.side === 'red') {
+    if (!['ext', 'int'].includes(st.phase) || !isObj(st.fs) || st.fs.t !== 'd' || !isObj(st.fs.children)) fail();
+    if (typeof st.user !== 'string' || !SAFE_NAME.test(st.user) || typeof st.pwd !== 'string' || !SAFE_PATH.test(st.pwd)) fail();
+    if (st.hostname != null && (typeof st.hostname !== 'string' || !SAFE_NAME.test(st.hostname))) fail();
+    if (!Number.isInteger(st.goal) || st.goal < 0 || st.goal > 7 || !num(st.trace) || !num(st.rate) || !Array.isArray(st.hist) || !st.hist.every(h => typeof h === 'string')) fail();
+    if (st.phase === 'ext' && (!isObj(st.targetWeb) || !Array.isArray(st.targetPorts))) fail();
+    if (!Array.isArray(st.ustack || [])) fail();
+  } else {
+    if (!Number.isInteger(st.stageI) || st.stageI < 0 || st.stageI >= def.stages.length || !num(st.meter) || !num(st.rise)) fail();
+  }
+}
+function renderResume() {
+  const el = byId('resume'), r = readRun();
+  if (runBroken) { runBroken = false; toast('이어하기 저장이 손상돼 지웠어요 — 새 작전으로 시작해요', true); }
+  if (!r) { el.hidden = true; return; }
+  const mins = Math.round((Date.now() - r.at) / 60000), ago = mins < 1 ? '방금' : mins < 60 ? mins + '분 전' : mins < 1440 ? Math.round(mins / 60) + '시간 전' : Math.round(mins / 1440) + '일 전';
+  el.innerHTML = `<div class="rs-info"><b>⏯ 이어하기 · ${r.side === 'red' ? '🗡️' : '🛡️'} ${esc(r.title)}</b><span>${esc(DIFFS[r.diff].label)} · ${esc(String(r.prog || ''))} · ⏱ ${fmtTime(Math.max(0, r.el))}</span><small>${ago} 자동 저장 · 새 작전을 시작하면 이 저장을 덮어써요</small></div>`
+    + `<div class="rs-btns"><button class="btn main" id="rsGo" type="button">이어하기 ▶</button><button class="btn" id="rsDel" type="button">저장 삭제</button></div>`;
+  el.hidden = false;
+  byId('rsGo').onclick = resumeRun;
+  byId('rsDel').onclick = () => { if (confirm('저장된 진행을 지울까요?')) { clearRun(); renderResume(); toast('저장된 진행을 지웠어요'); } };
+}
+function resumeRun() {
+  const r = readRun(); if (!r) { renderResume(); return; }
+  try {
+    const def = defFromRef(r.ref); if (!def || def.side !== r.side) throw new Error('bad ref');
+    checkRunState(r.st, def);
+    stopMission(); ALL_MISSIONS[def.id] = def;
+    byId('lobby').hidden = true; byId('result').hidden = true;
+    M = Object.assign({}, r.st, { def, diff: DIFFS[r.diff], t0: Date.now() - Math.max(0, r.el), decoys: new Set(Array.isArray(r.st.decoys) ? r.st.decoys.filter(x => typeof x === 'string') : []), pwMode: false, won: false, lost: false });
+    missionChrome(def);
+    if (def.side === 'red') resumeRed(r.log); else resumeBlue();
+    SFX.go(); toast('⏯ 저장된 지점부터 이어서 진행해요');
+  } catch (e) {
+    clearRun(); openLobby(); toast('이어하기 저장이 손상돼 지웠어요 — 새 작전으로 시작해요', true);
+  }
+}
+function resumeRed(log) {
+  const m = M.def, ext = M.phase === 'ext';
+  M.trace = Math.min(99, Math.max(0, M.trace));
+  byId('openSoc').hidden = true; byId('openTerm').hidden = false;
+  if (M.net) { byId('openNet').hidden = false; renderNet(M.net); updateNet(); } else byId('openNet').hidden = true;
+  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(M.trace); renderGoals(redGoals(), M.goal); setRings(goalN() - M.goal); ringTint(0xf2b33d); updateGuide();
+  byId('tin').type = 'text'; byId('tin').value = '';
+  CMDS = ext ? CMDS_EXT : CMDS_INT; byId('openFiles').hidden = ext;
+  const chips = ext ? CHIPS_EXT : M.pivot && M.onArena ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT;
+  byId('chips').innerHTML = chips.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  if (!ext && M.hostname && M.hostname !== 'ubuntu-arena') {
+    byId('winFiles').querySelector('header span').textContent = '📁 파일 · ' + M.hostname;
+    byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ' + M.hostname;
+  }
+  termRestore(log); byId('tout').innerHTML += line('— 저장된 지점에서 이어서 진행해요 —', 'g');
+  setPrompt(); if (!ext) renderFiles(M.pwd);
+  openWin('winTerm'); const o = byId('tout'); o.scrollTop = o.scrollHeight;
+  mTimer = setInterval(redTick, 100);
+}
+function resumeBlue() {
+  M.meter = Math.min(99, Math.max(0, M.meter));
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
+  if (M.net) { byId('openNet').hidden = false; renderNet(M.net); updateNet(); } else byId('openNet').hidden = true;
+  byId('meterLbl').textContent = '침투도'; setMeter(M.meter); setRings(3); ringTint(0x4fb3e8);
+  byId('slog').innerHTML = ''; byId('siocList').innerHTML = '';
+  const iocs = Array.isArray(M.iocs) ? M.iocs.filter(i => isObj(i) && typeof i.type === 'string' && typeof i.val === 'string') : [];
+  M.iocs = []; iocs.forEach(addIOC); byId('sioc').hidden = !M.iocs.length;
+  openWin('winSoc'); enterStage(M.stageI); // 현재 단계의 신호를 처음부터 다시 받는다
+  mTimer = setInterval(blueTick, 100);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); });
+addEventListener('pagehide', saveRun);
 
 /* ───────── 보상 공통 ───────── */
 function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
@@ -2676,9 +2828,10 @@ byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.
 function renderTrophy() {
   byId('insightNote').textContent = G.tokens > 0 ? `통찰 토큰 ${G.tokens}개 — 본 게임 시작 화면에서 1회용 버프로 써요.` : '아직 통찰 토큰이 없어요.';
   byId('items').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div class="item${G.items[id] ? '' : ' locked'}"><div class="ic">${G.items[id] ? it.ic : '❔'}</div><div class="nm">${G.items[id] ? esc(it.nm) : '미획득'}</div><div class="ds">${esc(it.ds)}</div></div>`).join('');
-  const got = Object.keys(G.codex); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
+  const got = Object.keys(G.codex).filter(id => CODEX[id]); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
 }
 byId('trophyBtn').addEventListener('click', () => { renderTrophy(); byId('trophyModal').hidden = false; });
+byId('resetSave').addEventListener('click', () => { if (!confirm('클리어 기록·전리품·통찰 토큰·진행 중인 작전을 모두 지우고 처음 상태로 돌아갈까요?')) return; resetSaveData(); renderLobby(); toast('저장 데이터를 초기화했어요'); });
 // 도전장
 byId('forgeBtn').addEventListener('click', () => { if (!G.cleared.r1) return toast('🔒 「열린 메모」를 먼저 해결하면 요새를 꾸밀 수 있어요', true); openForge(false); });
 byId('fReroll').addEventListener('click', () => { SFX.blip(); openForge(true); });
@@ -2819,6 +2972,7 @@ addEventListener('pointerdown', firstGesture); addEventListener('keydown', first
 function boot() {
   try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
   renderHud(); openLobby(); byId('loader').hidden = true;
+  if (saveRecovered) { persist(); toast('저장 데이터 일부가 손상돼 기본값으로 복구했어요', true); }
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
   window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
