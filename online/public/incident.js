@@ -939,7 +939,7 @@ function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed
 function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
-  const EXT_LABELS = { web_recon: '🌐 사용자 열거', brute_force: '🔑 비밀번호 크랙', web_vuln: '🐛 취약점 스캔', dir_enum: '📂 경로 탐색', snmp_enum: '📡 SNMP 열거', x11_spy: '🖥️ X11 첩보', nfs_mount: '💾 NFS 탐색', ftp_upload: '📤 FTP 업로드 (극상)', sqli_login: '💉 SQL Injection (쉬움)', sqli_union: '💉 UNION SQLi (보통)', nosql_noauth: '🍃 NoSQL 무인증 (어려움)' };
+  const EXT_LABELS = { web_recon: '🌐 사용자 열거', brute_force: '🔑 비밀번호 크랙', web_vuln: '🐛 취약점 스캔', dir_enum: '📂 경로 탐색', snmp_enum: '📡 SNMP 열거', x11_spy: '🖥️ X11 첩보', nfs_mount: '💾 NFS 탐색', ftp_upload: '📤 FTP 업로드 (극상)', sqli_login: '💉 SQL Injection (쉬움)', sqli_union: '💉 UNION SQLi (보통)', nosql_noauth: '🍃 NoSQL 무인증 (어려움)', db_pentest: '🗄️ DB 침투 (MySQL)' };
   const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)' };
   byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
   byId('psFlaw').innerHTML = Object.entries(FLAW_LABELS).map(([k, v]) => `<button type="button" data-fk="${k}">${v}</button>`).join('');
