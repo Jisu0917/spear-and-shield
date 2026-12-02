@@ -106,7 +106,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes banner{0%{opacity:0;transform:translate(-50%,-40%)}15%{opacity:1;transform:translate(-50%,-50%)}75%{opacity:1}100%{opacity:0}}
 
 /* 로딩 · 진영 선택 · 결과 */
-.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;z-index:8;
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;gap:22px;z-index:8;
   padding:calc(24px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
   background:radial-gradient(ellipse at center,rgba(14,19,28,.15) 0%,rgba(14,19,28,.82) 75%);overflow:auto}
 #loading{background:var(--night)}
@@ -346,13 +346,44 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
 .cx.lock .cxi{background:rgba(255,255,255,.05)}.cxi svg{width:17px;height:17px}
 .cxh b{font-size:14.5px}.cxt{font-size:11px;color:var(--muted);font-family:"IBM Plex Mono",monospace;margin-left:auto}
 .cxd{font-size:13px;line-height:1.55;color:var(--ink);margin-top:6px}
-@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
 .vrow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:baseline}
 .vrow b{font-family:var(--display);font-weight:400;font-size:16px;letter-spacing:.02em}
 .howbtn{display:flex;align-items:center;gap:8px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);padding:8px 18px;font-size:14.5px;font-weight:700}
 .howbtn svg{width:18px;height:18px}
 @media (max-width:520px){.vrow{grid-template-columns:minmax(0,1fr)}}
-@media (prefers-reduced-motion:reduce){#toast.go,#flash.go,#banner.go{animation-duration:.01s}#danger.on,#timer.hurry{animation:none}}
+#pauseBtn{position:absolute;top:calc(126px + env(safe-area-inset-top,0px));right:calc(104px + max(12px,env(safe-area-inset-right,0px)))}
+@media (max-width:620px){#pauseBtn{top:calc(94px + env(safe-area-inset-top,0px))}}
+#pause{z-index:20;background:rgba(6,9,14,.72);backdrop-filter:blur(4px)}
+.pzcard{width:min(420px,100%);background:var(--solid);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.pzcard h2{margin:0;font-family:var(--display);font-weight:400;font-size:32px}
+.pzwhy{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.pzcard .btn{justify-content:center}
+.pzset{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.tog{display:flex;align-items:center;gap:6px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);padding:7px 14px;font-size:13px;font-weight:700;color:var(--ink)}
+.tog svg{width:16px;height:16px}
+.tog[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
+.pzkey{margin:0;font-size:12px;color:var(--muted)}
+.howbtn[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
+#rec{z-index:12;width:min(780px,calc(100vw - 32px))}
+.rec-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:560px){.rec-tiles{grid-template-columns:repeat(2,1fr)}}
+.rec-tile{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:rgba(255,255,255,.03)}
+.rec-tile b{display:block;font-family:var(--display);font-weight:400;font-size:22px;color:var(--honey)}
+.rec-tile small{font-size:11.5px;color:var(--muted)}
+.rec-note{margin:10px 0;font-size:12.5px;color:var(--muted)}
+.rec-h{margin:14px 0 6px;font-size:13.5px}
+.rec-scroll{overflow-x:auto}
+.rec-tab{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.rec-tab th,.rec-tab td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.rec-tab th{color:var(--muted);font-weight:700}
+.rec-tab td small{display:block;color:var(--muted);font-size:11px}
+.rec-win{color:var(--ok);font-weight:700}.rec-lose{color:var(--red);font-weight:700}.rec-quit{color:var(--muted)}
+.rec-empty{margin:0;color:var(--muted)}
+.recfoot{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line)}
+.recfoot .btn{font-size:13px;padding:8px 14px}
+html.rm #toast.go,html.rm #banner.go{animation-name:fadeonly}
+@keyframes fadeonly{0%{opacity:0}15%{opacity:1}75%{opacity:1}100%{opacity:0}}
+html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animation:none}
 @media (max-width:720px){.report{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:620px){#conBtn{top:calc(144px + env(safe-area-inset-top,0px))}.console{top:auto;height:46vh}.sk{width:46px;height:46px}.sk svg{width:24px;height:24px}#mini{width:140px;height:76px}#sound{top:calc(94px + env(safe-area-inset-top,0px))}#timer{font-size:22px}.bar{gap:5px;padding:6px}#tip,#hint{bottom:calc(80px + env(safe-area-inset-bottom,0px))}}
 </style>
@@ -377,6 +408,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   <canvas id="mini" width="400" height="216"></canvas>
   <button class="sq" id="sound" type="button" aria-label="소리 켜기·끄기"></button>
   <button class="sq" id="fsBtn" type="button" aria-label="전체화면"></button>
+  <button class="sq" id="pauseBtn" type="button" aria-label="일시정지 (P)" title="일시정지 (P · Esc)"></button>
   <button class="sq" id="conBtn" type="button" aria-label="관제 콘솔 열기" hidden></button>
   <div class="console" id="console" hidden>
     <div class="wh"><span class="dots"><i></i><i></i><i></i></span><b>관제 콘솔</b><small>ubuntu-arena · 수상한 줄을 눌러 판정</small><button class="wx" id="conX" type="button" aria-label="콘솔 닫기"></button></div>
@@ -387,6 +419,19 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
   <div id="tip" hidden></div>
   <div class="bar" id="bar"></div>
 </div>
+
+<div class="screen" id="pause" hidden role="dialog" aria-modal="true" aria-labelledby="pzT">
+  <div class="pzcard">
+    <h2 id="pzT">일시정지</h2>
+    <p class="pzwhy" id="pzWhy"></p>
+    <button class="btn main" id="pzGo" type="button"></button>
+    <button class="btn" id="pzRetry" type="button"></button>
+    <button class="btn" id="pzExit" type="button"></button>
+    <div class="pzset"><button class="tog" id="pzSnd" type="button"></button><button class="tog" id="pzMotion" type="button"></button></div>
+    <p class="pzkey">P 또는 Esc로 계속 · 멈춘 동안 시간·AI·경보가 모두 정지해요</p>
+  </div>
+</div>
+<div class="win" id="rec" hidden role="dialog" aria-modal="true" aria-labelledby="recT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="recT">플레이 기록 · 전투 아레나</b><button class="wx" id="recX" type="button" aria-label="닫기"></button></div><div class="wb" id="recBody"></div><div class="recfoot"><button class="btn" id="recCsv" type="button">CSV 내보내기</button><button class="btn" id="recClear" type="button">기록 지우기</button></div></div>
 
 <div class="screen" id="loading">
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
@@ -407,13 +452,13 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
 <div class="screen" id="select" hidden>
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
   <div class="tlinks"><button id="tutBtn" type="button"></button><button id="tutBtnB" type="button"></button><button id="netBtn" type="button"></button></div>
-  <div class="tlinks tsec"><button class="howbtn" id="codexBtn" type="button"></button><button class="howbtn" id="howBtn" type="button"></button></div>
+  <div class="tlinks tsec"><button class="howbtn" id="codexBtn" type="button"></button><button class="howbtn" id="howBtn" type="button"></button><button class="howbtn" id="recBtn" type="button"></button><button class="howbtn" id="motionBtn" type="button"></button></div>
   <div class="modeseg" id="modeseg" role="group" aria-label="게임 모드"><button type="button" data-m="free" aria-pressed="true">자유 대전</button><button type="button" data-m="camp" aria-pressed="false">캠페인 R1~R6</button></div>
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
   <div class="campres" id="campRes" hidden></div>
-  <p class="savenote">💾 이 브라우저에 자동 저장: 캠페인 진행(라운드·별) · 자유 대전 난이도 · 도감 <button class="linkbtn" id="campDel" type="button" hidden>캠페인 저장 삭제</button></p>
+  <p class="savenote">💾 이 브라우저에 자동 저장: 캠페인 진행(라운드·별) · 자유 대전 난이도 · 도감 · 플레이 기록 <button class="linkbtn" id="campDel" type="button" hidden>캠페인 저장 삭제</button></p>
   <div class="teams">
     <button class="team r" id="pickRed" type="button" aria-label="레드 팀 창으로 플레이">
       <span class="crest" data-i="spear"></span>
@@ -462,6 +507,7 @@ table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,25
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="/playkit.js"></script>
 <script>
 (function(){
 'use strict';
@@ -512,7 +558,10 @@ const IC={
  file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
 expand:'<path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/>',
  compress:'<path d="M4 8h4V4M20 8h-4V4M4 16h4v4M20 16h-4v4"/>',
- book:'<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V4.5"/>'
+ book:'<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V4.5"/>',
+ pause:'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+ chart:'<path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-7"/><path d="M2 20h20"/>',
+ wave:'<path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.5-3.5 5-2"/>'
 };
 function svg(name,color){return '<svg viewBox="0 0 24 24" fill="none" stroke="'+(color||'currentColor')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[name]+'</svg>';}
 const imgCache={},badgeCache={};
@@ -1118,7 +1167,7 @@ function ringFx(x,z,color,size,life){const m=new THREE.Mesh(new THREE.RingGeomet
 function popAt(x,z,icon,color,y){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:badgeTexture(icon,color,'rgba(14,19,28,.9)'),depthTest:false,transparent:true}));
   s.position.set(x,y||3.2,z);s.scale.set(1.3,1.3,1);s.renderOrder=25;scene.add(s);S.fx.push({obj:s,t:0,life:1.3,kind:'pop',y:y||3.2});}
 function toast(icon,color){const t=$('#toast');t.innerHTML=svg(icon,color);t.style.background='rgba(14,19,28,.85)';t.style.border='2px solid '+color;t.classList.remove('go');void t.offsetWidth;t.classList.add('go');}
-function flash(){const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');}
+function flash(){if(RM)return;const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');}
 let shake=0;
 
 // ───────── 규칙: 경보 ─────────
@@ -1349,7 +1398,7 @@ function placeWeaponBadge(e){
 function verdictKey(){const obj=S.captured,det=S.alarmed;
   if(obj&&det)return 'BREACH+DETECTED';if(!obj&&det)return 'TRAPPED';if(obj&&S.evaded>=1)return 'EVADED';if(obj)return 'BREACH';return 'BLOCKED';}
 function endGame(){if(TUTOR)return;if(S.over)return;S.over=true;if(NET.on&&NET.role==='host')netSend({t:'end',cap:S.captured?1:0,det:S.alarmed?1:0,ev:S.evaded|0,ej:S.ejected?1:0});const v=verdictKey();const redWin=v==='BREACH'||v==='EVADED'||v==='BREACH+DETECTED';
-  ENT.red.win=redWin;ENT.blue.win=!redWin;
+  ENT.red.win=redWin;ENT.blue.win=!redWin;logMatch(((PLAYER==='red')===redWin)?'win':'lose',v);
   if(S.captured){coreMat.color.set(0xff7a5c);coreMat.emissive.set(0xc0301c);coreLight.color.set(0xff5a3a);ringFx(CORE.x,CORE.z,0xe8553f,10,1.6);}
   sfx(((PLAYER==='red')===redWin)?'win':'lose');hideBubbles();closeTerm();$('#console').hidden=true;$('#danger').classList.remove('on');setTimeout(showEnd,1600);}
 const VCOL={'BREACH':HEX.red,'BREACH+DETECTED':HEX.red,'EVADED':HEX.red,'TRAPPED':HEX.honey,'BLOCKED':HEX.blue};
@@ -1780,7 +1829,7 @@ renderer.domElement.addEventListener('pointerdown',ev=>{
 });
 function clickFx(x,z){ringFx(x,z,PLAYER==='red'?0xe8553f:0x4fb3e8,1.2,.45);sfx('click');}
 const KEYMAP={q:0,w:1,e:2,r:3,d:4,f:5};
-window.addEventListener('keydown',ev=>{if(MODE!=='play')return;if(ev.key==='Escape'){closeTerm();if(!$('#console').hidden)toggleConsole(false);return;}if(ev.key==='Tab'&&PLAYER==='blue'){ev.preventDefault();toggleConsole();return;}if(ev.target&&ev.target.closest&&ev.target.closest('.win,.console'))return;const k=ev.key.toLowerCase();if(k in KEYMAP){const s=SK[PLAYER][KEYMAP[k]];if(s){ev.preventDefault();cast(s.id);}}});
+window.addEventListener('keydown',ev=>{if(MODE!=='play')return;const k=ev.key.toLowerCase();if(PAUSED){if(ev.key==='Escape'||k==='p'){ev.preventDefault();resumeGame();}return;}if(ev.key==='Escape'){if(!$('#term').hidden||!$('#console').hidden){closeTerm();if(!$('#console').hidden)toggleConsole(false);}else pauseGame(false);return;}if(ev.key==='Tab'&&PLAYER==='blue'){ev.preventDefault();toggleConsole();return;}if(ev.target&&ev.target.closest&&ev.target.closest('.win,.console'))return;if(k==='p'){ev.preventDefault();pauseGame(false);return;}if(k in KEYMAP){const s=SK[PLAYER][KEYMAP[k]];if(s){ev.preventDefault();cast(s.id);}}});
 let zoom=1;window.addEventListener('wheel',ev=>{if(MODE==='play')zoom=Math.min(1.45,Math.max(.7,zoom+ev.deltaY*.0008));},{passive:true});
 $('#termX').innerHTML=svg('x');$('#conX').innerHTML=svg('x');
 $('#termX').addEventListener('click',closeTerm);
@@ -1790,7 +1839,8 @@ $('#judge').addEventListener('click',ev=>{const b=ev.target.closest('button[data
 $('#termB').addEventListener('click',ev=>{const tr=ev.target.closest('tr.op');if(tr){svcCard(tr.dataset.svc);return;}const gb=ev.target.closest('button[data-go]');if(!gb||gb.disabled)return;closeTerm();const e=ENT.red;e.intent=null;e.channel=null;
   if(gb.dataset.go==='db'){say(e,'r_vault');go(e,VAULT_DOOR.x,VAULT_DOOR.z+.2);return;}const go=gb.dataset.go;if(go.indexOf('flood:')===0){R.flood(e,GATES.find(g=>g.id===go.slice(6)));return;}const mm=METHOD[go];if(mm){R.breach(e,GATES.find(g=>g.id===mm.gate),go);}else{R.breach(e,GATES.find(g=>g.id===go));}});
 $('#termB').addEventListener('keydown',ev=>{if(ev.key==='Enter'){const tr=ev.target.closest('tr.op');if(tr)svcCard(tr.dataset.svc);}});
-$('#sound').addEventListener('click',()=>{AU.on=!AU.on;if(AU.drone)AU.drone.gain.value=AU.on?.05:0;bgmVol();$('#sound').innerHTML=svg(AU.on?'vol':'mute');});
+function toggleSnd(){AU.on=!AU.on;if(AU.drone)AU.drone.gain.value=AU.on?.05:0;bgmVol();syncSoundUI();}
+$('#sound').addEventListener('click',toggleSnd);
 
 // ───────── 온라인 네트코드 (호스트 권위) ─────────
 const WSURL=(location.protocol==='https:'?'wss':'ws')+'://'+location.host;
@@ -1924,10 +1974,11 @@ function resize(){const w=window.innerWidth,h=window.innerHeight;renderer.setSiz
 window.addEventListener('resize',resize);resize();
 function frame(now){
   const elapsed=(now-last)/1000;last=now;nowS=now/1000;
-  let dt=Math.min(.05,elapsed);
+  let dt=PAUSED?0:Math.min(.05,elapsed);
   if(S&&S.slow>0){S.slow-=dt;if(!NET.on)dt*=.35;}
   if(!NET.on&&MODE==='play'&&S&&!S.over&&(!$('#term').hidden||!$('#console').hidden))dt*=.3;
-  if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
+  if(PAUSED){}
+  else if(MODE==='play'&&!S.over&&NET.on&&NET.role==='guest'){
     netGuestFrame(dt); // 게스트: 시뮬 대신 호스트 스냅샷을 렌더
   }else if(MODE==='play'&&!S.over){
     S.t+=dt;
@@ -1947,8 +1998,8 @@ function frame(now){
   }else if(S){S.t+=dt;updateVillagers(dt);if(AU.filt)tension(dt);}
   if(S){animate(ENT.red,dt);animate(ENT.blue,dt);updateWorld(dt);updateParticles(dt);}
   if(MODE==='play'||MODE==='end'){const me=P();camT.x+=(me.x-camT.x)*Math.min(1,dt*5);camT.z+=(me.z-camT.z)*Math.min(1,dt*5);
-    const sh=shake>0?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
-  else{const a=now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
+    const sh=shake>0&&!RM&&!PAUSED?(Math.random()-.5)*shake:0;shake=Math.max(0,shake-dt);camera.position.set(camT.x+sh,19.5*zoom,camT.z+15*zoom);camera.lookAt(camT.x,.8,camT.z);}
+  else{const a=RM?.6:now*.00008;camT.set(4,0,0);camera.position.set(4+Math.cos(a)*38,24,Math.sin(a)*38);camera.lookAt(4,0,0);}
   renderer.render(scene,camera);
   cameraUp.setFromMatrixColumn(camera.matrixWorld,1);
   placeWeaponBadge(ENT.red);placeWeaponBadge(ENT.blue);
@@ -2016,7 +2067,7 @@ $('#studyX').addEventListener('click',()=>{$('#study').hidden=true;});
 $('#quizBtn').addEventListener('click',()=>openQuiz());$('#codexBtnE').innerHTML=svg('book')+'도감';$('#codexBtnE').addEventListener('click',openCodex);$('#quizX').addEventListener('click',()=>{$('#quiz').hidden=true;});
 $('#kbtabs').addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]');if(b){kbTab=b.dataset.k;renderKB();}});
 $('#htabs').addEventListener('click',ev=>{const b=ev.target.closest('button[data-t]');if(b){howTab=b.dataset.t;renderHow();}});
-window.addEventListener('keydown',ev=>{if(ev.key==='Escape'){if(!$('#how').hidden)$('#how').hidden=true;if(!$('#study').hidden)$('#study').hidden=true;if(!$('#quiz').hidden)$('#quiz').hidden=true;if(!$('#codex').hidden)$('#codex').hidden=true;}});
+window.addEventListener('keydown',ev=>{if(ev.key==='Escape'){if(!$('#how').hidden)$('#how').hidden=true;if(!$('#study').hidden)$('#study').hidden=true;if(!$('#quiz').hidden)$('#quiz').hidden=true;if(!$('#codex').hidden)$('#codex').hidden=true;if(!$('#rec').hidden)$('#rec').hidden=true;}});
 // ───────── 보안 공부 지식 베이스 (강의 노트 전체 + 추가 수법) ─────────
 // 실제 공격 코드는 없다. 개념·도구 이름·절차 요약·방어·관련 강의만 담는다.
 const KB={
@@ -2233,7 +2284,7 @@ function start(team){
   audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(NET.on?NET.theme:THEME_ORDER[Math.floor(Math.random()*THEME_ORDER.length)]);}
   reset();if(!TUTOR&&!CAMP&&!NET.on&&$('#insightUse')&&$('#insightUse').checked)spendInsight(team);
-  MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();
+  MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();$('#pauseBtn').hidden=NET.on;
   $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
   const bn=$('#banner');bn.classList.remove('go');void bn.offsetWidth;bn.classList.add('go');
   if(TUTOR){setTimeout(()=>{if(MODE==='play')coachShow();},1200);}
@@ -2302,6 +2353,40 @@ window.__pickSide=pickSide;window.__camp=()=>CAMP;
 $('#again').addEventListener('click',()=>{if(NET.on){netRematchClick();return;}if(CAMP){$('#end').hidden=true;if(CAMP.round<6){CAMP.round++;showBrief();}else showCampSummary();}else start(PLAYER);});
 $('#swap').addEventListener('click',()=>{if(NET.on)return;if(CAMP){$('#end').hidden=true;start(CAMP.side);}else start(PLAYER==='red'?'blue':'red');});
 $('#home').addEventListener('click',()=>{if(NET.on){netLeave();return;}CAMP=null;MODE='select';$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
+// ───────── 일시정지 · 플레이 기록 · 움직임 줄이기 ─────────
+let PAUSED=false,RM=SSKit.reduced();
+const LOG_KEY='ss_log_arena';
+const LOG_OPT={diffLabel:{'2':'쉬움','4':'보통','6':'어려움',R1:'캠페인 R1',R2:'캠페인 R2',R3:'캠페인 R3',R4:'캠페인 R4',R5:'캠페인 R5',R6:'캠페인 R6'},diffOrder:['2','4','6','R1','R2','R3','R4','R5','R6'],modeLabel:{free:'자유 대전',camp:'캠페인',online:'온라인 대전'}};
+function matchInfo(){return CAMP?{mode:'camp',diff:'R'+CAMP.round,label:'캠페인 R'+CAMP.round+' · '+TH.name}:NET.on?{mode:'online',diff:String(NET.diff),label:'온라인 대전 · '+TH.name}:{mode:'free',diff:String(CUR_DIFF),label:'자유 대전 · '+TH.name};}
+function logMatch(result,note){if(TUTOR||!S)return;SSKit.log.add(LOG_KEY,Object.assign(matchInfo(),{side:PLAYER,result,dur:S.t||0,note:note||''}));}
+function canPause(){return MODE==='play'&&!!S&&!S.over&&!NET.on;}
+function syncSoundUI(){$('#sound').innerHTML=svg(AU.on?'vol':'mute');const b=$('#pzSnd');b.innerHTML=svg(AU.on?'vol':'mute')+'소리 '+(AU.on?'켬':'끔');b.setAttribute('aria-pressed',AU.on?'true':'false');}
+function syncMotionUI(){const t=svg('wave')+'움직임 줄이기 '+(RM?'켬':'끔');['#pzMotion','#motionBtn'].forEach(q=>{const b=$(q);b.innerHTML=t;b.setAttribute('aria-pressed',RM?'true':'false');});}
+SSKit.onMotion(v=>{RM=v;syncMotionUI();});
+function pauseGame(auto){if(PAUSED||!canPause())return;PAUSED=true;
+  $('#pzWhy').textContent=auto?'다른 창이나 탭으로 이동해서 자동으로 멈췄어요. 준비되면 계속하세요.':'게임을 멈췄어요. 준비되면 계속하세요.';
+  $('#pzRetry').innerHTML=svg('replay')+(TUTOR?'튜토리얼 처음부터':'이 판 처음부터 다시');
+  $('#pzExit').innerHTML=svg('home')+(TUTOR?'튜토리얼 나가기':CAMP?'캠페인 나가기 (라운드 진행은 저장돼요)':'나가기 · 진영 선택으로');
+  syncSoundUI();syncMotionUI();$('#tip').hidden=true;$('#pause').hidden=false;
+  if(AU.ctx&&AU.ctx.state==='running')AU.ctx.suspend().catch(()=>{});
+  setTimeout(()=>{if(PAUSED)$('#pzGo').focus({preventScroll:true});},0);}
+function resumeGame(){if(!PAUSED)return;PAUSED=false;$('#pause').hidden=true;last=performance.now();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume().catch(()=>{});}
+function abandonMatch(){if(!TUTOR)logMatch('quit','');resumeGame();if(S)S.over=true;hideBubbles();closeTerm();$('#console').hidden=true;$('#danger').classList.remove('on');}
+$('#pauseBtn').innerHTML=svg('pause');$('#pauseBtn').addEventListener('click',()=>pauseGame(false));
+$('#pzGo').innerHTML=svg('play')+'계속하기';$('#pzGo').addEventListener('click',resumeGame);
+$('#pzRetry').addEventListener('click',()=>{const tut=TUTOR;abandonMatch();if(tut){endTutorial();startTutorial(tut);}else start(CAMP?CAMP.side:PLAYER);});
+$('#pzExit').addEventListener('click',()=>{const tut=TUTOR;abandonMatch();if(tut){endTutorial();return;}CAMP=null;MODE='select';$('#hud').hidden=true;$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
+$('#pzSnd').addEventListener('click',toggleSnd);
+$('#pzMotion').addEventListener('click',()=>SSKit.setReduced(!RM));$('#motionBtn').addEventListener('click',()=>{SSKit.setReduced(!RM);sfx('click');});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame(true);});
+window.addEventListener('blur',()=>pauseGame(true));
+function openRec(){const list=SSKit.log.read(LOG_KEY);$('#recBody').innerHTML=SSKit.recordsHtml(list,LOG_OPT);$('#recCsv').disabled=!list.length;$('#recClear').disabled=!list.length;$('#rec').hidden=false;$('#recX').focus({preventScroll:true});}
+$('#recBtn').innerHTML=svg('chart')+'플레이 기록';$('#recBtn').addEventListener('click',openRec);
+$('#recX').innerHTML=svg('x');$('#recX').addEventListener('click',()=>{$('#rec').hidden=true;});
+$('#recCsv').addEventListener('click',()=>{const list=SSKit.log.read(LOG_KEY);if(list.length)SSKit.log.download('spear-shield-arena-records.csv',SSKit.log.csv(list,LOG_OPT));});
+$('#recClear').addEventListener('click',()=>{if(!confirm('전투 아레나 플레이 기록을 모두 지울까요?'))return;SSKit.log.clear(LOG_KEY);openRec();});
+syncSoundUI();syncMotionUI();
+window.__arena={pause:pauseGame,resume:resumeGame,paused:()=>PAUSED,S:()=>S,mode:()=>MODE,end:()=>endGame()};
 function boot(){
   loadAll().then(ok=>{
     USE_MODELS=!!ASSET.vill;buildWorld(!!ASSET.med);

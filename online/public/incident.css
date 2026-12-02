@@ -256,7 +256,17 @@ button{font:inherit;color:inherit;cursor:pointer}
   .toast{top:auto;bottom:calc(196px + min(46vh,400px))}
 }
 @media (max-width:480px){.top{gap:7px;padding:10px} .top .hud{display:none} #sound{margin-left:auto}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+html.rm *{animation:none!important;transition:none!important} html.rm .confetti{display:none!important} html.rm .holding .hold{transition:width .6s linear!important}
+.pill[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
+.pzpanel{max-width:420px;text-align:center} .pzbtns{display:flex;flex-direction:column;gap:9px} .pzbtns .btn{width:100%}
+.pzset{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px} .pzkey{margin:12px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5}
+.recpanel{max-width:800px}
+.rec-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} @media (max-width:560px){.rec-tiles{grid-template-columns:repeat(2,1fr)}}
+.rec-tile{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:var(--night)} .rec-tile b{display:block;font-family:var(--display);font-weight:400;font-size:22px;color:var(--honey)} .rec-tile small{font-size:11.5px;color:var(--muted)}
+.rec-note{margin:10px 0;font-size:12.5px;color:var(--muted);line-height:1.5} .rec-h{margin:14px 0 6px;font-size:14px}
+.rec-scroll{overflow-x:auto} .rec-tab{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.rec-tab th,.rec-tab td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top} .rec-tab th{color:var(--muted)} .rec-tab td small{display:block;color:var(--muted);font-size:11px}
+.rec-win{color:var(--ok);font-weight:700} .rec-lose{color:var(--red);font-weight:700} .rec-quit{color:var(--muted)} .rec-empty{margin:0;color:var(--muted)}
 
 /* ── 공격 경로 선택 ── */
 .pspanel{max-width:540px}
