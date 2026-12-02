@@ -85,5 +85,18 @@
     return h;
   }
 
-  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate };
+  // 전투 기록 카드 스튜디오(studio/ · GitHub Pages)로 기록 한 건을 넘기는 주소를 만든다.
+  // 기록은 주소의 # 뒤(서버로 전송되지 않는 부분)에 base64url로 싣고, 스튜디오가 받아서 다시 검증한다.
+  const STUDIO_URL = 'https://jisu0917.github.io/spear-and-shield/';
+  function cardUrl(entry, game, opt) {
+    const e = clean(entry); if (!e) return STUDIO_URL;
+    const o = opt || {}, dl = o.diffLabel || {}, ml = o.modeLabel || {};
+    const rec = { v: 1, at: e.at, dur: e.dur, side: e.side, result: e.result, game: game === 'arena' ? 'arena' : 'incident',
+      label: e.label, diff: str(dl[e.diff] || e.diff, 16), mode: str(ml[e.mode] || e.mode, 16), note: e.note };
+    const bytes = new TextEncoder().encode(JSON.stringify(rec)); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return STUDIO_URL + '#record=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function openCard(key, game, opt) { const list = read(key); if (!list.length) return false; window.open(cardUrl(list[list.length - 1], game, opt), '_blank', 'noopener'); return true; }
+
+  window.SSKit = { reduced, setReduced, onMotion: f => { subs.push(f); }, log: { read, add, clear, stats, csv, download }, recordsHtml, fmtDur, fmtDate, cardUrl, openCard };
 })();

@@ -1,0 +1,229 @@
+// 창과 방패 스튜디오 — 카드 렌더러
+//
+// 미리보기와 다운로드가 "같은 캔버스"를 쓴다. 캔버스는 항상 실제 출력 크기(예: 1080×1350)로 그리고,
+// 화면에는 CSS로 줄여서 보여 줄 뿐이다. 그래서 미리보기와 저장 파일의 배치가 어긋날 수 없다.
+// 글자는 fillText로만 그린다 — 문구가 HTML로 해석될 일이 없다.
+
+import { RATIOS } from './validate.js';
+
+export const FONT_DISPLAY = '"Black Han Sans", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+export const FONT_BODY = '"IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+export const FONT_MONO = '"IBM Plex Mono", "IBM Plex Sans KR", ui-monospace, Menlo, Consolas, monospace';
+
+export const SIDE_COLOR = { red: '#e8553f', blue: '#4fb3e8', honey: '#f2b33d' };
+export const VERDICT_STYLE = {
+  BREACH:  { label: 'BREACH · 침투 성공', bg: '#e8553f', fg: '#1a0b08' },
+  BLOCKED: { label: 'BLOCKED · 방어 성공', bg: '#4fb3e8', fg: '#06141d' },
+  TRAPPED: { label: 'TRAPPED · 미끼 탐지', bg: '#f2b33d', fg: '#1a1206' }
+};
+const NIGHT = '#0e131c';
+const MARGIN = 64;          // 카드 가장자리 여백(px, 출력 기준)
+const MIN_SIZE = 24;        // 문구가 넘칠 때 줄일 수 있는 최소 글자 크기
+
+const segGrapheme = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null;
+/** 글자를 "사람이 보는 한 글자" 단위로 나눈다. 가족 이모지(👨‍👩‍👧)나 국기처럼 여러 코드가 합쳐진 글자를 쪼개지 않기 위해서다. */
+export function graphemes(s) {
+  return segGrapheme ? Array.from(segGrapheme.segment(s), x => x.segment) : Array.from(s);
+}
+
+/**
+ * 줄바꿈 계산. 직접 넣은 줄바꿈(\n)은 그대로 지키고, 폭을 넘으면 띄어쓰기에서 끊는다.
+ * 띄어쓰기 없는 긴 낱말(긴 URL·해시 등)은 글자 단위로 끊는다.
+ */
+export function wrapLines(ctx, text, maxWidth) {
+  const lines = [];
+  for (const para of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+    if (para === '') { lines.push(''); continue; }
+    let line = '';
+    for (const tok of para.split(/(\s+)/)) {
+      if (tok === '') continue;
+      if (ctx.measureText(line + tok).width <= maxWidth) { line += tok; continue; }
+      if (/^\s+$/.test(tok)) { if (line) { lines.push(line.trimEnd()); line = ''; } continue; }
+      if (line.trim() && ctx.measureText(tok).width <= maxWidth) { lines.push(line.trimEnd()); line = tok; continue; }
+      // 낱말 하나가 한 줄보다 길다 → 글자 단위로 채워 넣는다
+      for (const g of graphemes(tok)) {
+        if (line && ctx.measureText(line + g).width > maxWidth) { lines.push(line.trimEnd()); line = g; }
+        else line += g;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// 이미지 없이도 카드를 만들 수 있도록 코드로 그리는 배경(전부 자체 생성 — 외부 이미지 없음).
+function drawGeneratedBackground(ctx, W, H, side) {
+  const c = SIDE_COLOR[side] || SIDE_COLOR.blue;
+  ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W * 0.78, H * 0.16, 0, W * 0.78, H * 0.16, Math.max(W, H) * 0.9);
+  g.addColorStop(0, c + '55'); g.addColorStop(0.45, c + '14'); g.addColorStop(1, '#00000000');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(241,237,228,.055)'; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 54) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 54) { ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke(); }
+  // 진영 문양: 창은 사선, 방패는 동심 호, 미끼는 육각 벌집
+  ctx.save(); ctx.globalAlpha = 0.16; ctx.strokeStyle = c; ctx.lineWidth = 3;
+  if (side === 'red') {
+    for (let i = -4; i < 14; i++) { ctx.beginPath(); ctx.moveTo(W * 0.45 + i * 70, -20); ctx.lineTo(W * 0.45 + i * 70 - H * 0.55, H * 0.55); ctx.stroke(); }
+  } else if (side === 'honey') {
+    const r = 46, dx = r * 1.5, dy = r * Math.sqrt(3);
+    for (let cx = W * 0.5, col = 0; cx < W + r; cx += dx, col++) for (let cy = (col % 2 ? dy / 2 : 0) - dy; cy < H * 0.5; cy += dy) {
+      ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k; ctx[k ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a)); } ctx.closePath(); ctx.stroke();
+    }
+  } else {
+    for (let r = 90; r < W * 1.1; r += 90) { ctx.beginPath(); ctx.arc(W * 0.78, H * 0.16, r, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+function drawImageFitted(ctx, img, W, H, fit) {
+  const iw = img.width, ih = img.height;
+  if (!iw || !ih) return null;
+  const scale = fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+  const dw = iw * scale, dh = ih * scale, dx = (W - dw) / 2, dy = (H - dh) / 2;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, dx, dy, dw, dh);
+  return { dx, dy, dw, dh };
+}
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+/**
+ * 카드 한 장을 그린다.
+ * @param {HTMLCanvasElement|OffscreenCanvas} canvas
+ * @param {object} s  편집 상태: ratio, side, verdict, tag, text, note, x, y, size, color, align, dim, fit, redactions[]
+ * @param {{image?: CanvasImageSource, pending?: {x,y,w,h}}} extra  배경 이미지, 그리는 중인 가림 사각형
+ * @returns 배치 정보 — 문구가 줄었는지/잘렸는지를 화면과 검사에서 확인하는 데 쓴다
+ */
+export function renderCard(canvas, s, extra = {}) {
+  const [W, H] = RATIOS[s.ratio] || RATIOS['1:1'];
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+  const accent = SIDE_COLOR[s.side] || SIDE_COLOR.blue;
+
+  // 1) 배경
+  ctx.fillStyle = NIGHT; ctx.fillRect(0, 0, W, H);
+  let imageRect = null;
+  if (extra.image) imageRect = drawImageFitted(ctx, extra.image, W, H, s.fit);
+  else drawGeneratedBackground(ctx, W, H, s.side);
+
+  // 2) 가림 처리 — 흐림(블러)·모자이크는 원래 글자를 추정해 되살릴 수 있으므로 불투명한 단색으로 덮는다.
+  const rects = [...(s.redactions || [])];
+  if (extra.pending) rects.push(extra.pending);
+  for (const r of rects) {
+    ctx.fillStyle = '#000'; ctx.fillRect(Math.round(r.x * W), Math.round(r.y * H), Math.round(r.w * W), Math.round(r.h * H));
+  }
+  if (extra.pending) {
+    const r = extra.pending; ctx.strokeStyle = SIDE_COLOR.honey; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.strokeRect(r.x * W + 1.5, r.y * H + 1.5, r.w * W - 3, r.h * H - 3); ctx.setLineDash([]);
+  }
+
+  // 3) 가독성을 위한 어둡기 + 진영 색 띠
+  if (s.dim > 0) { ctx.fillStyle = `rgba(8,11,17,${s.dim})`; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 10);
+
+  // 4) 문구 묶음: [판정 배지] → [태그] → [문구] → [보조 문구]
+  const maxW = W - MARGIN * 2;
+  const footerH = 84;
+  const topLimit = 10 + 36, bottomLimit = H - footerH - 20;
+  const badge = VERDICT_STYLE[s.verdict] || null;
+  const badgeFont = `400 34px ${FONT_DISPLAY}`, tagFont = `400 27px ${FONT_MONO}`;
+  const noteSize = 30, noteFont = `400 ${noteSize}px ${FONT_BODY}`;
+
+  ctx.font = tagFont;
+  const tagLines = s.tag ? wrapLines(ctx, s.tag, maxW).slice(0, 2) : [];
+  ctx.font = noteFont;
+  let noteLines = s.note ? wrapLines(ctx, s.note, maxW) : [];
+  const badgeH = badge ? 58 : 0;
+  const fixedH = () => (badge ? badgeH + 22 : 0) + (tagLines.length ? tagLines.length * 36 + 14 : 0) + (noteLines.length ? 22 + noteLines.length * noteSize * 1.45 : 0);
+
+  // 문구가 카드 높이를 넘으면 ① 글자 크기를 줄이고 ② 그래도 넘으면 끝을 "…"로 줄인다. 잘린 사실은 돌려줘서 화면에 알린다.
+  const avail = bottomLimit - topLimit;
+  let size = clamp(Math.round(s.size), MIN_SIZE, 160), lines = [], lineH = 0;
+  const measure = () => { ctx.font = `400 ${size}px ${FONT_DISPLAY}`; lines = s.text ? wrapLines(ctx, s.text, maxW) : []; lineH = Math.round(size * 1.28); };
+  measure();
+  while (size > MIN_SIZE && fixedH() + lines.length * lineH > avail) { size = Math.max(MIN_SIZE, Math.floor(size * 0.92)); measure(); }
+  let truncated = false;
+  if (fixedH() + lines.length * lineH > avail) {
+    if (noteLines.length > 2) { noteLines = noteLines.slice(0, 2); noteLines[1] = ellipsize(ctx, noteFont, noteLines[1], maxW); truncated = true; }
+    const room = Math.max(1, Math.floor((avail - fixedH()) / lineH));
+    if (lines.length > room) { lines = lines.slice(0, room); lines[room - 1] = ellipsize(ctx, `400 ${size}px ${FONT_DISPLAY}`, lines[room - 1], maxW); truncated = true; }
+  }
+
+  // 묶음 폭 = 가장 긴 줄
+  let blockW = 0;
+  const widthOf = (font, arr) => { ctx.font = font; for (const l of arr) blockW = Math.max(blockW, ctx.measureText(l).width); };
+  widthOf(`400 ${size}px ${FONT_DISPLAY}`, lines); widthOf(tagFont, tagLines); widthOf(noteFont, noteLines);
+  ctx.font = badgeFont;
+  const badgeW = badge ? ctx.measureText(badge.label).width + 44 : 0;
+  blockW = Math.min(maxW, Math.max(blockW, badgeW));
+  const blockH = fixedH() + lines.length * lineH;
+
+  // 위치: (x, y)는 묶음의 기준점(왼쪽 정렬=왼쪽 위, 가운데 정렬=위쪽 가운데). 카드 밖으로 나가지 않게 당긴다.
+  const center = s.align === 'center';
+  const left = clamp(s.x * W - (center ? blockW / 2 : 0), MARGIN, W - MARGIN - blockW);
+  const top = clamp(s.y * H, topLimit, bottomLimit - blockH);
+  const ax = center ? left + blockW / 2 : left;
+  ctx.textAlign = center ? 'center' : 'left';
+  ctx.textBaseline = 'top';
+  let y = top;
+
+  if (badge) {
+    const bx = center ? ax - badgeW / 2 : left;
+    ctx.fillStyle = badge.bg; roundRect(ctx, bx, y, badgeW, badgeH, 12); ctx.fill();
+    ctx.font = badgeFont; ctx.fillStyle = badge.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(badge.label, bx + 22, y + badgeH / 2 + 2);
+    ctx.textAlign = center ? 'center' : 'left'; ctx.textBaseline = 'top';
+    y += badgeH + 22;
+  }
+  const shadow = on => { ctx.shadowColor = on ? 'rgba(0,0,0,.85)' : 'transparent'; ctx.shadowBlur = on ? 14 : 0; ctx.shadowOffsetY = on ? 2 : 0; };
+  shadow(true);
+  if (tagLines.length) {
+    ctx.font = tagFont; ctx.fillStyle = accent;
+    for (const l of tagLines) { ctx.fillText(l, ax, y); y += 36; }
+    y += 14;
+  }
+  ctx.font = `400 ${size}px ${FONT_DISPLAY}`; ctx.fillStyle = s.color;
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * 0.09); ctx.strokeStyle = 'rgba(8,11,17,.82)';
+  for (const l of lines) {
+    if (l) { shadow(false); ctx.strokeText(l, ax, y + size * 0.08); shadow(true); ctx.fillText(l, ax, y + size * 0.08); }
+    y += lineH;
+  }
+  if (noteLines.length) {
+    y += 22; ctx.font = noteFont; ctx.fillStyle = '#f1ede4';
+    for (const l of noteLines) { ctx.fillText(l, ax, y); y += noteSize * 1.45; }
+  }
+  shadow(false);
+
+  // 5) 바닥 표기
+  ctx.fillStyle = 'rgba(8,11,17,.78)'; ctx.fillRect(0, H - footerH, W, footerH);
+  ctx.fillStyle = accent; ctx.fillRect(MARGIN, H - footerH + 30, 6, 26);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = `400 28px ${FONT_DISPLAY}`; ctx.fillStyle = '#f1ede4';
+  ctx.fillText('창과 방패', MARGIN + 20, H - footerH / 2 + 2);
+  ctx.textAlign = 'right'; ctx.font = `400 22px ${FONT_MONO}`; ctx.fillStyle = '#9aa3b2';
+  ctx.fillText('SPEAR & SHIELD · BATTLE RECORD', W - MARGIN, H - footerH / 2 + 2);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+  return {
+    width: W, height: H, imageRect,
+    block: { left, top, width: blockW, height: blockH },
+    fontSize: size, shrunk: size < Math.round(s.size), truncated,
+    lines, tagLines, noteLines
+  };
+}
+
+function ellipsize(ctx, font, line, maxW) {
+  ctx.font = font;
+  const gs = graphemes(line);
+  while (gs.length && ctx.measureText(gs.join('') + '…').width > maxW) gs.pop();
+  return gs.join('').trimEnd() + '…';
+}

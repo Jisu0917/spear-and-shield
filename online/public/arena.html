@@ -452,7 +452,7 @@ html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animati
     <p class="pzkey">P 또는 Esc로 계속 · 멈춘 동안 시간·AI·경보가 모두 정지해요</p>
   </div>
 </div>
-<div class="win" id="rec" hidden role="dialog" aria-modal="true" aria-labelledby="recT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="recT">플레이 기록 · 전투 아레나</b><button class="wx" id="recX" type="button" aria-label="닫기"></button></div><div class="wb" id="recBody"></div><div class="recfoot"><button class="btn" id="recCsv" type="button">CSV 내보내기</button><button class="btn" id="recClear" type="button">기록 지우기</button></div></div>
+<div class="win" id="rec" hidden role="dialog" aria-modal="true" aria-labelledby="recT"><div class="wh"><span class="dots"><i></i><i></i><i></i></span><b id="recT">플레이 기록 · 전투 아레나</b><button class="wx" id="recX" type="button" aria-label="닫기"></button></div><div class="wb" id="recBody"></div><div class="recfoot"><button class="btn" id="recCard" type="button">최근 기록으로 카드 만들기</button><button class="btn" id="recCsv" type="button">CSV 내보내기</button><button class="btn" id="recClear" type="button">기록 지우기</button></div></div>
 
 <div class="screen" id="loading">
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>
@@ -2470,9 +2470,10 @@ $('#pzSnd').addEventListener('click',toggleSnd);
 $('#pzMotion').addEventListener('click',()=>SSKit.setReduced(!RM));$('#motionBtn').addEventListener('click',()=>{SSKit.setReduced(!RM);sfx('click');});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame(true);});
 window.addEventListener('blur',()=>pauseGame(true));
-function openRec(){const list=SSKit.log.read(LOG_KEY);$('#recBody').innerHTML=SSKit.recordsHtml(list,LOG_OPT);$('#recCsv').disabled=!list.length;$('#recClear').disabled=!list.length;$('#rec').hidden=false;$('#recX').focus({preventScroll:true});}
+function openRec(){const list=SSKit.log.read(LOG_KEY);$('#recBody').innerHTML=SSKit.recordsHtml(list,LOG_OPT);$('#recCsv').disabled=!list.length;$('#recCard').disabled=!list.length;$('#recClear').disabled=!list.length;$('#rec').hidden=false;$('#recX').focus({preventScroll:true});}
 $('#recBtn').innerHTML=svg('chart')+'플레이 기록';$('#recBtn').addEventListener('click',openRec);
 $('#recX').innerHTML=svg('x');$('#recX').addEventListener('click',()=>{$('#rec').hidden=true;});
+$('#recCard').addEventListener('click',()=>{SSKit.openCard(LOG_KEY,'arena',LOG_OPT);});
 $('#recCsv').addEventListener('click',()=>{const list=SSKit.log.read(LOG_KEY);if(list.length)SSKit.log.download('spear-shield-arena-records.csv',SSKit.log.csv(list,LOG_OPT));});
 $('#recClear').addEventListener('click',()=>{if(!confirm('전투 아레나 플레이 기록을 모두 지울까요?'))return;SSKit.log.clear(LOG_KEY);openRec();});
 syncSoundUI();syncMotionUI();

@@ -1,0 +1,193 @@
+{
+ "schema": "ss-studio/catalog@1",
+ "source": "catalog/paths/*.yaml",
+ "paths": [
+  {
+   "id": "A",
+   "name": "SSH 약한 비밀번호를 통한 원격 접속",
+   "stage": "initial_access",
+   "attack": [
+    "T1110.001",
+    "T1021.004"
+   ],
+   "rootCause": "인증 수단이 \"알고 있는 것(비밀번호)\" 하나뿐인데, 그 비밀번호가 사전에 있는 단어나 흔한 패턴이라 자동화 시도로 쉽게 소진된다.",
+   "signal": "1분 이내 동일 계정으로 10회 이상 인증 실패",
+   "harden": "충분히 긴(16자+) 무작위 비밀번호를 쓰거나, 비밀번호 인증을 완전히 비활성화하고 공개키 인증으로 전환한다."
+  },
+  {
+   "id": "B",
+   "name": "웹 입력을 통한 서버 명령 실행",
+   "stage": "initial_access",
+   "attack": [
+    "T1190",
+    "T1059.004"
+   ],
+   "rootCause": "서버가 외부 입력을 '신뢰할 수 없는 데이터'가 아니라 '실행해도 되는 명령의 일부'로 다룬다.",
+   "signal": "웹 요청 직후, 웹 서버 프로세스의 자식으로 명령 해석기가 생성됨",
+   "harden": "입력을 셸을 거치지 않고 처리하고(명령과 인자를 분리 실행), 허용된 형식(예: IP 형태)만 통과시킨다."
+  },
+  {
+   "id": "C",
+   "name": "설정 파일 노출과 비밀번호 재사용",
+   "stage": "initial_access",
+   "attack": [
+    "T1083",
+    "T1552.001",
+    "T1078"
+   ],
+   "rootCause": "두 가지 실수가 연쇄된다. (1) 자격증명이 담긴 파일이 웹을 통해 외부에서 읽힐 수 있도록 잘못 배치되었고, (2) 그 자격증명이 여러 서비스에서 재사용되었다.",
+   "signal": "설정 파일·백업 디렉터리 경로에 직접 접근하는 HTTP 요청",
+   "harden": "설정 파일을 웹 루트 밖에 두거나, 웹 서버에서 .env·.conf 확장자 파일에 대한 직접 HTTP 접근을 차단한다."
+  },
+  {
+   "id": "D",
+   "name": "파일 공유(Samba) 원격 코드 실행 — SambaCry",
+   "stage": "initial_access",
+   "attack": [
+    "T1021.002",
+    "T1210"
+   ],
+   "rootCause": "(1) 파일 공유가 외부에 노출되어 있고 (2) 쓰기가 허용되며 (3) 서비스 버전이 공개 취약점(CVE-2017-7494, 일명 SambaCry)이 있는 구버전이다.",
+   "signal": "평소 접속하지 않는 출발지에서 445 연결 + 쓰기 공유 접근",
+   "harden": "Samba를 공개 취약점이 수정된 버전으로 최신화한다."
+  },
+  {
+   "id": "E",
+   "name": "LDAP 인젝션을 통한 로그인 우회",
+   "stage": "initial_access",
+   "attack": [
+    "T1190",
+    "T1078.003"
+   ],
+   "rootCause": "사용자 입력을 LDAP 검색 필터 문자열에 그대로 이어 붙였다(입력 검증·이스케이프 부재).",
+   "signal": "로그인 아이디 필드에 괄호·별표가 들어간 요청",
+   "harden": "로그인 입력의 LDAP 특수문자를 이스케이프하고, 허용 문자만 통과시킨다."
+  },
+  {
+   "id": "L1",
+   "name": "서버 간 SSH 키 신뢰 관계를 이용한 측면이동",
+   "stage": "lateral",
+   "attack": [
+    "T1021.004",
+    "T1552.004"
+   ],
+   "rootCause": "서버 간 과도한 신뢰 관계(trust relationship)가 근본 원인이다.",
+   "signal": "ubuntu-arena → arena-internal SSH 키 인증이 평소 자동화 스케줄 외 시간에 발생",
+   "harden": "서버 간 SSH 키 신뢰를 제거한다. 자동화가 필요하면 전용 서비스 계정에 최소 명령만 허용하고, 출발지 IP를 authorized_keys의 from= 옵션으로 제한한다."
+  },
+  {
+   "id": "L2",
+   "name": "내부망 무인증 API를 이용한 측면이동",
+   "stage": "lateral",
+   "attack": [
+    "T1021",
+    "T1190"
+   ],
+   "rootCause": "\"내부 네트워크는 신뢰할 수 있다\"는 가정이 근본 원인이다.",
+   "signal": "내부 API에 인증 헤더 없는 요청이 성공",
+   "harden": "내부 API에도 인증을 적용한다(토큰, mTLS 등). '내부니까 안전하다'는 가정을 제거한다."
+  },
+  {
+   "id": "M1",
+   "name": "ML 기반 WAF 우회 공격",
+   "stage": "initial_access",
+   "attack": [
+    "T1190"
+   ],
+   "rootCause": "ML 모델은 학습 데이터에 포함된 패턴만 탐지할 수 있다.",
+   "signal": "동일 IP에서 같은 엔드포인트로 인코딩/변형이 조금씩 다른 요청이 다수 발생",
+   "harden": "WAF에 입력 정규화 단계를 추가하고(URL 디코딩·유니코드 정규화를 먼저 수행), 다중 검증(ML + 규칙 기반)을 적용한다."
+  },
+  {
+   "id": "M2",
+   "name": "ML 모델 파라미터 탈취",
+   "stage": "initial_access",
+   "attack": [
+    "T1530"
+   ],
+   "rootCause": "API 엔드포인트에 인증·인가가 없어서 누구나 예측 요청을 보낼 수 있고, 모델 파일(.pkl, .pt 등)이 웹에서 직접 접근 가능한 경로에 노출되어 있다.",
+   "signal": "단일 IP에서 분당 수백 회 이상 예측 API 호출",
+   "harden": "ML API에 토큰 기반 인증을 적용하고, 인증 없는 요청은 거부한다."
+  },
+  {
+   "id": "M3",
+   "name": "ML 학습 데이터 오염 공격",
+   "stage": "initial_access",
+   "attack": [
+    "T1565.001"
+   ],
+   "rootCause": "학습 데이터 디렉토리에 일반 사용자도 쓸 수 있는 권한이 열려 있고, 데이터 파일의 무결성을 검증하는 체크섬이나 해시 확인 절차가 없다.",
+   "signal": "학습 데이터 파일의 수정 시각이 마지막 공식 업데이트 이후로 변경됨",
+   "harden": "학습 데이터 디렉토리 쓰기 권한을 root 전용으로 제한하고, 파일별 SHA-256 체크섬을 검증한다."
+  },
+  {
+   "id": "N1",
+   "name": "프로미스큐어스 모드를 이용한 네트워크 스니핑",
+   "stage": "initial_access",
+   "attack": [
+    "T1040"
+   ],
+   "rootCause": "NIC의 프로미스큐어스 모드 전환 권한이 일반 사용자에게도 허용되어 있고, 서비스 간 통신이 평문(HTTP)으로 이루어져 도청하면 내용이 그대로 보인다.",
+   "signal": "ip link show 출력에 PROMISC 플래그가 나타남",
+   "harden": "raw socket capability(CAP_NET_RAW)를 제거하여 프로미스큐어스 모드 전환과 패킷 캡처 자체를 차단한다."
+  },
+  {
+   "id": "N2",
+   "name": "ARP 스푸핑을 이용한 네트워크 도청",
+   "stage": "initial_access",
+   "attack": [
+    "T1557.002"
+   ],
+   "rootCause": "ARP 프로토콜은 응답의 진위를 검증하지 않는다. 누구든 \"나는 이 IP다\"라는 ARP reply를 보낼 수 있고, 수신 측은 이를 무조건 신뢰하여 ARP 테이블을 갱신한다.",
+   "signal": "ARP 테이블에서 게이트웨이 MAC이 갑자기 다른 호스트의 MAC으로 바뀜",
+   "harden": "IP forwarding을 비활성화하고, raw socket capability를 제거하여 ARP 패킷 조작 자체를 차단한다."
+  },
+  {
+   "id": "N3",
+   "name": "DNS 설정 변조를 통한 트래픽 가로채기",
+   "stage": "initial_access",
+   "attack": [
+    "T1557",
+    "T1565.001"
+   ],
+   "rootCause": "DNS 설정 파일(/etc/dnsmasq.d, /etc/hosts, /etc/resolv.conf)의 쓰기 권한이 일반 사용자에게도 열려 있다.",
+   "signal": "DNS 조회 결과가 기대 IP와 다름 (internal-api.arena.local → 공격자 IP)",
+   "harden": "DNS 설정 파일의 쓰기 권한을 root 전용으로 제한하고, 악성 오버라이드 파일을 제거한다."
+  },
+  {
+   "id": "P1",
+   "name": "과한 sudo 권한을 이용한 루트 획득",
+   "stage": "privesc",
+   "attack": [
+    "T1548.003"
+   ],
+   "rootCause": "sudoers 설정이 \"편의를 위해\" 과도하게 넓은 권한을 부여했다.",
+   "signal": "서비스 계정(www-data, deploy)의 sudo 실행 — 운영상 필요가 없는 계정",
+   "harden": "sudoers를 최소 권한으로 제한한다. 서비스 계정에는 sudo 자체를 부여하지 않고, 꼭 필요한 명령만 화이트리스트로 허용한다."
+  },
+  {
+   "id": "P2",
+   "name": "SUID 프로그램의 외부 명령 호출을 이용한 루트 획득",
+   "stage": "privesc",
+   "attack": [
+    "T1548.001",
+    "T1574.007"
+   ],
+   "rootCause": "SUID 프로그램이 외부 명령을 호출할 때 절대 경로를 쓰지 않고 이름만 쓴다.",
+   "signal": "SUID root 프로세스의 자식으로 대화형 셸이 생성",
+   "harden": "불필요한 SUID 비트를 제거한다. 꼭 필요하면 Linux capabilities로 대체하여 필요한 권한만 부여한다."
+  },
+  {
+   "id": "P3",
+   "name": "예약 작업 스크립트의 느슨한 파일 권한을 이용한 루트 획득",
+   "stage": "privesc",
+   "attack": [
+    "T1053.003",
+    "T1222.002"
+   ],
+   "rootCause": "root가 실행하는 스크립트의 파일 권한이 \"other writable\"(o+w)로 되어 있다. root cron은 스크립트 내용을 신뢰하고 무조건 실행하므로, 누구든 쓸 수 있는 파일 = root에게 명령을 내릴 수 있는 것과 같다.",
+   "signal": "cron 스크립트 파일의 mtime이 마지막 정상 배포 이후 변경됨",
+   "harden": "cron이 실행하는 스크립트와 그 상위 디렉터리의 소유자를 root로 하고, 다른 사용자의 쓰기 권한을 제거한다(chmod 755 또는 700)."
+  }
+ ]
+}

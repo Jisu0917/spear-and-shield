@@ -2831,9 +2831,10 @@ function logRun(result) {
   const note = d.side === 'red' ? `명령 ${M.cmds || 0} · 소음 ${M.errs || 0} · 힌트 ${M.hintI || 0}` : `단계 ${done}/${n} · 오탐 ${M.fp || 0} · 오판 ${M.wrong || 0} · 힌트 ${M.hintI || 0}`;
   SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
 }
-function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); byId('recCsv').disabled = byId('recClear').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
+function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); byId('recCsv').disabled = byId('recClear').disabled = byId('recCard').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
 byId('recBtn').addEventListener('click', openRec);
 byId('recX').addEventListener('click', () => { byId('recModal').hidden = true; });
+byId('recCard').addEventListener('click', () => { SSKit.openCard(LOG_KEY, 'incident', LOG_OPT); });
 byId('recCsv').addEventListener('click', () => { const list = SSKit.log.read(LOG_KEY); if (list.length) SSKit.log.download('spear-shield-incident-records.csv', SSKit.log.csv(list, LOG_OPT)); });
 byId('recClear').addEventListener('click', () => { if (!confirm('사건 조사실 플레이 기록을 모두 지울까요?')) return; SSKit.log.clear(LOG_KEY); openRec(); });
 syncPauseUI();

@@ -81,6 +81,8 @@ docs(deception): 미끼 품질 기준(§4.1)에 브레드크럼 일관성 항목
 | `terraform` | `infra/terraform/` |
 | `reports` | `reports/` — 리포트 생성기·템플릿 |
 | `docs` | `docs/` 중 특정 컴포넌트에 속하지 않는 설계 문서 |
+| `online` | `online/` — 브라우저 게임 (전투 아레나 · 사건 조사실) |
+| `studio` | `studio/` — 전투 기록 카드 스튜디오 |
 | `repo` | 저장소 메타 — CONTRIBUTING, 템플릿, Git 설정 |
 
 ---

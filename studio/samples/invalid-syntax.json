@@ -1,0 +1,22 @@
+{
+  "schema": "ss-studio/templates@1",
+  "templates": [
+    {
+      "id": "5a1e0b7c-1d2f-4a3b-8c4d-000000000001",
+      "name": "침투 보고 카드 (창)",
+      "ratio": "1:1",
+      "side": "red",
+      "verdict": "BREACH",
+      "tag": "경로 B · T1190 · T1059.004 · 초기 침투",
+      "text": "웹 입력을 통한\n서버 명령 실행",
+      "note": "근본 원인 — 서버가 외부 입력을 '신뢰할 수 없는 데이터'가 아니라 '실행해도 되는 명령의 일부'로 다룬다.",
+      "x": 0.06,
+      "y": 0.42,
+      "size": 92,
+      "color": "#f1ede4",
+      "align": "left",
+      "dim": 0.35,
+      "updatedAt": 1796169600000
+    }
+ ,
+  ]

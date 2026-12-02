@@ -1,0 +1,247 @@
+// 창과 방패 스튜디오 — 실제 브라우저 검사 (Playwright)
+//   node studio/test/e2e.js            전체 검사
+// 과제 통과 기준(T03-Cxx)과 극단 입력 12건(E01~E12)을 실제 화면에서 조작해 확인한다.
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+  const file = path.join(ROOT, path.normalize(p));
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (e, d) => { if (e) { res.writeHead(404); return res.end('nf'); } res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(d); });
+});
+
+// ───── 검사용 파일을 코드로 만든다 (저장소에 이미지 파일을 두지 않는다) ─────
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+function png(w, h, rgba, extraChunks = []) {
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const row = Buffer.alloc(1 + w * 4); for (let x = 0; x < w; x++) row.set(rgba(x), 1 + x * 4);
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), ...extraChunks, chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+// 머리말만 "30000×30000"이라고 주장하는 PNG — 실제로 펼치면 수 GB가 필요한 픽셀 폭탄 모양
+function pngBombHeader() { const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(30000, 0); ihdr.writeUInt32BE(30000, 4); ihdr[8] = 8; ihdr[9] = 6; return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IEND', Buffer.alloc(0))]); }
+// JPEG에 "GPS 위치 포인터가 있는 EXIF"를 끼워 넣는다 (좌표값은 없음 — 탐지·제거 검사용 가짜)
+function withExifGps(jpeg) {
+  const tiff = Buffer.alloc(8 + 2 + 12 + 4 + 2 + 4);
+  tiff.write('II', 0); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(1, 8); tiff.writeUInt16LE(0x8825, 10); tiff.writeUInt16LE(4, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt32LE(26, 18);
+  const body = Buffer.concat([Buffer.from('Exif\0\0', 'binary'), tiff]);
+  const head = Buffer.alloc(4); head[0] = 0xFF; head[1] = 0xE1; head.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), head, body, jpeg.subarray(2)]);
+}
+
+const results = [];
+function record(id, name, pass, detail = '') { results.push({ id, name, pass: !!pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${id}  ${name}${detail ? '  — ' + detail : ''}`); }
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const pageErrors = []; page.on('pageerror', e => pageErrors.push(String(e))); page.on('console', m => { if (m.type() === 'error') pageErrors.push(m.text()); });
+  const open = async (hash = '') => { await page.goto(base + '/' + hash); await page.waitForSelector('html[data-ready="1"]'); };
+  const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const sig = async () => { await frame(); return page.evaluate(async () => { const c = document.getElementById('canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const h = await crypto.subtle.digest('SHA-256', d); return c.width + 'x' + c.height + ':' + [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(''); }); };
+  const upload = async (name, mimeType, buffer) => { await page.setInputFiles('#fileInput', { name, mimeType, buffer }); await page.waitForTimeout(250); await frame(); };
+  const status = sel => page.evaluate(s => { const n = document.querySelector(s); return { cls: n.className, text: n.textContent }; }, sel);
+  const lastEvent = () => page.evaluate(() => { const a = JSON.parse(localStorage.getItem('ss_studio_events_v1') || '[]'); return a[a.length - 1] || null; });
+  const tplCount = () => page.evaluate(() => JSON.parse(localStorage.getItem('ss_studio_templates_v1') || '[]').length);
+  const setText = async (sel, v) => { await page.fill(sel, v); await frame(); };
+  const download = async sel => { const [d] = await Promise.all([page.waitForEvent('download'), page.click(sel)]); return { name: d.suggestedFilename(), buf: fs.readFileSync(await d.path()) }; };
+  // 저장 파일을 다시 열어 미리보기 캔버스와 픽셀 단위로 비교
+  const diffWithPreview = buf => page.evaluate(async b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    const c = document.getElementById('canvas'), o = new OffscreenCanvas(bmp.width, bmp.height), g = o.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    if (bmp.width !== c.width || bmp.height !== c.height) return { w: bmp.width, h: bmp.height, diff: -1 };
+    const a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, b = g.getImageData(0, 0, c.width, c.height).data;
+    let diff = 0, opaque = true; for (let i = 0; i < a.length; i += 4) { if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) diff++; if (b[i + 3] !== 255) opaque = false; }
+    return { w: bmp.width, h: bmp.height, diff, opaque };
+  }, buf.toString('base64'));
+  const meta = buf => page.evaluate(async b64 => { const v = await import('/js/validate.js'); return v.scanMetadata(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); }, buf.toString('base64'));
+  // 렌더러를 직접 불러 배치 결과(줄 나눔·줄임 여부)를 확인
+  const layoutOf = (state) => page.evaluate(async st => {
+    const r = await import('/js/render.js'); const c = new OffscreenCanvas(10, 10);
+    const base = { ratio: '1:1', side: 'red', verdict: 'BREACH', tag: 'T', text: '', note: '', x: .06, y: .4, size: 92, color: '#ffffff', align: 'left', dim: .3, fit: 'cover', redactions: [] };
+    const L = r.renderCard(c, { ...base, ...st });
+    const seg = t => Array.from(new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t), x => x.segment);
+    const inside = L.block.left >= 0 && L.block.top >= 0 && L.block.left + L.block.width <= L.width + .5 && L.block.top + L.block.height <= L.height + .5;
+    // 줄바꿈이 "사람이 보는 한 글자"를 쪼갰는지: 각 줄을 다시 글자 단위로 나눠 이어 붙였을 때 원문 글자열의 앞부분과 같아야 한다
+    const want = seg((st.text || '').replace(/\s+/g, '')), got = L.lines.flatMap(l => seg(l.replace(/\s+/g, '').replace(/…$/, '')));
+    const intact = got.every((g, i) => g === want[i]);
+    return { lines: L.lines.length, fontSize: L.fontSize, shrunk: L.shrunk, truncated: L.truncated, inside, intact, kept: got.length, total: want.length };
+  }, state);
+
+  await open();
+
+  // ── 카드 1: 편집과 미리보기 ──
+  const boxes = await page.evaluate(() => ['imageTool', 'textTool', 'canvas'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, h: innerHeight }; }));
+  record('T03-C03', '이미지·문구 편집 도구가 첫 화면에 보인다', boxes.every(b => b.top < b.h), boxes.map(b => Math.round(b.top)).join('/') + 'px');
+
+  const s0 = await sig();
+  const landscape = png(1600, 900, x => [40 + (x % 200), 90, 140, 255]);
+  await upload('arena-capture.png', 'image/png', landscape);
+  const s1 = await sig(), st1 = await status('#fileStatus');
+  record('T03-C04', 'PNG 이미지를 불러올 수 있다', s1 !== s0 && st1.cls.includes('ok') && st1.text.includes('PNG 1600×900'), st1.text.slice(0, 40));
+
+  const jpegPlain = Buffer.from(await page.evaluate(async () => { const c = new OffscreenCanvas(1200, 800), g = c.getContext('2d'); g.fillStyle = '#284'; g.fillRect(0, 0, 1200, 800); g.fillStyle = '#fc3'; g.fillRect(100, 100, 400, 300); const b = await c.convertToBlob({ type: 'image/jpeg', quality: .9 }); return [...new Uint8Array(await b.arrayBuffer())]; }));
+  const jpegGps = withExifGps(jpegPlain);
+  await upload('photo-with-gps.jpg', 'image/jpeg', jpegGps);
+  const s2 = await sig(), st2 = await status('#fileStatus');
+  record('T03-C05', 'JPEG 이미지를 불러올 수 있다', s2 !== s1 && st2.text.includes('JPEG 1200×800'), st2.text.slice(0, 40));
+  const gpsNoticed = st2.text.includes('GPS');
+
+  await page.evaluate(() => { const e = document.getElementById('posY'); e.value = '0.2'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const s3 = await sig(); record('T03-C06', '문구 위치 변경이 미리보기에 즉시 반영된다', s3 !== s2);
+  await page.evaluate(() => { const e = document.getElementById('size'); e.value = '60'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  const s4 = await sig(); record('T03-C07', '문구 크기 변경이 미리보기에 즉시 반영된다', s4 !== s3);
+  await page.click('.sw[data-color="#f2b33d"]');
+  const s5 = await sig(); record('T03-C08', '문구 색상 변경이 미리보기에 즉시 반영된다', s5 !== s4);
+
+  await setText('#text', '지키고 싶은 편집 내용');
+  const keep = await sig();
+  const bad = [
+    ['vector.svg', 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'SVG'],
+    ['anim.gif', 'image/gif', Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'binary'), 'GIF'],
+    ['notes.txt', 'text/plain', Buffer.from('그냥 글자 파일'), '알 수 없는']
+  ];
+  let c9 = true, c10 = true, reasons = [];
+  for (const [n, m, b, word] of bad) {
+    await upload(n, m, b);
+    const st = await status('#fileStatus'), ev = await lastEvent();
+    c9 = c9 && (await sig()) === keep && (await page.inputValue('#text')) === '지키고 싶은 편집 내용';
+    c10 = c10 && st.cls.includes('err') && st.text.includes(word) && ev.verdict === 'BLOCKED' && ev.rule === 'R-01';
+    reasons.push(word);
+  }
+  record('T03-C09', '지원하지 않는 형식을 불러와도 기존 작업 내용이 유지된다', c9, 'SVG·GIF·TXT 3종');
+  record('T03-C10', '지원하지 않는 형식을 거부한 이유가 표시된다', c10, '화면 사유 + 로그 R-01');
+
+  // ── 카드 2: 미리보기 = 다운로드 ──
+  await setText('#text', '가장자리와 줄바꿈을 확인하는 검사용 문구입니다 EDGE-CHECK 1234567890\n둘째 줄 🛡️🗡️');
+  for (const [ratio, id, w, h] of [['1:1', 'T03-C11', 1080, 1080], ['4:5', 'T03-C12', 1080, 1350], ['9:16', 'T03-C13', 1080, 1920]]) {
+    await page.click(`#ratioSeg [data-ratio="${ratio}"]`); await frame();
+    const d = await download('#dlPng'), cmp = await diffWithPreview(d.buf);
+    record(id, `${ratio} 비율에서 미리보기와 다운로드 파일이 일치한다`, cmp.w === w && cmp.h === h && cmp.diff === 0, `${cmp.w}×${cmp.h}px · 다른 픽셀 ${cmp.diff}개`);
+  }
+
+  // ── 메타데이터 제거 (C28) ──
+  const srcMeta = await meta(jpegGps);
+  const outPng = await download('#dlPng'), outJpg = await download('#dlJpeg');
+  const m1 = await meta(outPng.buf), m2 = await meta(outJpg.buf);
+  record('T03-C28', '저장 이미지의 위치 정보 메타데이터가 0건이다', srcMeta.gps && gpsNoticed && m1.count === 0 && m2.count === 0, `원본 GPS 탐지 ${srcMeta.gps} → PNG ${m1.count}건 · JPEG ${m2.count}건`);
+
+  // ── 가림 처리 ──
+  await page.click('#redactToggle');
+  const box = await page.locator('#canvas').boundingBox();
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .1); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .6, box.y + box.height * .2, { steps: 4 }); await page.mouse.up(); await frame();
+  await page.click('#redactToggle');
+  const red = await download('#dlPng');
+  const black = await page.evaluate(async b64 => { const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))])); const o = new OffscreenCanvas(bmp.width, bmp.height), g = o.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(Math.round(bmp.width * .4), Math.round(bmp.height * .15), 1, 1).data; return d[0] + d[1] + d[2]; }, red.buf.toString('base64'));
+  record('EXTRA-1', '가림 처리 영역이 저장 파일에서 불투명한 단색으로 덮인다', black < 60 && (await page.textContent('#redactCount')) === '1개', `표본 픽셀 밝기 합 ${black}`);
+
+  // ── 카드 3: 극단 입력 12건 ──
+  const long = '창이 성문을 두드리면 방패는 로그를 읽는다. '.repeat(24).slice(0, 600);
+  let L = await layoutOf({ text: long });
+  record('E01', '긴 한글 문구(600자)', L.inside && (L.shrunk || L.truncated), `글자 ${L.fontSize}px로 축소 · ${L.lines}줄 · 줄임표 ${L.truncated}`);
+  L = await layoutOf({ text: '경로 B: Command Injection(T1190) → www-data shell 획득, 그 뒤 sudo misconfiguration으로 root 권한 상승' });
+  record('E02', '한글·영문 혼합 문구', L.inside && L.intact && !L.truncated, `${L.lines}줄`);
+  L = await layoutOf({ text: Array.from({ length: 14 }, (_, i) => `${i + 1}번째 줄`).join('\n') });
+  record('E03', '줄바꿈 14줄', L.inside && L.lines === 14, `${L.lines}줄 · ${L.fontSize}px`);
+  const emoji = '👨‍👩‍👧‍👦🏳️‍🌈👍🏽🇰🇷🧑‍💻'.repeat(14);
+  L = await layoutOf({ text: emoji, size: 120 });
+  record('E04', '이모지(가족·국기·피부색 결합형) 줄바꿈', L.inside && L.intact, `${L.lines}줄 · 쪼개진 글자 ${L.intact ? 0 : '있음'}`);
+  L = await layoutOf({ text: '', note: '', tag: '' });
+  record('E05', '빈 문구', L.inside && L.lines === 0, '오류 없이 배경만 렌더');
+  await page.click('#ratioSeg [data-ratio="1:1"]');
+  await upload('tall.png', 'image/png', png(300, 2400, () => [200, 60, 60, 255]));
+  record('E06', '세로형 이미지(300×2400)', (await status('#fileStatus')).cls.includes('ok'), (await status('#fileStatus')).text.slice(0, 24));
+  await upload('wide.png', 'image/png', png(2400, 300, () => [60, 60, 200, 255]));
+  record('E07', '가로형 이미지(2400×300)', (await status('#fileStatus')).cls.includes('ok'), (await status('#fileStatus')).text.slice(0, 24));
+  await upload('transparent.png', 'image/png', png(800, 800, x => [255, 255, 255, x % 2 ? 0 : 40]));
+  const tr = await diffWithPreview((await download('#dlJpeg')).buf);
+  const trPng = await diffWithPreview((await download('#dlPng')).buf);
+  record('E08', '투명 PNG', trPng.diff === 0 && trPng.opaque, `저장 파일 불투명 ${trPng.opaque} · PNG 다른 픽셀 ${trPng.diff}개`);
+  const before = await sig();
+  await upload('screenshot.png', 'image/png', Buffer.from('<!doctype html><html><script>alert(document.domain)</script></html>'));
+  let ev = await lastEvent(), st = await status('#fileStatus');
+  record('E09', '확장자만 .png인 HTML 파일', ev.rule === 'R-01' && ev.verdict === 'BLOCKED' && st.text.includes('HTML') && (await sig()) === before, st.text.slice(0, 60));
+  await upload('huge.png', 'image/png', pngBombHeader());
+  ev = await lastEvent(); st = await status('#fileStatus');
+  record('E10', '30000×30000 픽셀이라고 주장하는 PNG(픽셀 폭탄)', ev.rule === 'R-03' && ev.verdict === 'BLOCKED' && (await sig()) === before, st.text.slice(0, 60));
+  const xss = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
+  await setText('#text', xss); await setText('#tplName', xss.slice(0, 40)); await page.click('#tplCreate'); await page.click('#tab-log'); await page.click('#tab-tpl');
+  const injected = await page.evaluate(() => ({ pwned: !!window.__pwned, nodes: document.querySelectorAll('main img, main script').length, shown: document.querySelector('#tplList .nm').textContent }));
+  record('EXTRA-2', 'HTML·스크립트 모양의 문구와 템플릿 이름이 실행되지 않는다', !injected.pwned && injected.nodes === 0 && injected.shown.startsWith('<img'), '글자 그대로 표시 · 실행 0건');
+  const nBefore = await tplCount();
+  await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/invalid-forbidden-key.json')); await page.waitForTimeout(200);
+  ev = await lastEvent();
+  const polluted = await page.evaluate(() => ({}).isAdmin);
+  record('E11', '__proto__ 키가 든 JSON', ev.rule === 'R-07' && (await tplCount()) === nBefore && polluted === undefined, '저장 전 거부 · 오염 없음');
+  void tr;
+
+  // E12: 주소(#record=)로 들어오는 게임 기록 — 이미 열려 있는 화면에서 정상 값과 조작된 값을 차례로 받는다
+  const token = await page.evaluate(async () => { const v = await import('/js/validate.js'); return v.encodeRecord({ v: 1, at: Date.now(), dur: 192, side: 'red', result: 'win', game: 'incident', label: '🗡️ 첫 모의 침투', diff: '쉬움', mode: '', note: '' }); });
+  await page.goto(base + '/#record=' + token); await page.waitForTimeout(300); await frame();
+  const fromGame = { text: await page.inputValue('#text'), verdict: await page.inputValue('#verdict'), hash: await page.evaluate(() => location.hash) };
+  const e12a = fromGame.text.includes('첫 모의 침투') && fromGame.verdict === 'BREACH' && fromGame.hash === '';
+  const forged = Buffer.from(JSON.stringify({ v: 1, at: 1, dur: 1, side: 'red', result: 'win', game: 'arena', label: 'x', diff: '', mode: '', note: '', admin: true })).toString('base64url');
+  await page.goto(base + '/#record=' + forged); await page.waitForTimeout(300); await frame();
+  ev = await lastEvent();
+  const e12b = ev.rule === 'R-09' && ev.verdict === 'BLOCKED' && (await page.inputValue('#text')).includes('첫 모의 침투');
+  record('E12', '게임 기록 링크(정상 값 → 조작된 값)를 열려 있는 화면에서 받기', e12a && e12b, `정상 반영 ${e12a} · 조작 거부 ${e12b} · 문구 "${fromGame.text.replace('\n', ' / ').slice(0, 30)}"`);
+
+
+  // ── 카드 4: 템플릿 CRUD ──
+  await page.evaluate(() => localStorage.removeItem('ss_studio_templates_v1')); await open();
+  for (const n of ['침투 카드', '탐지 카드', '미끼 카드']) { await setText('#text', n + ' 문구'); await setText('#tplName', n); await page.click('#tplCreate'); }
+  record('T03-C17', '사용자가 템플릿을 3개 이상 생성할 수 있다', (await tplCount()) === 3, '3개');
+  await setText('#text', '다른 내용');
+  await page.click('#tplList li:has(.nm:text-is("침투 카드")) [data-act="load"]');
+  record('T03-C18', '생성한 템플릿을 다시 불러올 수 있다', (await page.inputValue('#text')) === '침투 카드 문구');
+  await setText('#text', '침투 카드 수정본');
+  await page.click('#tplList li:has(.nm:text-is("침투 카드")) [data-act="update"]');
+  const others = await page.evaluate(() => JSON.parse(localStorage.getItem('ss_studio_templates_v1')).map(t => t.name + '=' + t.text).sort().join('|'));
+  record('T03-C19', '생성한 템플릿을 수정할 수 있다', others === '미끼 카드=미끼 카드 문구|침투 카드=침투 카드 수정본|탐지 카드=탐지 카드 문구', '다른 템플릿은 그대로');
+  const del = '#tplList li:has(.nm:text-is("탐지 카드")) [data-act="delete"]';
+  await page.click(del); await page.click(del);
+  const left = await page.evaluate(() => JSON.parse(localStorage.getItem('ss_studio_templates_v1')).map(t => t.name).sort().join('|'));
+  record('T03-C20', '생성한 템플릿을 삭제할 수 있다', left === '미끼 카드|침투 카드', left);
+  await open();
+  const shown = await page.$$eval('#tplList .nm', ns => ns.map(n => n.textContent).sort().join('|'));
+  await page.click('#tplList li:has(.nm:text-is("침투 카드")) [data-act="load"]');
+  record('T03-C21', '템플릿 변경 결과가 새로고침 뒤 유지된다', shown === '미끼 카드|침투 카드' && (await page.inputValue('#text')) === '침투 카드 수정본', shown);
+
+  // ── 카드 5: JSON 가져오기 ──
+  await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/valid-templates.json')); await page.waitForTimeout(200);
+  const names = await page.$$eval('#tplList .nm', ns => ns.map(n => n.textContent));
+  record('T03-C22', '정상 JSON을 가져오면 템플릿이 복원된다', (await tplCount()) === 5 && names.includes('기만 인텔 카드 (미끼)'), `2개 → ${await tplCount()}개`);
+  const snapshot = () => page.evaluate(() => localStorage.getItem('ss_studio_templates_v1'));
+  let snap = await snapshot();
+  await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/invalid-syntax.json')); await page.waitForTimeout(200);
+  ev = await lastEvent(); st = await status('#tplStatus');
+  record('T03-C23', '구문 오류 JSON은 저장 전에 거부되고 기존 템플릿이 유지된다', ev.rule === 'R-05' && (await snapshot()) === snap && st.cls.includes('err'), st.text.slice(0, 50));
+  await page.setInputFiles('#tplImport', path.join(ROOT, 'samples/invalid-missing-field.json')); await page.waitForTimeout(200);
+  ev = await lastEvent(); st = await status('#tplStatus');
+  record('T03-C24', '필수 항목이 빠진 JSON은 저장 전에 거부되고 기존 템플릿이 유지된다', ev.rule === 'R-06' && (await snapshot()) === snap && st.text.includes('ratio'), st.text.slice(0, 60));
+
+  record('EXTRA-3', '검사 전체에서 스크립트 오류·CSP 위반이 없다', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+
+  await browser.close(); server.close();
+  const failed = results.filter(r => !r.pass);
+  console.log(`\n${results.length - failed.length}/${results.length} 통과`);
+  if (process.argv.includes('--md')) {
+    console.log('\n| ID | 검사 | 결과 | 관찰 |\n|---|---|---|---|');
+    for (const r of results) console.log(`| ${r.id} | ${r.name} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail.replace(/\|/g, '/')} |`);
+  }
+  process.exit(failed.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
