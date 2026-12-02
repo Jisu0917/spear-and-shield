@@ -105,7 +105,7 @@
   const HL = { list: [], times: [], on: false, accept: false, keep: 40, every: 100, w: 640, delay: 10, real: false, windowMs: 16000, last: 0, busy: 0 };
   function hlReset(opt) { const o = opt || {}; HL.list = []; HL.times = []; HL.real = !!o.realTime; HL.windowMs = o.windowMs || 16000; HL.on = true; HL.accept = true; HL.keep = o.keep || 40; HL.every = o.every || 100; HL.w = o.w || 640; HL.delay = o.delay || 10; HL.last = 0; }
   function hlGrab(src, overlay) {
-    const w = HL.w, h = Math.round(src.height * w / src.width);
+    const s = HL.w / Math.max(src.width, src.height), w = Math.round(src.width * s), h = Math.round(src.height * s);   // 긴 변 기준 — 세로 화면(휴대폰)에서도 장면이 커지지 않게
     const c = document.createElement('canvas'); c.width = w; c.height = h;   // 장면마다 새 캔버스 — 앞 장면 인코딩이 끝나기 전에 덮어쓰지 않게
     const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h); if (overlay) overlay(g, w, h);
     HL.busy++; const t = performance.now();
@@ -160,6 +160,7 @@
   //   ③ 그 창에, 스튜디오 출처를 지정해 그림을 보낸다(다른 출처의 창으로 바뀌었으면 브라우저가 전달하지 않는다)
   const STUDIO_ORIGIN = new URL(STUDIO_URL).origin;
   function nonce() { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  const HL_SEND = { MAX: 160, FRAME: 400 * 1024, TOTAL: 14 * 1024 * 1024 };   // 스튜디오 상한(160장 · 장당 400KB · 16MB)보다 조금 아래
   function openCard(key, game, opt) {
     const list = read(key); if (!list.length) return false;
     const entry = list[list.length - 1], url = cardUrl(entry, game, opt), wait = PENDING.get(entry.at) || {};
@@ -169,22 +170,27 @@
     if (!snapP || url.indexOf('#record=') < 0) { window.open(url, '_blank', 'noopener'); return true; }
     const n = nonce(), win = window.open(url + '&h=' + n, '_blank');
     if (!win) return false;
+    // 보낼 메시지는 창을 열자마자 미리 만들어 둔다 — 휴대폰은 이 탭이 뒤로 가면 잠들 수 있어, 깨어난 순간 바로 보내야 한다.
+    const msgP = Promise.all([snapP, hlP]).then(async ([snap, hl]) => {
+      if (!snap) return null;                                // 화면을 못 찍었으면 보내지 않는다 → 스튜디오는 기록 글자만 쓴다
+      let list = hl ? hl.list.filter(f => f.size <= HL_SEND.FRAME) : [];
+      let total = list.reduce((a, f) => a + f.size, 0);
+      while (list.length > HL_SEND.MAX || total > HL_SEND.TOTAL) { total -= list[0].size; list = list.slice(1); }   // 스튜디오 상한 안으로 — 앞(오래된 장면)부터 뺀다
+      const [bytes, ...frames] = await Promise.all([snap.arrayBuffer(), ...list.map(f => f.arrayBuffer())]);
+      const msg = { type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes } };
+      if (frames.length >= 2) { msg.v = 2; msg.highlight = { mime: 'image/jpeg', delay: hl.delay, frames }; }   // 하이라이트가 있으면 판 2
+      return msg;
+    }).catch(() => null);
     let timer = 0;
     const done = () => { clearTimeout(timer); window.removeEventListener('message', onMsg); };
     const onMsg = ev => {
       if (ev.origin !== STUDIO_ORIGIN || ev.source !== win) return;
       const d = ev.data; if (!d || d.type !== 'ss-card-ready' || d.v !== 1 || d.nonce !== n) return;
       done();
-      Promise.all([snapP, hlP]).then(async ([snap, hl]) => {
-        if (!snap) return;                                   // 화면을 못 찍었으면 보내지 않는다 → 스튜디오는 기록 글자만 쓴다
-        const [bytes, ...frames] = await Promise.all([snap.arrayBuffer(), ...(hl ? hl.list.map(f => f.arrayBuffer()) : [])]);
-        const msg = { type: 'ss-card-handoff', v: 1, nonce: n, image: { mime: 'image/jpeg', bytes } };
-        if (frames.length >= 2) { msg.v = 2; msg.highlight = { mime: 'image/jpeg', delay: hl.delay, frames }; }   // 하이라이트가 있으면 판 2
-        win.postMessage(msg, STUDIO_ORIGIN, [bytes, ...frames]);
-      });
+      msgP.then(msg => { if (msg && !win.closed) win.postMessage(msg, STUDIO_ORIGIN, [msg.image.bytes, ...(msg.highlight ? msg.highlight.frames : [])]); });
     };
     window.addEventListener('message', onMsg);
-    timer = setTimeout(done, 20000);
+    timer = setTimeout(done, 180000);                        // 스튜디오가 기다리는 시간과 같은 3분
     return true;
   }
 
