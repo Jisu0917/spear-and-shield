@@ -270,6 +270,8 @@ table.scan th{text-align:left;color:var(--muted);font-weight:500;padding:4px 8px
 table.scan td{padding:6px 8px;white-space:nowrap}
 table.scan tr.op{cursor:pointer}table.scan tr.op:hover td{background:rgba(255,255,255,.05)}table.scan tr.sel td{background:rgba(232,85,63,.16)}
 .st-open{color:var(--ok)}.st-filt{color:var(--muted)}.st-hard{color:var(--blue)}
+.svcbadge{display:inline-block;font-size:10.5px;font-weight:700;color:var(--night);background:var(--honey);border-radius:5px;padding:1px 6px;vertical-align:middle;margin-left:4px}
+.svcbadge.alt{background:none;color:var(--muted);border:1px solid var(--line)}
 .console{position:fixed;z-index:6;right:max(12px,env(safe-area-inset-right,0px));top:calc(176px + env(safe-area-inset-top,0px));bottom:calc(98px + env(safe-area-inset-bottom,0px));width:min(470px,calc(100vw - 24px));display:flex;flex-direction:column;background:rgba(11,16,24,.95);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .lines{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
 .ln{display:grid;grid-template-columns:44px 52px minmax(0,1fr);gap:6px;align-items:start;padding:4px 6px;border-radius:6px;border:0;border-left:3px solid transparent;background:none;text-align:left;font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.45;color:#cfd8e3}
@@ -973,7 +975,8 @@ function reset(){
   S={t:0,over:false,chests:[],runes:[],vill:[],fx:[],alarmed:false,alarms:0,tDetect:null,tFoot:null,decoyHits:0,evaded:0,keepOpen:false,captured:false,ejected:false,
      sla:100,slaBroken:false,vaultTripped:false,dockerAvail:false,dockerLocked:false,vaultInspected:false,scanUntil:0,stuckT:0,spawnT:1,hud:0,mini:0,pings:[],log:[],slow:0,pingCount:0,firstDetect:null,said:{},sys:[],sysId:0,sysDirty:false,noiseT:1,unread:0,selLine:null,conLock:0,judges:[],intel:{},redMarkUntil:0,files:[],
      aiR:{think:.5,looted:0,scanned:false,wait:0},aiB:{think:2,i:0,chase:0,last:null,pingGate:null,patrolT:0,plan:null}};
-  GATES.forEach(g=>{g.hard=false;g.barricade=false;g.breached=false;g.knownHard=false;g.open=0;g.tHard=null;g.flooded=false;g.floodUntil=0;});
+  S.chain=pickChain();
+  GATES.forEach(g=>{g.hard=false;g.barricade=false;g.breached=false;g.knownHard=false;g.open=0;g.tHard=null;g.flooded=false;g.floodUntil=0;g.method=null;});
   Object.assign(ENT.red,{x:-24,z:0,hp:100,path:[],intent:null,channel:null,dash:null,stunUntil:0,revealedUntil:0,cds:{},hasKey:false,failed:{},face:Math.PI/2,targetFace:Math.PI/2,dead:false,atk:0});
   Object.assign(ENT.blue,{x:4,z:0,hp:100,path:[],intent:null,channel:null,dash:null,stunUntil:0,revealedUntil:0,cds:{},face:-Math.PI/2,targetFace:-Math.PI/2,atk:0});
   addChest(REAL_SPOTS[Math.floor(Math.random()*REAL_SPOTS.length)],false);
@@ -1195,12 +1198,20 @@ function ping(x,z,kind){if(kind==='flood'){for(let i=0;i<3;i++)syslog('packet','
 
 // ───────── 창의 기술 ─────────
 function nearGate(e,f){return nearest(GATES.filter(f).map(g=>({g,x:g.ox,z:g.z})),e);}
-function breachStartLog(m){if(m.id==='webinject')syslog('access',INJ_LINE(),'inject');else if(m.id==='ldapinject')syslog('slapd','conn='+rp()+' op=BIND dn="(&(uid=*)(&))" method=128 · 필터 조작 의심','inject');else if(m.id==='sambacry')syslog('smbd',''+RED_IP+' opened share \'data\' (rw) · pipe load attempt','smb');}
+function breachStartLog(m){if(m.id==='webinject')syslog('access',INJ_LINE(),'inject');else if(m.id==='ldapinject')syslog('slapd','conn='+rp()+' op=BIND dn="(&(uid=*)(&))" method=128 · 필터 조작 의심','inject');else if(m.id==='sambacry')syslog('smbd',''+RED_IP+' opened share \'data\' (rw) · pipe load attempt','smb');
+  else if(m.id==='eximrce')syslog('exim','SMTP connection from '+RED_IP+' · MAIL FROM header command sequence detected','inject');
+  else if(m.id==='rsyncmod')syslog('rsyncd','rsync '+RED_IP+' → module [data] (rw, no auth) · upload to /etc/cron.d/','smb');
+  else if(m.id==='pathupload')syslog('access','GET /files?name=../../../../etc/passwd · 200 ('+RED_IP+')','inject');
+  else if(m.id==='heartbleed')syslog('access','TLS heartbeat request len=65535 from '+RED_IP+' · possible Heartbleed','scan');}
 function breachOkLog(m){const port=rp();
   if(m.id==='bruteforce')syslog('auth','Accepted password for deploy from '+RED_IP+' port '+port+' ssh2','brute');
   else if(m.id==='webinject')syslog('access',INJ_LINE(),'inject');
   else if(m.id==='ldapinject')syslog('slapd','conn='+rp()+' BIND anonymous-filter-bypass → admin session','inject');
-  else if(m.id==='sambacry')syslog('smbd','smbd loaded uploaded object from share \'data\' · shell as root','smb');}
+  else if(m.id==='sambacry')syslog('smbd','smbd loaded uploaded object from share \'data\' · shell as root','smb');
+  else if(m.id==='eximrce')syslog('exim','exim child executed shell command · uid=Debian-exim → www-data','inject');
+  else if(m.id==='rsyncmod')syslog('cron','(root) CMD (/etc/cron.d/.sync.sh) · reverse shell to '+RED_IP,'backdoor');
+  else if(m.id==='pathupload')syslog('access','POST /upload shell.php → /uploads/shell.php · GET /uploads/shell.php 200','inject');
+  else if(m.id==='heartbleed')syslog('access','session cookie + private key material leaked via TLS heartbeat ('+RED_IP+')','inject');}
 function runBreach(e,g,m){
   const down=floodDown(g);
   setIntent(e,{x:g.ox,z:g.z,range:1.3,start:()=>{faceTo(e,{x:-6,z:g.z});log('red','breach_start',{gate:g.id,method:m.id});if(!down)breachStartLog(m);say(e,down?'r_flood_in':m.sayStart);
@@ -1251,7 +1262,7 @@ const B={
   harden(e,g){if(!g){const n=nearest(GATES.filter(g=>!g.hard).map(g=>({g,x:-6,z:g.z})),e);if(!n)return false;g=n.g;}
     const sx=region(e.x,e.z)==='out'?g.ox:g.ix;
     setIntent(e,{x:sx,z:g.z,range:1.4,start:()=>{faceTo(e,{x:-6,z:g.z});log('blue','harden_start',{gate:g.id});say(e,g.id==='ssh'?'b_h_ssh':'b_h_web');
-      channel(e,{dur:hardenDur(g),icon:'shieldcheck',anim:'1H_Melee_Attack_Chop',done:()=>{syslog('system',g.id==='ssh'?'sshd: PasswordAuthentication no · fail2ban jail sshd enabled':'webapp: input-validation patch deployed (v1.0.1)','normal');g.hard=true;g.tHard=S.t;const was=g.breached;g.breached=false;log('blue','harden_ok',{gate:g.id,was});popAt(-6,g.z,'shieldcheck',HEX.blue,4.2);ringFx(-6,g.z,0x4fb3e8,3.5,.9);sfx('clang');say(e,'b_h_ok');}});}});return true;},
+      channel(e,{dur:hardenDur(g),icon:'shieldcheck',anim:'1H_Melee_Attack_Chop',done:()=>{syslog('system',defMethod(g).hardMsg,'normal');g.hard=true;g.tHard=S.t;const was=g.breached;g.breached=false;log('blue','harden_ok',{gate:g.id,was});popAt(-6,g.z,'shieldcheck',HEX.blue,4.2);ringFx(-6,g.z,0x4fb3e8,3.5,.9);sfx('clang');say(e,'b_h_ok');}});}});return true;},
   barricade(e){if(!ready(e,'barricade'))return false;const n=nearest(GATES.map(g=>({g,x:-6,z:g.z})),e);const g=n.g;
     if(!g.barricade&&S.slaBroken){popAt(e.x,e.z,'lock',HEX.muted,3);return false;}
     const sx=region(e.x,e.z)==='out'?g.ox:g.ix;
@@ -1499,6 +1510,7 @@ function buildReport(v){
   const usedM=k=>L.some(e=>e.k==='breach_start'&&e.method===k);
   if(usedM('sambacry'))fx.push(card('file',HEX.red,'경로 D · Samba 원격 코드 실행 (CVE-2017-7494)','외부에 열린 쓰기 가능 공유 + 오래된 Samba 버전. 올린 객체를 서버가 로드하며 코드 실행','외부 차단, 최신 패치, 익명 접근·쓰기 공유 제거, nt pipe support=no','11-24 SambaCry'));
   if(usedM('ldapinject'))fx.push(card('globe',HEX.red,'경로 E · LDAP 인젝션 (T1190)','로그인 입력을 LDAP 검색 필터에 그대로 사용. 특수문자로 필터를 "항상 참"으로 조작','입력 이스케이프·허용목록, 사용자 DN 직접 바인드, 익명 바인드 금지','11-17~18 LDAP 인젝션'));
+  ['eximrce','rsyncmod','pathupload','heartbleed'].forEach(mid=>{if(usedM(mid)){const m=METHOD[mid];fx.push(card(m.icon,HEX.red,'경로 '+m.path+' · '+m.name+(m.cve?' ('+m.cve+')':' ('+m.attack.split(' · ')[0]+')'),m.weak+'. '+m.note,m.defense,m.lec));}});
   if(esc)fx.push(card('crown',HEX.honey,'권한 상승 더 보기 (개념)','커널·NFS·rsync 오설정으로도 root가 된다','DirtyCOW(CVE-2016-5195)=커널 패치, NFS=root_squash·no_exec, rsync=모듈 인증·읽기전용','11-10 DirtyCOW · 11-24 NFS·Rsync'));
   if(S.files.length)html='<section class="rc wide"><h3>'+svg('file',HEX.honey)+'창이 열어 본 파일</h3><div class="loot">'+S.files.map(f=>'<div class="p">'+(f.kind==='decoy'||f.kind==='vault'?'미끼 · ':f.kind==='flag'?'목표 · ':'진짜 · ')+f.path+'</div><pre>'+f.body.replace(/</g,'&lt;')+'</pre>').join('')+'</div></section>'+html;
   html+='<section class="rc wide"><h3>'+svg('book',HEX.ink)+'근본 원인과 대책</h3><div class="fix">'+fx.join('')+'</div></section>';
@@ -1586,22 +1598,54 @@ const METHOD={
   bruteforce:{id:'bruteforce',gate:'ssh',svc:'ssh',port:'22/tcp',name:'SSH 무차별 대입',icon:'ram',time:5,noisy:'ssh',anim:'2H_Melee_Attack_Stab',cve:null,attack:'T1110 · 경로 A',path:'A',
     weak:'추측하기 쉬운 비밀번호, 로그인 실패 횟수 제한 없음',note:'실패 로그가 잔뜩 쌓이는 시끄러운 방법이에요.',interactive:false,
     tools:['nmap -sV (버전 확인)','hydra / medusa (사전 대입)','패스워드 사전(rockyou 등)'],
-    flow:['22 포트·OpenSSH 버전 확인','유효 계정명 수집(OSINT·에러 메시지)','사전 파일로 비밀번호 반복 대입','성공한 계정으로 셸 획득'],sayStart:'r_ssh',lec:'10-27 패스워드 크래킹'},
+    flow:['22 포트·OpenSSH 버전 확인','유효 계정명 수집(OSINT·에러 메시지)','사전 파일로 비밀번호 반복 대입','성공한 계정으로 셸 획득'],sayStart:'r_ssh',lec:'10-27 패스워드 크래킹',
+    defense:'비밀번호 인증을 끄고 키 인증·MFA로 전환, fail2ban으로 반복 실패 IP 차단, 관리자 직접 로그인 금지.',hardMsg:'sshd: PasswordAuthentication no · fail2ban jail sshd enabled'},
   sambacry:{id:'sambacry',gate:'ssh',svc:'smb',port:'445/tcp',name:'Samba 원격 코드 실행 (SambaCry)',icon:'file',time:4,noisy:'smb',anim:'Interact',cve:'CVE-2017-7494',attack:'T1021.002 · T1210 · 경로 D',path:'D',
     weak:'외부에 열린 쓰기 가능 공유 + 오래된 Samba 버전',note:'공유에 올린 객체를 서버가 로드하면서 코드가 실행돼요.',interactive:false,
     tools:['nmap --script smb-enum-shares','smbclient / rpcclient','enum4linux','searchsploit samba','Metasploit is_known_pipename 모듈'],
-    flow:['445 포트·Samba 버전 식별','쓰기 가능한 공유 폴더 발견','버전으로 공개 취약점(CVE-2017-7494) 조회','공유에 악성 객체 업로드 → 서버가 로드','서버 권한으로 셸 획득'],sayStart:'r_samba',lec:'11-24 SambaCry'},
+    flow:['445 포트·Samba 버전 식별','쓰기 가능한 공유 폴더 발견','버전으로 공개 취약점(CVE-2017-7494) 조회','공유에 악성 객체 업로드 → 서버가 로드','서버 권한으로 셸 획득'],sayStart:'r_samba',lec:'11-24 SambaCry',
+    defense:'Samba 최신 패치, 외부에서 445 차단, 익명·쓰기 공유 제거, nt pipe support=no.',hardMsg:'samba: upgraded 4.15 · guest ok=no · writable share removed'},
   webinject:{id:'webinject',gate:'web',svc:'http',port:'80/tcp',name:'웹 명령 주입 / SQL 인젝션',icon:'flask',time:3.5,noisy:null,anim:'Interact',cve:null,attack:'T1190 · T1059 · 경로 B',path:'B',
     weak:'입력값을 검증 없이 명령·질의에 그대로 사용',note:'정상 웹 요청 사이에 섞이는 조용한 방법이에요. 직접 입력해 보세요.',interactive:true,panel:'web',
     tools:['dirb / gobuster (숨은 경로 탐색)','BurpSuite (요청 가로채기)','sqlmap (SQLi 자동화)'],
-    flow:['숨은 경로·입력 지점 탐색','입력칸에 셸 메타문자·SQL 구문 주입','서버 응답으로 취약 여부 확인','명령 실행 또는 인증 우회로 셸·관리자 획득'],sayStart:'r_web',lec:'10-28 웹 취약점 · 11-03~05 SQL 인젝션'},
+    flow:['숨은 경로·입력 지점 탐색','입력칸에 셸 메타문자·SQL 구문 주입','서버 응답으로 취약 여부 확인','명령 실행 또는 인증 우회로 셸·관리자 획득'],sayStart:'r_web',lec:'10-28 웹 취약점 · 11-03~05 SQL 인젝션',
+    defense:'허용목록 입력 검증, 셸을 거치지 않는 실행(인자 배열), 파라미터 바인딩(준비된 질의), 웹 프로세스 최소 권한, WAF.',hardMsg:'webapp: input-validation + prepared-statement patch (v1.0.1) · ModSecurity on'},
   ldapinject:{id:'ldapinject',gate:'web',svc:'ldap',port:'389/tcp',name:'LDAP 인젝션 로그인 우회',icon:'globe',time:3,noisy:null,anim:'Interact',cve:null,attack:'T1190 · T1078.003 · 경로 E',path:'E',
     weak:'로그인 입력을 LDAP 검색 조건에 그대로 사용',note:'특수문자로 필터를 "항상 참"으로 바꿔 비밀번호 없이 로그인해요.',interactive:true,panel:'ldap',
     tools:['nmap -p389 (LDAP 식별)','ldapsearch (익명 바인드 열거)','브라우저 / BurpSuite'],
-    flow:['389 LDAP·로그인 페이지 확인','익명 바인드로 계정명 열거','로그인칸에 LDAP 메타문자 주입','필터를 참으로 만들어 관리자 세션 획득'],sayStart:'r_ldap',lec:'11-12 · 11-17~18 LDAP 인젝션'}
+    flow:['389 LDAP·로그인 페이지 확인','익명 바인드로 계정명 열거','로그인칸에 LDAP 메타문자 주입','필터를 참으로 만들어 관리자 세션 획득'],sayStart:'r_ldap',lec:'11-12 · 11-17~18 LDAP 인젝션',
+    defense:'입력 특수문자 이스케이프, 사용자 DN으로 직접 바인드, 익명 바인드 금지, LDAP 외부 노출 차단.',hardMsg:'slapd: anonymous bind disabled · input escaping deployed'},
+  eximrce:{id:'eximrce',gate:'ssh',svc:'smtp',port:'25/tcp',name:'메일 서버(Exim) 원격 코드 실행',icon:'drop',time:4,noisy:'smb',anim:'Interact',cve:'CVE-2017-7692',attack:'T1190 · T1203 · 경로 F',path:'F',
+    weak:'구버전 Exim의 메일 명령 처리 취약점',note:'메일 명령에 섞인 입력이 서버에서 실행돼요.',interactive:false,
+    tools:['nmap --script smtp-*','searchsploit exim','Metasploit exim 모듈','telnet 25 (수동 세션)'],
+    flow:['25 포트·Exim 버전 식별','버전으로 공개 취약점 조회(CVE-2017-7692)','인증된 메일 세션에서 명령 삽입','메일 서비스 권한으로 셸 획득'],sayStart:'r_samba',lec:'10-26 메일 서버 취약점',
+    defense:'Exim 최신화, 외부 노출 최소화(인바운드만), 메일 명령·헤더 필터, 메일 프로세스 최소 권한.',hardMsg:'exim: upgraded 4.94 · command filtering · bound to internal iface'},
+  rsyncmod:{id:'rsyncmod',gate:'ssh',svc:'rsync',port:'873/tcp',name:'rsync 무인증 모듈 → 예약작업 RCE',icon:'file',time:4.5,noisy:'smb',anim:'Interact',cve:null,attack:'T1021 · T1053.003 · 경로 G',path:'G',
+    weak:'인증 없는 쓰기 가능 rsync 모듈 + 예약작업 경로 노출',note:'공유에 스크립트를 올려 cron이 실행하게 만들어요.',interactive:false,
+    tools:['nmap -p873','rsync rsync://host/ (모듈 열거)','rsync 업로드'],
+    flow:['873 포트·rsync 모듈 열거','인증 없는 쓰기 모듈 발견','cron.d 경로에 스크립트 업로드','예약작업이 root로 실행 → 셸 획득'],sayStart:'r_samba',lec:'11-24 Rsync 오설정',
+    defense:'모듈마다 인증(secrets file), 읽기 전용, 접근 IP 제한, 873 외부 차단, cron 경로 쓰기 권한 점검.',hardMsg:'rsyncd: auth users required · read only=yes · hosts allow restricted'},
+  pathupload:{id:'pathupload',gate:'web',svc:'upload',port:'80/tcp',name:'경로 탐색 · 파일 업로드 웹셸',icon:'plank',time:3.5,noisy:null,anim:'Interact',cve:null,attack:'T1190 · T1505.003 · 경로 H',path:'H',
+    weak:'경로 검증 없는 다운로드 + 확장자·내용 검증 없는 업로드',note:'../로 상위 파일을 읽거나, 검증 없는 업로드로 웹셸을 올려요. 직접 입력해 보세요.',interactive:true,panel:'upload',
+    tools:['dirb / gobuster','BurpSuite','curl (경로 조작)'],
+    flow:['업로드·다운로드 기능 탐색','../ 로 경로를 벗어나 민감 파일 열람','웹셸 파일을 업로드','업로드 경로로 접근해 명령 실행'],sayStart:'r_web',lec:'11-02 경로 탐색·파일 업로드',
+    defense:'경로 정규화·루트 고정, 업로드 확장자·내용(MIME) 검증, 업로드 디렉터리 실행 권한 제거, 저장 경로 랜덤화.',hardMsg:'webapp: path canonicalization · upload allowlist · noexec upload dir'},
+  heartbleed:{id:'heartbleed',gate:'web',svc:'https',port:'443/tcp',name:'Heartbleed · TLS 메모리 유출',icon:'drop',time:4,noisy:null,anim:'Interact',cve:'CVE-2014-0160',attack:'T1040 · T1552 · 경로 I',path:'I',
+    weak:'취약한 OpenSSL의 TLS heartbeat 경계 검사 누락',note:'TLS 버그로 서버 메모리를 조금씩 읽어 세션·키를 훔쳐요.',interactive:false,
+    tools:['nmap --script ssl-heartbleed','openssl s_client','공개 PoC 개념'],
+    flow:['443 TLS·OpenSSL 버전 확인','heartbeat 요청으로 메모리 조각 유출','세션 쿠키·키 재료 수집','탈취한 세션으로 관리자 접근'],sayStart:'r_web',lec:'10-26 암호화 취약점',
+    defense:'OpenSSL 패치, 영향받은 개인키·인증서 폐기·재발급, 세션 전면 무효화, TLS 버전·구성 점검.',hardMsg:'openssl: patched 1.0.1g · certs reissued · sessions invalidated'}
 };
-const METHODS_OF={ssh:['bruteforce','sambacry'],web:['webinject','ldapinject']};
-function defMethod(g){return METHOD[METHODS_OF[g.id][0]];}
+const METHODS_OF={ssh:['bruteforce','sambacry','eximrce','rsyncmod'],web:['webinject','ldapinject','pathupload','heartbleed']};
+// 라운드마다 성문별 주력 킬체인이 달라진다 — 캠페인은 강의 흐름에, 자유·온라인은 시드에 맞춰 선택
+const ROUND_CHAIN=[{ssh:'bruteforce',web:'webinject'},{ssh:'bruteforce',web:'pathupload'},{ssh:'eximrce',web:'webinject'},{ssh:'rsyncmod',web:'heartbleed'},{ssh:'sambacry',web:'pathupload'},{ssh:'sambacry',web:'ldapinject'}];
+function pickChain(){
+  if(CAMP){const c=ROUND_CHAIN[(ROUND-1)%ROUND_CHAIN.length];return {ssh:c.ssh,web:c.web};}
+  const pick=g=>{const a=METHODS_OF[g];return a[Math.floor(Math.random()*a.length)];};
+  return {ssh:pick('ssh'),web:pick('web')};
+}
+function defMethod(g){return METHOD[(S&&S.chain&&S.chain[g.id])||METHODS_OF[g.id][0]];}
+function altMethods(gid){return METHODS_OF[gid].filter(m=>m!==(S&&S.chain&&S.chain[gid]));}
 
 // 플로팅 가짜 웹앱 — 플레이어가 직접 인젝션 입력을 골라 공격
 function openWebAttack(e,g,m,onDo){
@@ -1620,6 +1664,20 @@ function openWebAttack(e,g,m,onDo){
         "<button data-ok=\"1\" data-v=\"' OR '1'='1' -- \">' OR '1'='1' -- </button>"+
         "<button data-ok=\"1\" data-v=\"admin'-- \">admin'-- </button>"+
       '</div></div></div></div>';
+  }else if(m.panel==='upload'){
+    html='<div class="browser"><div class="urlbar">'+svg('lock')+'<span>http://'+host+'/files?name=report.pdf</span></div>'+
+      '<div class="webbody"><h5>파일 보관함 · 다운로드/업로드</h5><p class="wp">파일 이름을 검증 없이 경로에 붙이고, 올린 파일을 그대로 저장해요.</p>'+
+      '<div class="field"><label>다운로드 파일명</label><div class="opts" data-grp="path">'+
+        '<button data-ok="0" data-v="report.pdf">report.pdf</button>'+
+        '<button data-ok="1" data-v="../../../../etc/passwd">../../../../etc/passwd</button>'+
+        '<button data-ok="1" data-v="..%2f..%2f..%2fconfig.ini">..%2f..%2f..%2fconfig.ini</button>'+
+      '</div></div><pre class="out" id="waOut">결과가 여기 표시돼요.</pre>'+
+      '<div class="webdiv">— 또는 파일 업로드 (웹셸) —</div>'+
+      '<div class="field"><label>업로드 파일</label><div class="opts" data-grp="upl">'+
+        '<button data-ok="0" data-v="photo.jpg">photo.jpg</button>'+
+        '<button data-ok="1" data-v="shell.php">shell.php</button>'+
+        '<button data-ok="1" data-v="shell.php%00.jpg">shell.php%00.jpg</button>'+
+      '</div></div></div></div>';
   }else{
     html='<div class="browser"><div class="urlbar">'+svg('lock')+'<span>http://jenkins-old.arena.internal/login</span></div>'+
       '<div class="webbody"><h5>구 빌드 서버 · 관리자 로그인</h5><p class="wp">입력한 아이디를 LDAP 검색 조건에 그대로 넣어요: <span class="mono">(&amp;(uid=<b>입력</b>)(userPassword=…))</span></p>'+
@@ -1634,47 +1692,44 @@ function openWebAttack(e,g,m,onDo){
   $('#termB').querySelectorAll('.opts button').forEach(btn=>btn.addEventListener('click',()=>{
     const ok=btn.dataset.ok==='1',grp=btn.closest('.opts').dataset.grp;
     btn.closest('.opts').querySelectorAll('button').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');
-    if(!ok){out.textContent=grp==='cmd'?'PING 127.0.0.1: 64 bytes ... 정상 응답':'로그인 실패: 아이디 또는 비밀번호가 올바르지 않습니다.';note.innerHTML='정상 입력이에요. 서버는 예상대로만 동작해요. <b>인젝션 입력</b>을 눌러 차이를 보세요.';sfx('click');return;}
+    if(!ok){out.textContent=grp==='cmd'?'PING 127.0.0.1: 64 bytes ... 정상 응답':grp==='path'?'report.pdf 를 내려받았어요. (정상 파일)':grp==='upl'?'photo.jpg 업로드 완료. 이미지로 저장됨.':'로그인 실패: 아이디 또는 비밀번호가 올바르지 않습니다.';note.innerHTML='정상 입력이에요. 서버는 예상대로만 동작해요. <b>인젝션 입력</b>을 눌러 차이를 보세요.';sfx('click');return;}
     if(grp==='cmd')out.textContent='PING ... \nuid=33(www-data) gid=33(www-data) groups=33(www-data)\n→ 입력한 명령이 서버에서 실행됨!';
     else if(grp==='sql')out.textContent="SELECT * FROM users WHERE id='' OR '1'='1' -- ' ...\n→ 조건이 항상 참 → 관리자로 로그인됨!";
+    else if(grp==='path')out.textContent='root:x:0:0:root:/root:/bin/bash\ndeploy:x:1000:1000::/home/deploy:/bin/bash\n→ 웹 루트를 벗어나 서버 파일을 읽었어요!';
+    else if(grp==='upl')out.textContent='shell.php 업로드 완료 → /uploads/shell.php\n$ id → uid=33(www-data)\n→ 올린 파일이 코드로 실행됐어요(웹셸)!';
     else out.textContent='(&(uid=*)(&))(userPassword=…)) ...\n→ 필터가 항상 참 → 관리자 세션 발급!';
-    note.innerHTML='<b>인젝션 성공!</b> '+(grp==='cmd'?'입력을 셸 명령에 그대로 붙여 명령이 실행됐어요(명령 주입).':grp==='sql'?"입력을 SQL 질의에 그대로 붙여 조건을 조작했어요(SQL 인젝션). <span class=\"mono\">' OR '1'='1'</span>은 \"항상 참\"이에요.":'입력을 LDAP 필터에 그대로 붙여 논리를 바꿨어요(LDAP 인젝션).')+' 침투를 진행해요…';
+    note.innerHTML='<b>인젝션 성공!</b> '+(grp==='cmd'?'입력을 셸 명령에 그대로 붙여 명령이 실행됐어요(명령 주입).':grp==='sql'?"입력을 SQL 질의에 그대로 붙여 조건을 조작했어요(SQL 인젝션). <span class=\"mono\">' OR '1'='1'</span>은 \"항상 참\"이에요.":grp==='path'?'파일명에 <span class="mono">../</span>를 넣어 웹 루트 밖 파일을 읽었어요(경로 탐색).':grp==='upl'?'서버 측 코드 파일을 업로드 폴더에 올려 실행했어요(파일 업로드 웹셸).':'입력을 LDAP 필터에 그대로 붙여 논리를 바꿨어요(LDAP 인젝션).')+' 침투를 진행해요…';
     sfx('ok');$('#termB').querySelectorAll('.opts button').forEach(b=>b.disabled=true);
     setTimeout(()=>{closeTerm();onDo();},900);
   }));
 }
 
-const SVC={
-  ssh:{port:'22/tcp',name:'ssh',ver:'OpenSSH 7.6p1 Ubuntu',verP:'OpenSSH 8.9p1 (패치됨)',title:'SSH 성문 · 원격 관리',weak:'추측하기 쉬운 비밀번호, 로그인 실패 횟수 제한 없음',how:'무차별 대입 (T1110). 실패 로그가 잔뜩 쌓이는 시끄러운 방법이에요.'},
-  web:{port:'80/tcp',name:'http',ver:'Apache httpd 2.4.29 (Ubuntu)',verP:'Apache httpd 2.4.57 (패치됨)',title:'웹 성문 · 웹 서비스',weak:'입력값을 검증 없이 서버 명령에 넘기는 기능',how:'명령 주입 (T1190). 정상 웹 요청 사이에 섞이는 조용한 방법이에요.'}
-};
+const SVC_VER={bruteforce:['OpenSSH 7.6p1 Ubuntu','OpenSSH 8.9p1 (패치됨)'],sambacry:['Samba 3.6.3','Samba 4.15 (패치됨)'],eximrce:['Exim 4.89','Exim 4.94 (패치됨)'],rsyncmod:['rsyncd 3.1.2 (auth 없음)','rsyncd (auth 적용)'],webinject:['Apache httpd 2.4.29','Apache 2.4.57 (패치됨)'],ldapinject:['OpenLDAP 2.4.42','OpenLDAP 2.5 (검증됨)'],pathupload:['webapp 1.0.0','webapp 1.0.1 (패치됨)'],heartbleed:['OpenSSL 1.0.1f','OpenSSL 1.0.1g (패치됨)']};
+const SVC_NAME={ssh:'ssh',smb:'microsoft-ds',smtp:'smtp',rsync:'rsync',http:'http',ldap:'ldap',upload:'http-upload',https:'https'};
+function svcToMethod(id){return Object.values(METHOD).find(m=>m.svc===id);}
 function showRecon(){
-  const row=(id,port,st,stc,name,ver,op)=>'<tr class="'+(op?'op':'')+'" data-svc="'+id+'"'+(op?' tabindex="0"':'')+'><td>'+port+'</td><td class="'+stc+'">'+st+'</td><td>'+name+'</td><td>'+ver+'</td></tr>';
+  const row=(id,port,st,stc,name,ver,op,badge)=>'<tr class="'+(op?'op':'')+'" data-svc="'+id+'"'+(op?' tabindex="0"':'')+'><td>'+port+'</td><td class="'+stc+'">'+st+'</td><td>'+name+(badge?' <span class="svcbadge">'+badge+'</span>':'')+'</td><td>'+ver+'</td></tr>';
+  const mrow=mid=>{const m=METHOD[mid],g=GATES.find(x=>x.id===m.gate),prim=S.chain&&S.chain[m.gate]===mid;const st=g.breached?'open · 침투함':g.hard?'open · 보강됨':'open',stc=g.breached?'st-open':g.hard?'st-hard':'st-open';return row(m.svc,m.port,st,stc,SVC_NAME[m.svc]||m.svc,(g.hard?SVC_VER[mid][1]:SVC_VER[mid][0]),true,prim?'주력':null);};
   let rows=row('ftp','21/tcp','filtered','st-filt','ftp','—',true);
-  GATES.forEach(g=>{if(g.id==='web')rows+=row('dns','53/tcp','open','st-open','domain','BIND 9.11 (AXFR 거부)',true);const v=SVC[g.id];const hard=g.hard;rows+=row(g.id,v.port,g.breached?'open · 침투함':'open',hard?'st-hard':'st-open',v.name,hard?v.verP:v.ver,true);});
-  const gw=GATES.find(x=>x.id==='web'),gs=GATES.find(x=>x.id==='ssh');
-  rows+=row('smb','445/tcp',gs.breached?'open · 침투함':'open',gs.hard?'st-hard':'st-open','microsoft-ds',gs.hard?'Samba 4.9 (패치됨)':'Samba 3.6.3',true)+
-        row('ldap','389/tcp',gw.breached?'open · 침투함':'open',gw.hard?'st-hard':'st-open','ldap',gw.hard?'OpenLDAP 2.5 (검증됨)':'OpenLDAP 2.4.42',true)+
-        row('smtp','25/tcp','open','st-open','smtp','Exim 4.89',true)+
-        row('rsync','873/tcp','filtered','st-filt','rsync','—',true);
+  rows+=row('dns','53/tcp','open','st-open','domain','BIND 9.11 (AXFR 거부)',true);
+  METHODS_OF.ssh.forEach(mid=>{rows+=mrow(mid);});
+  METHODS_OF.web.forEach(mid=>{rows+=mrow(mid);});
   rows+=row('db','3306/tcp','open','st-open','mysql','MySQL 5.7.33 · db-backup (10.66.10.34)',true);
-  openTerm('정찰 결과 · ubuntu-arena 10.66.10.20','<pre class="cmd">$ 서비스·버전 탐지 → 10.66.10.20, 10.66.10.34</pre><div class="scanwrap"><table class="scan"><tr><th>PORT</th><th>STATE</th><th>SERVICE</th><th>VERSION</th></tr>'+rows+'</table></div><div class="note" id="svcCard">줄을 눌러 각 서비스의 <b>도구·절차·CVE</b>를 확인하고 공략 수법을 고르세요. 웹·LDAP은 <b>직접 입력</b>해 공격해 볼 수 있어요.</div>');
+  openTerm('정찰 결과 · ubuntu-arena 10.66.10.20','<pre class="cmd">$ 서비스·버전 탐지 → 10.66.10.20, 10.66.10.34</pre><div class="scanwrap"><table class="scan"><tr><th>PORT</th><th>STATE</th><th>SERVICE</th><th>VERSION</th></tr>'+rows+'</table></div><div class="note" id="svcCard">줄을 눌러 각 서비스의 <b>도구·절차·CVE·막는 법</b>을 확인하고 공략 수법을 고르세요. <b>주력</b> 표시는 이번 판 성문별 핵심 경로예요. 웹·LDAP·업로드는 <b>직접 입력</b>해 공격해 볼 수 있어요.</div>');
 }
 function svcCard(id){
   document.querySelectorAll('table.scan tr').forEach(tr=>tr.classList.toggle('sel',tr.dataset.svc===id));
   const c=$('#svcCard');
   const MISC={
-    dns:'<dl><dt>서비스</dt><dd>DNS (이름 풀이)</dd><dt>살펴볼 점</dt><dd><b>존 전송(AXFR)</b>을 아무에게나 허용하면 내부 서버 목록이 통째로 새어 나가요. 여기서는 거부되어 있어요.</dd><dt>막는 법</dt><dd>존 전송은 지정한 보조 서버에만 허용하고, 버전 정보 응답을 숨겨요.</dd><dt>관련 강의</dt><dd>10-21 DNS 정보 유출</dd></dl>',
-    rsync:'<dl><dt>서비스</dt><dd>rsync (백업 동기화)</dd><dt>살펴볼 점</dt><dd><b>인증 없는 공유 모듈</b>은 흔한 오설정이에요. 백업 파일이 새거나 파일을 덮어쓸 수 있어요.</dd><dt>막는 법</dt><dd>모듈마다 인증 설정, 읽기 전용, 접근 IP 제한</dd><dt>관련 강의</dt><dd>11-24 Rsync 오설정</dd></dl>'};
-  if(MISC[id]){c.innerHTML=MISC[id]+'<div class="act"><button type="button" disabled>'+(id==='dns'?'정보 수집만 가능':'방화벽이 막음 · 이번 판에선 공략 불가')+'</button></div>';return;}
+    dns:'<dl><dt>서비스</dt><dd>DNS (이름 풀이)</dd><dt>살펴볼 점</dt><dd><b>존 전송(AXFR)</b>을 아무에게나 허용하면 내부 서버 목록이 통째로 새어 나가요. 여기서는 거부되어 있어요.</dd><dt>막는 법</dt><dd>존 전송은 지정한 보조 서버에만 허용하고, 버전 정보 응답을 숨겨요.</dd><dt>관련 강의</dt><dd>10-21 DNS 정보 유출</dd></dl>'};
+  if(MISC[id]){c.innerHTML=MISC[id]+'<div class="act"><button type="button" disabled>정보 수집만 가능</button></div>';return;}
   if(id==='ftp'){c.innerHTML='<b>filtered</b>: 방화벽이 응답을 막고 있어요. 쓰지 않는 서비스를 닫아 두는 것이 <b>최소 노출</b> 원칙이에요. 여기는 공략할 수 없어요.';return;}
   if(id==='db'){c.innerHTML='<dl><dt>대상</dt><dd>다른 서버 db-backup의 MySQL</dd><dt>보이는 것</dt><dd>이름만 보면 백업 데이터가 잔뜩 있을 것 같아요.</dd><dt>생각해 볼 점</dt><dd>공격자를 끌어들이려고 일부러 매력적인 이름을 붙인 <b>허니팟</b>일 수도 있어요. 간파(R)로 먼저 확인할 수 있어요.</dd></dl><div class="act"><button type="button" data-go="db">접속해 보기</button></div>';return;}
-  if(id==='smtp'){c.innerHTML='<dl><dt>서비스</dt><dd>메일 서버 (SMTP · Exim)</dd><dt>버전</dt><dd>Exim 4.89 — 구버전엔 <b>공개 취약점</b>(예: CVE-2010-4345 힙 오버플로, CVE-2017-7692 mail() 명령 주입)이 있어요.</dd><dt>도구</dt><dd>nmap NSE(smtp-*), searchsploit exim, Metasploit exim 모듈</dd><dt>막는 법</dt><dd>Exim 최신화, 외부 노출 최소화, 메일 명령 필터링</dd><dt>관련 강의</dt><dd>10-26~27 메일 서버</dd></dl><div class="act"><button type="button" disabled>별도 호스트 필요 · 이번 판 범위 밖</button></div>';return;}
-  const MID={smb:'sambacry',ldap:'ldapinject',ssh:'bruteforce',web:'webinject'}[id];const m=METHOD[MID];const g=GATES.find(x=>x.id===m.gate);
-  c.innerHTML='<dl><dt>수법</dt><dd>'+m.name+'</dd>'+(m.cve?'<dt>CVE</dt><dd>'+m.cve+'</dd>':'')+'<dt>약점</dt><dd>'+m.weak+(g.hard?' <b style="color:var(--blue)">— 호스트가 보강됨</b>':'')+'</dd>'+
+  const m=svcToMethod(id);if(!m){c.innerHTML='자세히 볼 수 없는 서비스예요.';return;}const MID=m.id,g=GATES.find(x=>x.id===m.gate),prim=S.chain&&S.chain[m.gate]===MID;
+  c.innerHTML='<dl><dt>수법</dt><dd>'+m.name+(prim?' <span class="svcbadge">이번 판 주력</span>':' <span class="svcbadge alt">대체 경로</span>')+'</dd>'+(m.cve?'<dt>CVE</dt><dd>'+m.cve+'</dd>':'')+'<dt>약점</dt><dd>'+m.weak+(g.hard?' <b style="color:var(--blue)">— 호스트가 보강됨</b>':'')+'</dd>'+
     '<dt>도구</dt><dd class="mono" style="font-size:12.5px">'+m.tools.join(' · ')+'</dd>'+
     '<dt>절차</dt><dd><ol style="margin:4px 0 0;padding-left:18px">'+m.flow.map(x=>'<li>'+x+'</li>').join('')+'</ol></dd>'+
-    '<dt>ATT&CK</dt><dd>'+m.attack+'</dd><dt>관련 강의</dt><dd>'+m.lec+'</dd></dl>'+
+    '<dt>ATT&CK</dt><dd>'+m.attack+'</dd><dt class="b">막는 법</dt><dd>'+m.defense+'</dd><dt>관련 강의</dt><dd>'+m.lec+'</dd></dl>'+
     '<div class="act">'+(g.breached?'<button type="button" disabled>이미 침투함</button>':g.hard&&!floodDown(g)?'<button type="button" data-go="flood:'+m.gate+'">자원 고갈(DoS)로 방어 무력화</button>':'<button type="button" data-go="'+MID+'">'+(floodDown(g)?'방어 마비됨! 지금 공략':(m.interactive?'직접 공략해 보기':'이 수법으로 공략'))+'</button>')+(g.hard&&!floodDown(g)?'<p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">이 호스트는 보강(패치)됐어요. <b>자원 고갈 공격</b>으로 방어를 잠깐 마비시킨 뒤 뚫을 수 있어요(강의 11-11).</p>':'')+'</div>';
 }
 function fakeHex(n){let s='';for(let i=0;i<n;i++)s+='0123456789abcdef'[Math.floor(Math.random()*16)];return s;}
@@ -2162,6 +2217,10 @@ const CODEX=[
  {id:'cred',cat:'초기 침투',icon:'key',name:'자격증명 재사용',tag:'T1552 · 경로 C',desc:'설정 파일 평문 비밀번호를 재사용. 비밀 관리 도구·다른 비밀번호로 방어.',rule:L=>hasK(L,'loot_real')},
  {id:'samba',cat:'초기 침투',icon:'file',name:'SambaCry',tag:'CVE-2017-7494 · 경로 D',desc:'파일 공유 원격 코드 실행. 패치·외부 차단·쓰기 최소화로 방어.',rule:L=>used(L,'sambacry')},
  {id:'ldap',cat:'초기 침투',icon:'globe',name:'LDAP 인젝션',tag:'경로 E · 강의 11-17',desc:'검색 필터를 조작해 인증 우회. 이스케이프·DN 바인드로 방어.',rule:L=>used(L,'ldapinject')},
+ {id:'exim',cat:'초기 침투',icon:'drop',name:'메일 서버(Exim) RCE',tag:'CVE-2017-7692 · 경로 F',desc:'구버전 메일 서버 명령 처리 취약점으로 원격 코드 실행. 최신화·명령 필터·최소 권한으로 방어.',rule:L=>used(L,'eximrce')},
+ {id:'rsync',cat:'초기 침투',icon:'file',name:'rsync 무인증 모듈',tag:'T1053 · 경로 G',desc:'인증 없는 쓰기 모듈로 cron에 스크립트를 올려 root 실행. 모듈 인증·읽기전용·IP 제한으로 방어.',rule:L=>used(L,'rsyncmod')},
+ {id:'upload',cat:'초기 침투',icon:'plank',name:'경로 탐색·파일 업로드',tag:'T1505.003 · 경로 H',desc:'../로 상위 파일 열람, 검증 없는 업로드로 웹셸. 경로 정규화·업로드 검증·실행권한 제거로 방어.',rule:L=>used(L,'pathupload')},
+ {id:'heartbleed',cat:'초기 침투',icon:'drop',name:'Heartbleed TLS 유출',tag:'CVE-2014-0160 · 경로 I',desc:'TLS heartbeat 버그로 서버 메모리를 유출해 세션·키 탈취. OpenSSL 패치·키 재발급으로 방어.',rule:L=>used(L,'heartbleed')},
  {id:'sudo',cat:'권한 상승',icon:'crown',name:'sudo 권한 상승',tag:'T1548.003 · 강의 11-25',desc:'과한 sudo 권한으로 root. 최소 권한·감사로 방어.',rule:L=>L.some(e=>e.k==='esc_ok'&&e.via!=='docker')},
  {id:'docker',cat:'권한 상승',icon:'chest',name:'도커 컨테이너 탈출',tag:'T1611',desc:'docker.sock로 호스트 root 장악. 소켓 비노출·비특권으로 방어.',rule:L=>L.some(e=>e.k==='esc_ok'&&e.via==='docker')||hasKind('docker')},
  {id:'backdoor',cat:'권한 상승',icon:'bolt',name:'백도어 · 지속성',tag:'T1053·T1098',desc:'cron·키로 재접속 통로. 파일 무결성 감시·재빌드로 방어.',rule:L=>hasK(L,'esc_ok')||hasKind('backdoor')},
@@ -2298,7 +2357,7 @@ function start(team){
   PLAYER=team;if(CAMP){const c=CAMPAIGN[CAMP.round-1];CUR_DIFF=c.diff;CUR_DECEPTION=c.dec;ROUND=CAMP.round;applyTheme(c.theme);}else{CUR_DIFF=FREE_DIFF;CUR_DECEPTION=true;ROUND++;applyTheme(NET.on?NET.theme:THEME_ORDER[Math.floor(Math.random()*THEME_ORDER.length)]);}
   reset();if(!TUTOR&&!CAMP&&!NET.on&&$('#insightUse')&&$('#insightUse').checked)spendInsight(team);
   MODE='play';zoom=1;camT.set(P().x,0,P().z);$('#select').hidden=true;$('#end').hidden=true;$('#brief').hidden=true;$('#hud').hidden=false;$('#tip').hidden=true;buildBar();updateHud();$('#conBtn').hidden=team!=='blue';updateConBtn();$('#pauseBtn').hidden=NET.on;
-  $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>';
+  $('#bannerR').textContent='ROUND '+ROUND;$('#bannerR').style.color=team==='red'?HEX.red:HEX.blue;const rf=roundFocus();const chn=S.chain?' <span style="color:var(--muted);font-weight:400">· 주력: '+METHOD[S.chain.ssh].name+' / '+METHOD[S.chain.web].name+'</span>':'';$('#bannerT').innerHTML=svg(TH.icon)+TH.name+' · <b>'+rf[0]+'</b> <span style="color:var(--muted);font-weight:400">강의 '+rf[1]+'</span>'+chn;
   const bn=$('#banner');bn.classList.remove('go');void bn.offsetWidth;bn.classList.add('go');
   if(TUTOR){setTimeout(()=>{if(MODE==='play')coachShow();},1200);}
   else if(!NET.on||NET.role==='host'){
@@ -2399,7 +2458,8 @@ $('#recX').innerHTML=svg('x');$('#recX').addEventListener('click',()=>{$('#rec')
 $('#recCsv').addEventListener('click',()=>{const list=SSKit.log.read(LOG_KEY);if(list.length)SSKit.log.download('spear-shield-arena-records.csv',SSKit.log.csv(list,LOG_OPT));});
 $('#recClear').addEventListener('click',()=>{if(!confirm('전투 아레나 플레이 기록을 모두 지울까요?'))return;SSKit.log.clear(LOG_KEY);openRec();});
 syncSoundUI();syncMotionUI();
-window.__arena={pause:pauseGame,resume:resumeGame,paused:()=>PAUSED,S:()=>S,mode:()=>MODE,end:()=>endGame()};
+window.__arena={pause:pauseGame,resume:resumeGame,paused:()=>PAUSED,S:()=>S,mode:()=>MODE,end:()=>endGame(),
+  _t:{METHOD,METHODS_OF,GATES,ENT,CODEX,get S(){return S;},set S(v){S=v;},chain:()=>pickChain(),reset,runBreach,showRecon,svcCard,openWebAttack,buildReport,defMethod,closeTerm,setRound:r=>{ROUND=r;},setCamp:c=>{CAMP=c;},setMode:m=>{MODE=m;}}};
 function boot(){
   loadAll().then(ok=>{
     USE_MODELS=!!ASSET.vill;buildWorld(!!ASSET.med);
