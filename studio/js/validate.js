@@ -28,7 +28,9 @@ export const RULES = Object.freeze({
   'R-07': { sev: 'high', title: '금지 키 발견 (프로토타입 오염 시도 의심)' },
   'R-08': { sev: 'med',  title: '개수·크기 상한 초과' },
   'R-09': { sev: 'med',  title: '게임 기록 링크 검증 실패' },
-  'R-10': { sev: 'high', title: '브라우저 저장소 변조·손상 감지' }
+  'R-10': { sev: 'high', title: '브라우저 저장소 변조·손상 감지' },
+  'R-11': { sev: 'high', title: '교차 출처 메시지 차단 — 허용되지 않은 출처·창' },
+  'R-12': { sev: 'med',  title: '게임 그림 전달 메시지 형식 위반' }
 });
 
 export const RATIOS = Object.freeze({ '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920] });

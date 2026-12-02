@@ -1,0 +1,94 @@
+// 게임 → 스튜디오 그림 전달 — 실제 출처로 돌리는 브라우저 검사 (Playwright)
+//   node studio/test/handoff.e2e.js
+//
+// 게임(https://spear-and-shield-online.onrender.com)과 스튜디오(https://jisu0917.github.io/spear-and-shield/)를
+// 그 주소 그대로 띄우되, 내용은 이 저장소의 파일로 응답한다(page.route). 그래서 브라우저가 진짜 교차 출처 규칙을 적용한다.
+// 공격자 페이지(https://evil.example)가 스튜디오를 열고 그림을 밀어 넣는 경우도 함께 본다.
+'use strict';
+const fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+
+const REPO = path.join(__dirname, '..', '..');
+const GAME = 'https://spear-and-shield-online.onrender.com', STUDIO = 'https://jisu0917.github.io/spear-and-shield/';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif' };
+const serve = (root, prefix) => async route => {
+  let p = decodeURIComponent(new URL(route.request().url()).pathname.slice(prefix.length)) || 'index.html';
+  if (p.endsWith('/')) p += 'index.html';
+  const file = path.join(root, path.normalize(p));
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({ status: 404, body: 'nf' });
+  route.fulfill({ status: 200, headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }, body: fs.readFileSync(file) });
+};
+const results = [];
+const record = (id, name, pass, detail = '') => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'}  ${id}  ${name}${detail ? '  — ' + detail : ''}`); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.route(GAME + '/**', serve(path.join(REPO, 'online/public'), '/'));
+  await ctx.route('https://jisu0917.github.io/spear-and-shield/**', serve(path.join(REPO, 'studio'), '/spear-and-shield/'));
+  await ctx.route('https://evil.example/**', route => route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>evil</title><p>evil</p>' }));
+  await ctx.addInitScript(() => { try { if (location.hostname === 'jisu0917.github.io') localStorage.setItem('ss_studio_seen_help', '1'); } catch (e) {} });
+  const studioState = p => p.evaluate(() => ({
+    events: JSON.parse(localStorage.getItem('ss_studio_events_v1') || '[]').map(e => `${e.verdict} ${e.rule} ${e.title}`),
+    status: document.getElementById('fileStatus').textContent, hasImage: !document.getElementById('imageRemove').disabled,
+    text: document.getElementById('text').value
+  }));
+  const waitFor = async (fn, ms = 15000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 200)); } };
+
+  // ── H1: 게임이 찍은 결과 화면이 스튜디오 배경으로 들어온다 ──
+  const game = await ctx.newPage();
+  const gameErrs = []; game.on('pageerror', e => gameErrs.push(String(e)));
+  await game.goto(GAME + '/incident.html'); await game.waitForFunction(() => window.SSKit && window.THREE, null, { timeout: 30000 });
+  await game.evaluate(() => {
+    const e = SSKit.log.add('ss_log_incident', { dur: 192, side: 'red', result: 'win', diff: 'easy', mode: 'story', label: '🗡️ 첫 모의 침투', note: '' });
+    SSKit.snapshot(e.at, () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d'); g.fillStyle = '#2b8f5a'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#f2b33d'; g.fillRect(100, 100, 300, 200); return c; });
+  });
+  await game.waitForTimeout(400);
+  await game.click('#recBtn'); await game.waitForTimeout(300);
+  const [studio] = await Promise.all([ctx.waitForEvent('page'), game.click('#recCard')]);
+  await studio.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  const got = await waitFor(async () => { const s = await studioState(studio); return s.events.some(e => e.startsWith('PASS I-08')) ? s : null; });
+  const s1 = got || await studioState(studio);
+  await studio.bringToFront(); await studio.waitForTimeout(500);   // 뒤에 있는 탭은 브라우저가 다시 그리기를 미룬다
+  const px = await studio.evaluate(() => { const c = document.getElementById('canvas'), d = c.getContext('2d').getImageData(c.width - 60, 140, 1, 1).data; return [d[0], d[1], d[2]]; });
+  record('H1', '게임 결과 화면이 출처·창·일회용 값·형식 검사를 거쳐 스튜디오 배경으로 들어온다',
+    !!got && s1.hasImage && s1.text.includes('첫 모의 침투') && px[1] > px[0] && px[1] > px[2] && s1.events.some(e => e.startsWith('PASS I-01')),
+    `${s1.status.slice(0, 40)} · 배경 픽셀 ${px} · ${s1.events.filter(e => /I-0[148]/.test(e)).map(e => e.split(' ').slice(0, 2).join(' ')).join(', ')}`);
+
+  // ── H2: 공격자 페이지가 스튜디오를 열고 그림을 밀어 넣으면 거부(R-11)하고 그림을 쓰지 않는다 ──
+  const evil = await ctx.newPage();
+  await evil.goto('https://evil.example/');
+  const token = await studio.evaluate(async () => (await import('./js/validate.js')).encodeRecord({ v: 1, at: 1, dur: 1, side: 'red', result: 'win', game: 'arena', label: '정상처럼 보이는 기록', diff: '', mode: '', note: '' }));
+  const [victim] = await Promise.all([ctx.waitForEvent('page'), evil.evaluate(t => { window.w = window.open('https://jisu0917.github.io/spear-and-shield/#record=' + t + '&h=EVILnonceEVILnonce1234', '_blank'); }, token)]);
+  await victim.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  const readySeen = await evil.evaluate(() => new Promise(res => { let seen = false; addEventListener('message', () => { seen = true; }); setTimeout(() => res(seen), 1500); }));
+  await evil.evaluate(async () => {
+    const c = new OffscreenCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, 64, 64);
+    const bytes = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+    window.w.postMessage({ type: 'ss-card-handoff', v: 1, nonce: 'EVILnonceEVILnonce1234', image: { mime: 'image/png', bytes } }, '*', [bytes]);
+  });
+  const blocked = await waitFor(async () => { const s = await studioState(victim); return s.events.some(e => e.startsWith('BLOCKED R-11')) ? s : null; }, 8000);
+  const s2 = blocked || await studioState(victim);
+  record('H2', '다른 출처(evil.example)가 연 스튜디오에 그림을 밀어 넣으면 R-11로 거부하고 그림을 쓰지 않는다',
+    !!blocked && !s2.hasImage && !readySeen, `「준비」 신호가 공격자에게 감 ${readySeen} · 그림 적용 ${s2.hasImage} · ${s2.events.filter(e => /R-11/.test(e))[0] || ''}`);
+
+  // ── H3: 게임 출처라도 일회용 값이 다르면 거부(R-12) ──
+  const game2 = await ctx.newPage();
+  await game2.goto(GAME + '/incident.html'); await game2.waitForFunction(() => window.SSKit, null, { timeout: 30000 });
+  const [victim2] = await Promise.all([ctx.waitForEvent('page'), game2.evaluate(t => { window.w = window.open('https://jisu0917.github.io/spear-and-shield/#record=' + t + '&h=RightNonceRightNonce12', '_blank'); }, token)]);
+  await victim2.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  await game2.evaluate(async () => {
+    const c = new OffscreenCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, 64, 64);
+    const bytes = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+    window.w.postMessage({ type: 'ss-card-handoff', v: 1, nonce: 'WrongNonceWrongNonce1', image: { mime: 'image/png', bytes } }, 'https://jisu0917.github.io', [bytes]);
+  });
+  const blocked2 = await waitFor(async () => { const s = await studioState(victim2); return s.events.some(e => e.startsWith('BLOCKED R-12')) ? s : null; }, 8000);
+  const s3 = blocked2 || await studioState(victim2);
+  record('H3', '게임 출처에서 왔어도 일회용 값이 다르면 R-12로 거부한다', !!blocked2 && !s3.hasImage, (s3.events.filter(e => /R-12/.test(e))[0] || '').slice(0, 60));
+
+  record('H4', '게임 페이지 스크립트 오류 없음', gameErrs.length === 0, gameErrs.slice(0, 2).join(' | '));
+  await browser.close();
+  const ok = results.filter(Boolean).length;
+  console.log(`\n${ok}/${results.length} 통과`);
+  process.exit(ok === results.length ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(2); });
