@@ -438,10 +438,13 @@ function receiveRecord() {
     return;
   }
   Object.assign(S, recordToDraft(r.record), { x: 0.06, y: 0.4, align: 'left', size: 92 });
-  currentTplId = null;
+  currentTplId = null; syncUI(); changed(); renderTemplates();
   events.pass('I-04', '게임 전투 기록 수신 — 검증 통과', `${r.record.game === 'arena' ? '전투 아레나' : '사건 조사실'} · ${r.record.label || '기록'}`, '카드 초안에 반영');
   toast('게임 전투 기록으로 카드 초안을 만들었습니다.');
 }
+
+// 이미 열려 있는 화면에서 주소만 바뀌는 경우(게임에서 같은 탭으로 다시 넘어옴)에도 받는다.
+window.addEventListener('hashchange', receiveRecord);
 
 // ───────── 시작 ─────────
 receiveRecord();
