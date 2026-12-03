@@ -1,3 +1,4 @@
+// 창과 방패 (Spear & Shield) · Copyright (c) 2026 Jisu0917. All rights reserved. 무단 복제·수정·재배포 금지 — LICENSE 참고
 /* 창과 방패 공통 — 움직임 줄이기 설정 · 플레이 기록(브라우저 저장) */
 (function () {
   'use strict';
