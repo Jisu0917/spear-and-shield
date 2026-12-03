@@ -1,3 +1,4 @@
+// 창과 방패 (Spear & Shield) · Copyright (c) 2026 Jisu0917. All rights reserved. 무단 복제·수정·재배포 금지 — LICENSE 참고
 // 창과 방패 — 실시간 온라인 대전 서버
 // 역할: (1) 정적 파일 서빙  (2) 방 코드 매치메이킹  (3) 두 플레이어 간 메시지 릴레이
 // 게임 로직은 전혀 돌리지 않는다(호스트 권위 모델: 호스트 브라우저가 시뮬을 돌리고 상태를 중계한다).
@@ -15,7 +16,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm'
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8'
 };
 function serveStatic(req, res) {
   if (req.url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }

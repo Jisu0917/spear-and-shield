@@ -1,3 +1,4 @@
+<!-- 창과 방패 (Spear & Shield) · Copyright (c) 2026 Jisu0917. All rights reserved. 무단 복제·수정·재배포 금지 — LICENSE 참고 -->
 <title>창과 방패</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -114,6 +115,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ld i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--blue));transition:width .2s}
 .ldt{font-size:13px;color:var(--muted)}
 #title{background:radial-gradient(ellipse at 50% 38%,rgba(14,19,28,.1),rgba(14,19,28,.9) 72%)}
+.copy{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));margin:0;text-align:center;font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.copy a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .tsub{margin:0;font-size:clamp(14px,2.4vw,17px);color:var(--muted);letter-spacing:.14em;text-align:center}
 .campres{display:flex;justify-content:center;max-width:100%}.campres[hidden]{display:none}
 .campres button{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:100%;border:1.5px solid var(--ok);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 18px;font-size:14px;font-weight:800;backdrop-filter:blur(6px)}
@@ -471,6 +474,7 @@ html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animati
     <button class="tm sub" id="studyBtn2" type="button"></button>
   </nav>
   <div class="thint" id="startHint"></div>
+  <p class="copy">© 2026 Jisu0917 · All rights reserved · <a href="https://github.com/Jisu0917/spear-and-shield/blob/main/LICENSE" target="_blank" rel="noopener">무단 복제·재배포 금지</a></p>
 </div>
 <div class="screen" id="select" hidden>
   <div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>

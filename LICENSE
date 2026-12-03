@@ -1,0 +1,64 @@
+창과 방패 (Spear & Shield)
+Copyright (c) 2026 Jisu0917. All rights reserved.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[한국어]
+
+이 저장소의 소스 코드, 게임 시나리오·문구, 화면 디자인, 문서, 이미지(이하 "저작물")의
+저작권은 Jisu0917에게 있습니다. 이 저작물은 오픈소스가 아닙니다.
+
+1. 허용하는 것
+   - 공개된 저장소와 배포된 웹사이트에서 저작물을 열람하는 것
+   - 배포된 웹사이트에서 게임을 개인적으로 플레이하는 것
+   - 공모전·과제의 심사위원과 평가자가 심사·평가 목적으로 저장소를 내려받아
+     실행·재현·검토하는 것
+
+2. 금지하는 것 (저작권자의 사전 서면 허락이 없는 경우)
+   - 저작물의 전부 또는 일부를 복제·수정·번역·2차적 저작물로 만드는 것
+   - 다른 저장소·웹사이트·앱·출판물에 배포·게시·재판매하는 것
+   - 자신의 작품·과제·공모전 출품작으로 제출하거나 상업적으로 이용하는 것
+   - 인공지능 모델의 학습 데이터로 수집·이용하는 것
+
+3. 제외 대상
+   이 저장소에 포함되거나 불러와 쓰는 제3자 저작물(three.js, KayKit 3D 모델, 글꼴,
+   MITRE ATT&CK® 등)은 위 조건이 아니라 각자의 원래 라이선스를 따릅니다.
+   목록과 출처는 THIRD_PARTY_NOTICES.md를 보세요.
+
+4. 문의
+   이용 허락이 필요하면 GitHub(https://github.com/Jisu0917)를 통해 연락해 주세요.
+
+GitHub 서비스 약관에 따라 공개 저장소는 GitHub 안에서 보기와 포크가 가능하지만,
+그것이 위 2항의 이용을 허락한다는 뜻은 아닙니다.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[English]
+
+All source code, game scenarios and text, visual design, documentation and images in
+this repository (the "Work") are the copyrighted property of Jisu0917. The Work is NOT
+open source.
+
+1. Permitted
+   - Viewing the Work in the public repository and on the deployed website.
+   - Playing the game on the deployed website for personal use.
+   - Downloading, running, reproducing and reviewing the repository by contest or
+     assignment judges and evaluators, solely for judging or evaluation.
+
+2. Prohibited without prior written permission from the copyright holder
+   - Copying, modifying, translating or creating derivative works of all or part of
+     the Work.
+   - Distributing, publishing or reselling the Work in any other repository, website,
+     app or publication.
+   - Submitting the Work as your own project, assignment or contest entry, or any
+     commercial use.
+   - Collecting or using the Work as training data for artificial intelligence models.
+
+3. Exclusions
+   Third-party materials included in or loaded by this repository (three.js, KayKit 3D
+   models, fonts, MITRE ATT&CK®, etc.) are governed by their own original licenses, not
+   by this notice. See THIRD_PARTY_NOTICES.md.
+
+4. Contact
+   For permission requests, contact the author via GitHub: https://github.com/Jisu0917
+
+Under the GitHub Terms of Service, public repositories may be viewed and forked within
+GitHub; this does not grant any of the rights listed in section 2.
