@@ -1067,7 +1067,7 @@ function genBlueCase(seed, opt) {
     const out = []; for (let i = 0; i < n; i++) { const fn = c.pick(NOISE_POOL); const nlog = fn(); nlog.k = 'normal'; nlog.ts = nlog.ts || T(3); out.push(nlog); } return out;
   }
   const tgtIp = `10.66.1.${100 + Math.floor((c.rng || rng)() * 50)}`;
-  const spotPath = { memo: `/home/${foot.u}/${c.memoFile}`, conf: c.confPath, hist: `/home/${foot.u}/.bash_history`, script: c.scriptPath }[spotK];
+  const spotPath = { memo: `/home/${foot.u}/${c.memoFile}`, conf: c.confPath, hist: `/home/${foot.u}/.bash_history`, script: c.scriptPath, sniff: '/tmp/capture.pcap', memdump: '/proc/4821/environ', keyfile: `/home/${tgt.u}/.ssh/id_rsa`, token: '/srv/web/.env' }[spotK];
   const stage0noise = mkNoise(noiseN);
   const stage0 = [
     { src: 'suricata', k: 'attack', sev: 'high', ts: T(0), t: `[**] ET SCAN Nmap SYN Scan [**] [Priority: 2] {TCP} 10.66.0.9 → ${tgtIp}:22,80,3306`, ioc: [{ type: 'ip', val: '10.66.0.9' }] },
@@ -1147,7 +1147,7 @@ function genBlueCase(seed, opt) {
   return {
     id: 'bx', random: true, daily: c.daily, seed, caseNo: c.caseNo, org, side: 'blue', lvl: 2, lvlName: c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 관제 당번이에요. 창이 ${foot.u} 계정으로 들어왔어요. 정상 신호 사이에서 공격만 짚어 단계마다 올바른 방어로 막으세요.`,
-    rise: 2, stages, hints, codexes: ext ? ['detect', 'respond', ext.accessTech] : ['detect', 'respond'], chain: ['recon', ...(extDef ? [extDef.tech] : []), { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], ...(c.pivot ? ['lateral'] : []), flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: (extDef ? `${ext.routeLabel} 차단 → ` : '') + (c.pivot ? `${SPOTS[spotK]} 노출 차단 → 횡이동 격리 → ${FLAWS[flawK].nm} 제거` : `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`), pivotInfo: c.pivot ? { host: c.pivotHost, ip: c.pivotIp } : null, sol: { spot: spotK, flaw: flawK, pivot: c.pivot, extPath: ext ? ext.attackPath : null },
+    rise: 2, stages, hints, codexes: ext ? ['detect', 'respond', ext.accessTech] : ['detect', 'respond'], chain: ['recon', ...(extDef ? [extDef.tech] : []), CRED_TECH, ...(c.pivot ? ['lateral'] : []), flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: (extDef ? `${ext.routeLabel} 차단 → ` : '') + (c.pivot ? `${SPOTS[spotK]} 노출 차단 → 횡이동 격리 → ${FLAWS[flawK].nm} 제거` : `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`), pivotInfo: c.pivot ? { host: c.pivotHost, ip: c.pivotIp } : null, sol: { spot: spotK, flaw: flawK, pivot: c.pivot, extPath: ext ? ext.attackPath : null },
   };
 }
 
