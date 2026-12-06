@@ -539,6 +539,55 @@ db.users.find()</div>
           </div>
         </div>
       </details>
+      <!-- LDAP 사용자 열거 -->
+      <details class="kc-card">
+        <summary class="kc-head">
+          <span class="kc-nm">📒 LDAP 사용자 열거</span>
+          <span class="kc-tags"><span class="kc-tag atk">T1087.002</span></span>
+        </summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> LDAP 서버가 Anonymous Bind(익명 바인딩)을 허용하면 인증 없이 디렉터리 전체를 검색할 수 있다. AD 환경에서는 사용자·그룹·OU가 모두 노출된다.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">nmap → LDAP(389/tcp) 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">ldapsearch -x → Anonymous Bind으로 사용자 열거</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">유효 계정 확보 → SSH 로그인</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ldapsearch</span><span class="cmd-desc">LDAP 디렉터리 검색</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">ldapsearch <span class="opt">-x</span> <span class="opt">-H</span> ldap://<span class="val">ubuntu-arena</span> <span class="opt">-b</span> <span class="val">"dc=example,dc=local"</span></div>
+              <div class="cmd-note"><b>-x</b>: Simple Authentication(익명 바인딩) &nbsp; <b>-H</b>: LDAP 서버 URI &nbsp; <b>-b</b>: 검색 베이스 DN. 생략 시 서버 기본 DN 사용.</div>
+            </div></details>
+          </div>
+        </div>
+      </details>
+
+      <!-- 웹 로그인 열거 -->
+      <details class="kc-card">
+        <summary class="kc-head">
+          <span class="kc-nm">🔍 웹 로그인 열거</span>
+          <span class="kc-tags"><span class="kc-tag atk">T1087.001</span></span>
+        </summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> 로그인 실패 시 "사용자가 존재하지 않습니다"와 "비밀번호가 틀렸습니다" 같은 서로 다른 에러 메시지는 유효 계정을 알려주는 오라클이다. 응답 시간 차이(타이밍 공격)로도 열거 가능.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">nmap → 웹(80) 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">로그인 폼에 존재/비존재 사용자 시도</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">에러 메시지 차이로 유효 계정 식별</span></div>
+            <div class="step"><span class="step-num r">4</span><span class="step-body">hydra → SSH 로그인</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">curl -d</span><span class="cmd-desc">POST 로그인 시도</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">curl <span class="opt">-d</span> <span class="val">"user=admin&pass=test"</span> http://<span class="val">ubuntu-arena</span>/login</div>
+              <div class="cmd-note"><b>-d</b>: POST 데이터. 서로 다른 사용자명으로 반복하여 에러 메시지 차이를 비교한다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">hydra</span><span class="cmd-desc">SSH 비밀번호 크랙</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">hydra <span class="opt">-l</span> <span class="val">사용자명</span> <span class="opt">-P</span> <span class="val">/usr/share/wordlists/rockyou.txt</span> ssh://<span class="val">ubuntu-arena</span></div>
+              <div class="cmd-note">열거된 유효 사용자명으로 SSH 비밀번호 무차별 대입. <b>-l</b>: 단일 사용자 &nbsp; <b>-P</b>: 비밀번호 목록.</div>
+            </div></details>
+          </div>
+        </div>
+      </details>
+
     </div><!-- /redExt -->
 
     <!-- ── 내부 권한 상승 ── -->
@@ -996,6 +1045,29 @@ find / <span class="opt">-name</span> <span class="val">".env"</span> 2>/dev/nul
           <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>bindIp: 127.0.0.1</b> — 외부 접근 완전 차단.</span></li>
           <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>27017 포트 방화벽 — 내부망만 허용</b></span></li>
           <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>DB 접근 감사 로그 활성화</b></span></li>
+        </ul></div></div>
+      </details>
+
+      <!-- LDAP 사용자 열거 방어 -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">📒 LDAP 사용자 열거 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>Anonymous Bind 비활성화</b> — 인증 없는 LDAP 검색 차단.</span></li>
+          <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>LDAP ACL 적용</b> — 인증된 사용자만 디렉터리 검색 허용.</span></li>
+          <li class="def-item"><span class="def-icon">🔐</span><span class="def-text"><b>LDAPS(TLS) 적용</b> — 평문 LDAP 대신 암호화 통신.</span></li>
+          <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>389/tcp 방화벽 — 내부망만 허용</b></span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>LDAP 접근 로그 모니터링</b></span></li>
+        </ul></div></div>
+      </details>
+
+      <!-- 웹 로그인 열거 방어 -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🔍 웹 로그인 열거 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>에러 메시지 통일</b> — "인증에 실패했습니다"로 사용자 존재 여부 숨김.</span></li>
+          <li class="def-item"><span class="def-icon">⏱️</span><span class="def-text"><b>속도 제한(Rate Limit)</b> — 반복 로그인 시도 차단.</span></li>
+          <li class="def-item"><span class="def-icon">🤖</span><span class="def-text"><b>CAPTCHA 적용</b> — 자동화 도구 차단.</span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>로그인 실패 로그 모니터링</b> — 같은 IP의 반복 실패 탐지.</span></li>
         </ul></div></div>
       </details>
 
