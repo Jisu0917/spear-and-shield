@@ -152,7 +152,7 @@ h1{font-family:var(--display);font-weight:400;font-size:28px;margin-bottom:4px}
   <div class="tab-panel show" id="panelRed">
     <div class="sub-tabs">
       <button class="sub-tab on" data-sub="ext">🌐 외부 공격 경로 (11)</button>
-      <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 (9)</button>
+      <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 (13)</button>
     </div>
 
     <!-- ── 외부 공격 경로 ── -->
@@ -742,6 +742,130 @@ exit</div>
         </div>
       </details>
 
+      <!-- netsniff -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">📡 네트워크 스니핑</span><span class="kc-tags"><span class="kc-tag atk">T1040</span></span></summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> HTTP·FTP 같은 평문 프로토콜의 패킷 캡처(pcap) 파일에서 로그인 요청에 포함된 비밀번호를 그대로 읽어낸다. ARP 스푸핑이나 LLMNR 포이즌으로 트래픽을 가로채기도 한다. 가장 "조용한" 전술이라 SIEM이 L2 를 거의 못 본다.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">ls /tmp/ → capture.pcap 파일 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">cat /tmp/capture.pcap → HTTP POST 로그인 패킷 확인</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">평문 비밀번호 추출 → su / ssh로 계정 전환</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">tcpdump -r</span><span class="cmd-desc">pcap 파일 읽기</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">tcpdump <span class="opt">-r</span> <span class="val">/tmp/capture.pcap</span> <span class="opt">-A</span></div>
+              <div class="cmd-note"><b>-r</b>: 파일에서 읽기 &nbsp; <b>-A</b>: ASCII로 패킷 내용 출력. HTTP POST 본문에 비밀번호가 보인다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">strings / grep</span><span class="cmd-desc">평문 추출</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">strings <span class="val">/tmp/capture.pcap</span> | grep <span class="opt">-i</span> <span class="val">pass</span></div>
+              <div class="cmd-note">바이너리 파일에서 평문 문자열만 추출한 뒤 비밀번호 키워드로 필터링.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">cat</span><span class="cmd-desc">파일 직접 열기</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">cat <span class="val">/tmp/capture.pcap</span></div>
+              <div class="cmd-note">pcap 파일을 직접 열면 바이너리 사이에 평문 HTTP 요청이 보인다.</div>
+            </div></details>
+          </div>
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1040</span><span class="atk-nm">네트워크 스니핑</span><span class="atk-ds">— 평문 트래픽에서 자격증명을 가로챈다</span></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- memdump -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🧠 메모리 덤프</span><span class="kc-tags"><span class="kc-tag atk">T1003</span></span></summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> 리눅스에서 <code>/proc/PID/environ</code>은 프로세스의 환경변수를 평문으로 보여준다. DB_PASS, API_KEY 등이 환경변수로 전달되면 비밀번호가 그대로 노출된다. mimipenguin으로 메모리에서 직접 추출하기도 한다. 가장 "시끄러운" 전술이라 Sysmon+Wazuh로 바로 탐지된다.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">ps aux → 대상 프로세스 PID 확인</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">cat /proc/&lt;PID&gt;/environ → 환경변수 확인</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">DB_PASS 등에서 비밀번호 추출 → su로 계정 전환</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ps aux</span><span class="cmd-desc">프로세스 목록</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">ps <span class="opt">aux</span></div>
+              <div class="cmd-note">모든 프로세스를 사용자·PID·명령어 포함 출력. 대상 사용자의 프로세스 PID를 확인한다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">cat /proc/.../environ</span><span class="cmd-desc">환경변수 읽기</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">cat <span class="val">/proc/4821/environ</span> | tr <span class="val">'\0'</span> <span class="val">'\n'</span></div>
+              <div class="cmd-note"><b>/proc/PID/environ</b>: 프로세스 환경변수. NULL 구분자를 개행으로 변환해 읽기 쉽게.</div>
+              <div class="cmd-note">DB_PASS=, API_KEY=, SECRET= 등을 grep으로 필터링.</div>
+              <div class="cmd-warn">어려운 난이도 전용: Sysmon(EID1 프로세스 생성, EID10 메모리 접근)+Wazuh로 탐지</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">mimipenguin</span><span class="cmd-desc">메모리 비밀번호 추출</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">./mimipenguin.sh</div>
+              <div class="cmd-note">Windows mimikatz의 Linux 버전. gnome-keyring, vsftpd, Apache, sshd 등의 메모리에서 평문 비밀번호를 추출한다.</div>
+            </div></details>
+          </div>
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1003</span><span class="atk-nm">OS 자격증명 덤핑</span><span class="atk-ds">— 프로세스 메모리·환경변수에서 평문 비밀번호를 추출한다</span></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- keytheft -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🔑 SSH 키 탈취</span><span class="kc-tags"><span class="kc-tag atk">T1552.004</span></span></summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> 다른 사용자의 <code>~/.ssh/id_rsa</code>(개인키)가 느슨한 권한(644)이면 아무나 복사할 수 있고, 비밀번호를 모르고도 <code>ssh -i</code>로 해당 계정에 접속한다. 에이전트 포워딩이 켜져 있으면 메모리에서 키를 빼올 수도 있다.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">ls -la /home/&lt;user&gt;/.ssh/ → id_rsa 발견 (권한 644)</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">cat /home/&lt;user&gt;/.ssh/id_rsa → 개인키 확인 (ENCRYPTED 아님)</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">ssh -i /home/&lt;user&gt;/.ssh/id_rsa &lt;user&gt;@localhost → 비밀번호 없이 접속</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ls -la .ssh/</span><span class="cmd-desc">키 파일 탐색</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">ls <span class="opt">-la</span> <span class="val">/home/&lt;user&gt;/.ssh/</span></div>
+              <div class="cmd-note">키 파일 권한 확인. <b>-rw-r--r--</b>(644)이면 모든 사용자가 읽을 수 있어 위험.</div>
+              <div class="cmd-note">정상 권한: <b>-rw-------</b>(600) — 소유자만 읽기.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">cat id_rsa</span><span class="cmd-desc">개인키 읽기</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">cat <span class="val">/home/&lt;user&gt;/.ssh/id_rsa</span></div>
+              <div class="cmd-note"><b>-----BEGIN RSA PRIVATE KEY-----</b>로 시작. <b>ENCRYPTED</b>가 없으면 패스프레이즈 없이 사용 가능.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ssh -i</span><span class="cmd-desc">키 기반 접속</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">ssh <span class="opt">-i</span> <span class="val">/home/&lt;user&gt;/.ssh/id_rsa</span> <span class="val">&lt;user&gt;</span>@<span class="val">localhost</span></div>
+              <div class="cmd-note"><b>-i</b>: identity file(개인키) 경로 지정. 비밀번호 없이 로그인 성공.</div>
+            </div></details>
+          </div>
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1552.004</span><span class="atk-nm">비보호 자격증명: 개인키</span><span class="atk-ds">— SSH 개인키를 탈취해 비밀번호 없이 접속한다</span></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- tokensteal -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🎫 토큰·세션 탈취</span><span class="kc-tags"><span class="kc-tag atk">T1550.001</span></span></summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> 웹 애플리케이션의 환경설정 파일(.env)에 저장된 API 토큰·JWT·세션 키를 탈취해 비밀번호 없이 권한을 행사한다. 토큰이 긴 만료를 가지거나 회전하지 않으면 장기 접근이 가능하다.</div>
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">ls -a /srv/web/ → .env 파일 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">cat /srv/web/.env → API_TOKEN 평문 확인</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">토큰으로 관리자 접근 or 비밀번호와 동일한 토큰으로 su</span></div>
+          </div>
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">ls -a / find</span><span class="cmd-desc">.env 파일 탐색</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">ls <span class="opt">-a</span> <span class="val">/srv/web/</span>
+find / <span class="opt">-name</span> <span class="val">".env"</span> 2>/dev/null</div>
+              <div class="cmd-note">웹 애플리케이션 디렉터리에서 환경 설정 파일(.env)을 찾는다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">cat .env</span><span class="cmd-desc">토큰 확인</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">cat <span class="val">/srv/web/.env</span></div>
+              <div class="cmd-note">API_TOKEN=, JWT_SECRET=, SESSION_KEY= 등에서 평문 토큰을 확인한다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name">grep -r</span><span class="cmd-desc">토큰 검색</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">grep <span class="opt">-ri</span> <span class="val">"token\|secret\|api_key"</span> <span class="val">/srv/</span></div>
+              <div class="cmd-note">서비스 디렉터리 전체에서 토큰·비밀키 키워드를 검색한다.</div>
+            </div></details>
+          </div>
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1550.001</span><span class="atk-nm">대체 인증 자료: 웹 세션 쿠키</span><span class="atk-ds">— 탈취한 토큰·세션으로 비밀번호 없이 권한을 행사한다</span></div>
+          </div>
+        </div>
+      </details>
+
     </div><!-- /redInt -->
   </div><!-- /panelRed -->
 
@@ -749,7 +873,7 @@ exit</div>
   <div class="tab-panel" id="panelBlue">
     <div class="sub-tabs">
       <button class="sub-tab on" data-sub="ext">🌐 외부 공격 방어 (11)</button>
-      <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 방어 (9)</button>
+      <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 방어 (13)</button>
     </div>
 
     <!-- ── 외부 공격 방어 ── -->
@@ -969,6 +1093,60 @@ exit</div>
           <li class="def-item"><span class="def-icon">🔑</span><span class="def-text"><b>비밀번호를 설정 파일에 평문 저장 금지 — vault 사용</b></span></li>
           <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>UDF 생성·삭제 감사 로그</b></span></li>
         </ul></div></div>
+      </details>
+
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">📡 네트워크 스니핑 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>TLS 전환</b> — HTTP/FTP 등 평문 프로토콜을 HTTPS/SFTP로 전환한다.</span></li>
+          <li class="def-item"><span class="def-icon">🗑️</span><span class="def-text"><b>pcap 파일 삭제</b> — 불필요한 패킷 캡처 파일을 즉시 삭제한다.</span></li>
+          <li class="def-item"><span class="def-icon">🛡️</span><span class="def-text"><b>arpwatch/DAI 적용</b> — ARP 스푸핑을 탐지·차단해 트래픽 가로채기를 방지한다.</span></li>
+          <li class="def-item"><span class="def-icon">🚫</span><span class="def-text"><b>평문 프로토콜 완전 폐기</b> — 네트워크에서 평문 로그인이 발생하지 않도록 한다.</span></li>
+        </ul></div>
+        <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+          <div class="atk-row"><span class="atk-id">T1040</span><span class="atk-nm">네트워크 스니핑</span><span class="atk-ds">— 평문 트래픽에서 자격증명을 가로챈다</span></div>
+        </div></div>
+      </details>
+
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🧠 메모리 덤프 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🚫</span><span class="def-text"><b>환경변수에 비밀번호 금지</b> — DB_PASS 등을 환경변수 대신 vault/시크릿 매니저에 저장한다.</span></li>
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>ptrace_scope=1 설정</b> — 비루트 사용자의 프로세스 메모리 접근을 제한한다.</span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>Sysmon + Wazuh 감시</b> — /proc/*/environ 접근, LSASS 메모리 접근을 실시간 탐지한다.</span></li>
+          <li class="def-item"><span class="def-icon">🛡️</span><span class="def-text"><b>프로세스 접근 제한</b> — /proc/PID를 소유자만 읽도록 hidepid=2 마운트 옵션 적용.</span></li>
+        </ul></div>
+        <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+          <div class="atk-row"><span class="atk-id">T1003</span><span class="atk-nm">OS 자격증명 덤핑</span><span class="atk-ds">— 프로세스 메모리·환경변수에서 평문 비밀번호를 추출한다</span></div>
+        </div></div>
+      </details>
+
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🔑 SSH 키 탈취 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>키 파일 권한 0600</b> — <code>chmod 600 ~/.ssh/id_rsa</code>로 소유자만 읽기.</span></li>
+          <li class="def-item"><span class="def-icon">🛡️</span><span class="def-text"><b>chattr +i 적용</b> — 키 파일을 불변 속성으로 보호해 복사·수정을 차단한다.</span></li>
+          <li class="def-item"><span class="def-icon">🚫</span><span class="def-text"><b>에이전트 포워딩 비활성화</b> — <code>ForwardAgent no</code>로 메모리에서 키 탈취를 방지한다.</span></li>
+          <li class="def-item"><span class="def-icon">🔑</span><span class="def-text"><b>authorized_keys에 from= 제한</b> — 접속 가능 IP를 한정한다.</span></li>
+          <li class="def-item"><span class="def-icon">🔄</span><span class="def-text"><b>키 주기적 재생성</b> — 탈취된 키의 유효 기간을 줄인다.</span></li>
+        </ul></div>
+        <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+          <div class="atk-row"><span class="atk-id">T1552.004</span><span class="atk-nm">비보호 자격증명: 개인키</span><span class="atk-ds">— SSH 개인키를 탈취해 비밀번호 없이 접속한다</span></div>
+        </div></div>
+      </details>
+
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm">🎫 토큰·세션 탈취 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">⏰</span><span class="def-text"><b>토큰 단기 만료</b> — JWT/API 토큰 TTL을 최소화해 탈취 후 활용 시간을 줄인다.</span></li>
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>.env 파일 접근 제한</b> — 권한 0600, 웹 루트 외부 보관, .gitignore 등록.</span></li>
+          <li class="def-item"><span class="def-icon">🛡️</span><span class="def-text"><b>vault/시크릿 매니저 사용</b> — 토큰을 평문 파일 대신 암호화 저장소에 보관한다.</span></li>
+          <li class="def-item"><span class="def-icon">🔄</span><span class="def-text"><b>토큰 IP 바인딩 + 자동 회전</b> — 발급 IP 외 사용 차단, 주기적 토큰 교체.</span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>토큰 사용 로그 감시</b> — 비정상 IP·시간대 토큰 사용을 탐지한다.</span></li>
+        </ul></div>
+        <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+          <div class="atk-row"><span class="atk-id">T1550.001</span><span class="atk-nm">대체 인증 자료: 웹 세션 쿠키</span><span class="atk-ds">— 탈취한 토큰·세션으로 비밀번호 없이 권한을 행사한다</span></div>
+        </div></div>
       </details>
 
     </div><!-- /blueInt -->
