@@ -111,6 +111,9 @@ const ATTACK = {
   masquerade: { id: 'T1036',     nm: '위장(Masquerading)',      ds: '악성 파일을 정상 파일명·경로로 꾸며 탐지를 피한다. 방어: 파일 해시 검증, 서명 확인, 화이트리스트.' },
   c2:         { id: 'T1071',     nm: 'C2 채널',                ds: '침투 후 공격자 서버와 주기적으로 통신해 명령을 받는다. 방어: 이상 외부 통신 탐지, DNS 필터링, 비콘 패턴 분석.' },
   exfil:      { id: 'T1041',     nm: 'C2 경유 유출',            ds: 'C2 채널을 통해 훔친 데이터를 외부로 빼낸다. 방어: DLP, 이상 트래픽 양 모니터링, 암호화 통신 검사.' },
+  snmpenum:   { id: 'T1046',     nm: 'SNMP 열거',               ds: 'SNMP community string으로 시스템 정보·계정 목록을 수집한다. 방어: SNMPv3 전환, community string 변경, ACL 적용.' },
+  x11spy:     { id: 'T1056.002', nm: 'X11 화면·키 도청',        ds: 'xhost+ 상태의 X11 서버에 접속해 화면을 캡처하거나 키 입력을 도청한다. 방어: xhost -, MIT-MAGIC-COOKIE, 6000/tcp 차단.' },
+  nfsdisco:   { id: 'T1135',     nm: 'NFS 공유 탐색',            ds: '인증 없이 NFS 공유를 마운트해 민감 파일을 수집한다. 방어: exports 최소화, root_squash, 접근 IP 제한.' },
 };
 const KC_EXT = {
   web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → SMTP(25), finger(79), HTTP(80) 발견', 'SMTP VRFY / WP REST API / finger → 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['SMTP VRFY 비활성화 (disable_vrfy_command=yes)', 'WP REST API 사용자 엔드포인트 접근 제한', 'finger 서비스 비활성화 (79/tcp 차단)', '불필요 포트 방화벽 차단'] },
@@ -140,7 +143,7 @@ const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scrip
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'cronpersist', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral', 'sqlinject', 'nosqlaccess', 'dbdump', 'mysqludf', 'phishing', 'userexec', 'masquerade', 'c2', 'exfil'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'cronpersist', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral', 'sqlinject', 'nosqlaccess', 'dbdump', 'mysqludf', 'phishing', 'userexec', 'masquerade', 'c2', 'exfil', 'snmpenum', 'x11spy', 'nfsdisco', 'ftpupload'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
   return shuf([correct, ...shuf(pool).slice(0, 2)]);
 }
 function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
@@ -661,12 +664,19 @@ const FLAWS = {
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
-// 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 4종
+// 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 12종, 난이도별 분기
 const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest'];
+const EXT_PATHS_BY_DIFF = {
+  easy:   ['web_recon', 'brute_force'],
+  normal: ['web_vuln', 'dir_enum', 'nfs_mount', 'ftp_upload', 'sqli_login', 'nosql_noauth'],
+  hard:   ['snmp_enum', 'x11_spy', 'sqli_union', 'db_pentest'],
+};
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
   const ip = '10.66.' + (1 + Math.floor(rng() * 254)) + '.' + (1 + Math.floor(rng() * 254));
-  const attackPath = EXT_PATHS[Math.floor(rng() * EXT_PATHS.length)];
+  const diffKey = (typeof G !== 'undefined' && G.diff) || 'normal';
+  const pool = EXT_PATHS_BY_DIFF[diffKey] || EXT_PATHS;
+  const attackPath = pool[Math.floor(rng() * pool.length)];
   const sshUser = foot.u, w1 = th.words[Math.floor(rng() * th.words.length)];
   const sshPw = w1.toLowerCase() + (100 + Math.floor(rng() * 900));
   const staffHtml = `<h1>${org}</h1><p>${th.svc} 관리 포털</p><p>인가된 직원만 접근할 수 있습니다.</p>`;
@@ -829,7 +839,8 @@ function caseCore(seed, opt) {
   const dw1 = pick(th.words), dw2 = pick(th.words.filter(w => w !== dw1)), dpw = `${dw1}_${dw2}${10 + Math.floor(rng() * 89)}`;
   const hpUser = pick(['svc-audit', 'monitor', 'test-acc', 'old-admin']);
   const daily = !!(opt && opt.daily), caseNo = daily ? seed.slice(5, 7) + '/' + seed.slice(7, 9) : seed;
-  const pivot = !(opt && opt.cfg) && rng() < 0.4;
+  const _dk = (typeof G !== 'undefined' && G.diff) || 'normal';
+  const pivot = !(opt && opt.cfg) && rng() < (_dk === 'easy' ? 0 : _dk === 'hard' ? 0.8 : 0.4);
   const pivotHost = pivot ? th.pivotHost : null;
   const pivotIp = pivot ? '10.66.10.' + (1 + Math.floor(rng() * 254)) : null;
   const pw3 = pick(th.words), pw4 = pick(th.words.filter(w => w !== pw3));
@@ -975,7 +986,9 @@ function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
   const sp = B_SPOT[spotK], fl = B_FLAW[flawK];
   const diff = (typeof M !== 'undefined' && M && M.diff) ? M.diff : DIFFS[G.diff || 'normal'];
+  const diffKey = diff.key || G.diff || 'normal';
   const noiseN = diff.guide ? 2 : diff.noiseK >= 1 ? 5 : 3;
+  const ext = diffKey !== 'easy' ? genExtPhase(c) : null;
   const rng = seedRng('blue:' + seed);
   const pid = () => 1000 + Math.floor(rng() * 9000);
   const rport = () => 50000 + Math.floor(rng() * 15000);
@@ -1011,6 +1024,31 @@ function genBlueCase(seed, opt) {
     { src: 'suricata', k: 'attack', sev: 'high', ts: T(0), t: `[**] ET SCAN Nmap SYN Scan [**] [Priority: 2] {TCP} 10.66.0.9 → ${tgtIp}:22,80,3306`, ioc: [{ type: 'ip', val: '10.66.0.9' }] },
     ...stage0noise,
   ];
+  // ── 외부 열거 단계 (보통·어려움 전용) ──
+  const B_EXT_DEF = {
+    web_vuln:      { tech: 'webdisco', sig: `rule 100300 · GET /.env HTTP/1.1 200 — 환경 설정 파일 외부 노출`, act: '/.env 접근 차단 + 노출된 자격증명 회전', pass: '민감 파일 접근을 차단하고 노출된 자격증명을 회전했어요.', h0: '공격자가 /.env 에서 자격증명을 읽고 있어요 — 접근을 차단하세요.', iocT: 'path', iocV: '/.env' },
+    dir_enum:      { tech: 'webdisco', sig: `rule 100301 · gobuster 디렉터리 탐색 → /backup/credentials.txt 접근`, act: '/backup/ 디렉터리 접근 차단 + 노출 파일 삭제', pass: '백업 디렉터리 접근을 차단하고 노출된 파일을 제거했어요.', h0: '공격자가 /backup/ 에서 자격증명 파일을 발견했어요.', iocT: 'path', iocV: '/backup/credentials.txt' },
+    nfs_mount:     { tech: 'nfsdisco', sig: `rule 100302 · showmount -e + NFS mount from 10.66.0.9 — no_root_squash 활성`, act: 'NFS exports 제한 (no_root_squash 제거) + 공유 해제', pass: 'NFS 공유를 제한하고 no_root_squash를 비활성화했어요.', h0: 'NFS 공유에서 인증 파일이 유출되고 있어요 — exports를 제한하세요.', iocT: 'svc', iocV: 'nfs' },
+    ftp_upload:    { tech: 'ftpupload', sig: `rule 100303 · FTP anonymous login from 10.66.0.9 — 익명 접근 허용`, act: 'FTP 익명 접근 비활성화 + 업로드 차단', pass: 'FTP 익명 접근을 비활성화하고 업로드를 차단했어요.', h0: '공격자가 FTP 익명 접근으로 파일을 올리고 있어요 — 익명 접근을 막으세요.', iocT: 'svc', iocV: 'ftp' },
+    sqli_login:    { tech: 'sqlinject', sig: `rule 100304 · WAF SQL Injection 탐지 — POST /login "' OR 1=1 --"`, act: 'WAF SQLi 규칙 활성화 + 입력 검증 강화', pass: 'WAF SQLi 규칙을 활성화하고 입력 검증을 강화했어요.', h0: '로그인 폼에 SQL Injection이 시도되고 있어요 — WAF 규칙을 활성화하세요.', iocT: 'cmd', iocV: "' OR 1=1 --" },
+    sqli_union:    { tech: 'sqlinject', sig: `rule 100305 · sqlmap 자동 스캔 탐지 — UNION SELECT 다수 시도`, act: 'WAF SQLi 규칙 + 요청 속도 제한 활성화', pass: 'WAF 규칙과 속도 제한을 활성화해 SQLi 스캔을 차단했어요.', h0: 'sqlmap으로 UNION SQLi를 시도하고 있어요 — WAF와 속도 제한을 걸으세요.', iocT: 'cmd', iocV: 'UNION SELECT' },
+    nosql_noauth:  { tech: 'nosqlaccess', sig: `rule 100306 · MongoDB 27017 무인증 접속 from 10.66.0.9`, act: 'MongoDB 인증 활성화 + 외부 바인딩 차단', pass: 'MongoDB 인증을 활성화하고 외부 접근을 차단했어요.', h0: 'MongoDB에 인증 없이 접속해 데이터를 빼고 있어요 — 인증을 활성화하세요.', iocT: 'svc', iocV: 'mongodb' },
+    snmp_enum:     { tech: 'snmpenum', sig: `rule 100307 · SNMP walk from 10.66.0.9 — community string 노출`, act: 'SNMP community string 변경 + ACL 적용', pass: 'SNMP community string을 변경하고 접근을 제한했어요.', h0: '공격자가 SNMP로 시스템 정보와 사용자 목록을 열거하고 있어요.', iocT: 'svc', iocV: 'snmp' },
+    x11_spy:       { tech: 'x11spy', sig: `rule 100308 · X11 무인가 접속 from 10.66.0.9:6000 — xhost+ 활성`, act: 'xhost 접근 제어 활성화 + X11 외부 접속 차단', pass: 'X11 접근 제어를 활성화하고 외부 접속을 차단했어요.', h0: 'X11 포트로 화면을 감시하고 있어요 — xhost 접근 제어를 활성화하세요.', iocT: 'svc', iocV: 'X11' },
+    db_pentest:    { tech: 'dbdump', sig: `rule 100309 · MySQL brute-force from 10.66.0.9 → root 크랙 성공`, act: 'MySQL root 비밀번호 변경 + 외부 접근 차단', pass: 'MySQL root 비밀번호를 변경하고 외부 접근을 차단했어요.', h0: 'MySQL root가 크랙되어 해시 덤프와 파일 읽기가 진행 중이에요.', iocT: 'svc', iocV: 'mysql' },
+  };
+  let stageExt = null, extDef = null;
+  if (ext) {
+    extDef = B_EXT_DEF[ext.attackPath];
+    if (extDef) {
+      const extNoise = mkNoise(noiseN);
+      stageExt = [
+        ...extNoise.slice(0, Math.ceil(extNoise.length / 2)),
+        { src: 'ids', k: 'attack', sev: 'critical', ts: T(5), t: `[**] ${extDef.sig} [**] {TCP} 10.66.0.9 → ${tgtIp}`, ioc: [{ type: extDef.iocT, val: extDef.iocV }, { type: 'ip', val: '10.66.0.9' }] },
+        ...extNoise.slice(Math.ceil(extNoise.length / 2)),
+      ];
+    }
+  }
   const stage1noise = mkNoise(noiseN);
   const stage1 = [
     ...stage1noise.slice(0, Math.ceil(stage1noise.length / 2)),
@@ -1034,6 +1072,8 @@ function genBlueCase(seed, opt) {
   const stages = [
     { name: '정찰', tech: 'recon', sig: stage0, q: '지금은 무슨 단계인가요?',
       acts: [{ v: 'watch', t: '관찰 · 출발지 기록', ok: true }, { v: 'lock', t: `${foot.u} 계정 즉시 잠금`, ok: false, why: '아직 정찰뿐 — 정상 사용자까지 막아요(오탐).' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: '출발지를 확보했어요. 다음 신호를 주시하세요.' },
+    ...(stageExt && extDef ? [{ name: '외부 열거 차단', tech: extDef.tech, sig: stageExt, q: '외부에서 수상한 접근이 감지됐어요. 어떻게 차단할까요?',
+      acts: [{ v: 'block_ext', t: extDef.act, ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '이미 자격증명을 얻어가고 있어요 — 관찰만으론 늦어요.' }, { v: 'shutdown', t: '서버 전체 차단', ok: false, why: '과잉 대응 — 서비스가 멈춰요.' }], pass: extDef.pass }] : []),
     { name: '자격증명 접근', tech: CRED_TECH, sig: stage1, q: '창이 비밀번호를 뒤지고 있어요. 무엇을?',
       acts: [{ v: 'rotate', t: sp.act(c), ok: true }, { v: 'watch', t: '계속 관찰', ok: false, why: '곧 그 비번으로 계정을 갈아타요 — 관찰만으론 늦어요.' }, { v: 'block_ip', t: '출발지 IP 차단', ok: false, why: '이미 내부 세션 — IP 차단으론 못 막아요.' }], pass: sp.pass(c) },
     ...(c.pivot ? [{ name: '횡이동', tech: 'lateral', sig: stageLat, q: '내부 서버로 이동하고 있어요. 어떻게 막을까요?',
@@ -1041,19 +1081,24 @@ function genBlueCase(seed, opt) {
     { name: '권한 상승', tech: FLW_TECH, sig: stage2, q: 'root가 되기 직전이에요. 마지막 방어는?',
       acts: [{ v: 'fix', t: fl.act(c), ok: true }, { v: 'rotate', t: '또 비번 회전', ok: false, why: '이미 세션 안 — 문제는 권한 설정이에요.' }, { v: 'watch', t: '관찰', ok: false, why: '다음이 flag 열람 — 지금 끊어야 해요.' }], pass: '🛡️ 권한상승 경로를 끊고 세션을 종료했어요. flag는 지켜졌어요!' },
   ];
+  const extHintEntry = stageExt && extDef ? [{ d: extDef.h0 }, { d: extDef.act + ' — 이 대응을 고르세요.' }] : null;
   const latHints = c.pivot ? [{ d: `내부 SSH 세션(${c.pivotHost})이 감지됐어요. 세그먼트를 격리해서 횡이동을 차단하세요.` }, { d: '내부 네트워크 세그먼트 격리 + SSH 세션 종료 — 이 대응을 고르세요.' }] : null;
-  const hints = c.pivot ? {
-    0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
-    1: [{ d: sp.h0(c) + ' 정상 신호(결제·영수증·배포 등)는 건드리지 말고 이 신호만 짚어요.' }, { d: sp.act(c) + ' — 이 대응을 고르세요.' }],
-    2: latHints,
-    3: [{ d: fl.h0(c) + ' 다음이 flag 열람이에요.' }, { d: fl.act(c) + ' — 이 대응으로 끊으세요.' }],
-  } : { 0: [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }],
-    1: [{ d: sp.h0(c) + ' 정상 신호(결제·영수증·배포 등)는 건드리지 말고 이 신호만 짚어요.' }, { d: sp.act(c) + ' — 이 대응을 고르세요.' }],
-    2: [{ d: fl.h0(c) + ' 다음이 flag 열람이에요.' }, { d: fl.act(c) + ' — 이 대응으로 끊으세요.' }] };
+  const hintRecon = [{ d: '아직 포트 스캔·로그인 시도뿐(정찰)이에요. 여기서 계정을 잠그거나 서버를 내리면 정상 사용자까지 막는 오탐이에요.' }, { d: '"관찰·출발지 기록"을 골라 조용히 지켜봐요.' }];
+  const hintCred = [{ d: sp.h0(c) + ' 정상 신호(결제·영수증·배포 등)는 건드리지 말고 이 신호만 짚어요.' }, { d: sp.act(c) + ' — 이 대응을 고르세요.' }];
+  const hintFlaw = [{ d: fl.h0(c) + ' 다음이 flag 열람이에요.' }, { d: fl.act(c) + ' — 이 대응으로 끊으세요.' }];
+  let hints; {
+    let idx = 0;
+    hints = {};
+    hints[idx++] = hintRecon;
+    if (extHintEntry) hints[idx++] = extHintEntry;
+    hints[idx++] = hintCred;
+    if (c.pivot) hints[idx++] = latHints;
+    hints[idx++] = hintFlaw;
+  }
   return {
     id: 'bx', random: true, daily: c.daily, seed, caseNo: c.caseNo, org, side: 'blue', lvl: 2, lvlName: c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 관제 당번이에요. 창이 ${foot.u} 계정으로 들어왔어요. 정상 신호 사이에서 공격만 짚어 단계마다 올바른 방어로 막으세요.`,
-    rise: 2, stages, hints, codexes: ['detect', 'respond'], chain: ['recon', { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], ...(c.pivot ? ['lateral'] : []), flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: c.pivot ? `${SPOTS[spotK]} 노출 차단 → 횡이동 격리 → ${FLAWS[flawK].nm} 제거` : `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`, pivotInfo: c.pivot ? { host: c.pivotHost, ip: c.pivotIp } : null, sol: { spot: spotK, flaw: flawK, pivot: c.pivot },
+    rise: 2, stages, hints, codexes: ext ? ['detect', 'respond', ext.accessTech] : ['detect', 'respond'], chain: ['recon', ...(extDef ? [extDef.tech] : []), { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], ...(c.pivot ? ['lateral'] : []), flawK === 'perm' ? 'perm' : 'sudo'], teach: CODEX.respond.c, route: (extDef ? `${ext.routeLabel} 차단 → ` : '') + (c.pivot ? `${SPOTS[spotK]} 노출 차단 → 횡이동 격리 → ${FLAWS[flawK].nm} 제거` : `${SPOTS[spotK]} 노출 차단 → ${FLAWS[flawK].nm} 제거`), pivotInfo: c.pivot ? { host: c.pivotHost, ip: c.pivotIp } : null, sol: { spot: spotK, flaw: flawK, pivot: c.pivot, extPath: ext ? ext.attackPath : null },
   };
 }
 
@@ -1062,7 +1107,7 @@ function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed
 function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
-  const EXT_LABELS = { web_recon: '🌐 사용자 열거', brute_force: '🔑 비밀번호 크랙', web_vuln: '🐛 취약점 스캔', dir_enum: '📂 경로 탐색', snmp_enum: '📡 SNMP 열거', x11_spy: '🖥️ X11 첩보', nfs_mount: '💾 NFS 탐색', ftp_upload: '📤 FTP 업로드 (극상)', sqli_login: '💉 SQL Injection (쉬움)', sqli_union: '💉 UNION SQLi (보통)', nosql_noauth: '🍃 NoSQL 무인증 (어려움)', db_pentest: '🗄️ DB 침투 (MySQL)' };
+  const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', db_pentest: '🗄️ DB 침투 [어려움]' };
   const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)' };
   byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
   byId('psFlaw').innerHTML = Object.entries(FLAW_LABELS).map(([k, v]) => `<button type="button" data-fk="${k}">${v}</button>`).join('');
@@ -1306,9 +1351,9 @@ function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(
 
 /* ───────── 난이도 ───────── */
 const DIFFS = {
-  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '칩·힌트·가이드 제공 · 교육 메시지 표시 · 추적도 없음',             traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
-  normal: { key: 'normal', label: '😐 보통',   hint: '칩·힌트 없음 · 직접 명령어 입력 · 추적도 천천히',                 traceK: .5,  noiseK: .6, riseK: .7 },
-  hard:   { key: 'hard',   label: '😈 어려움', hint: '직접 입력 · IDS/WAF 감지 · 추적 빠름 · 미끼 서비스',               traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
+  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '칩·힌트·가이드 · finger/rusers 열거 · 추적 없음 · 피벗 없음',       traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
+  normal: { key: 'normal', label: '😐 보통',   hint: 'FTP/NFS/웹취약점/SQLi 열거 · 직접 입력 · 추적 천천히',            traceK: .5,  noiseK: .6, riseK: .7 },
+  hard:   { key: 'hard',   label: '😈 어려움', hint: 'SNMP/X11/UNION SQLi/DB 침투 · 피벗 빈번 · 추적 빠름',            traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
 };
 function renderDiffSel() {
   byId('dOpts').innerHTML = Object.values(DIFFS).map(d => `<button type="button" data-d="${d.key}" class="${G.diff === d.key ? 'on' : ''}">${d.label}</button>`).join('');
