@@ -81,6 +81,10 @@ const CODEX = {
   masquerade: { nm: '위장(Masquerading)', c: '악성 파일을 정상 시스템 파일처럼 보이게 이름·경로를 꾸미는 기법. .sysmond(시스템 데몬 흉내), security-update.sh(보안 패치 흉내) 등. 방어: 파일 해시·서명 검증, 실행 파일 화이트리스트.' },
   persistence: { nm: '지속성(Persistence)', c: '재부팅·로그아웃 후에도 접근을 유지하는 메커니즘. cron 등록, 서비스 생성, SUID 백도어 설치 등이 있다. 방어: cron·서비스·SUID를 주기적 감사, 무결성 모니터링(AIDE/Tripwire).' },
   socialeng: { nm: '사회공학(Social Engineering)', c: '기술이 아닌 사람의 심리를 공략하는 공격. 긴급함·권위·두려움을 이용해 판단력을 흐린다. "긴급 패치 적용 필요" 같은 메일이 대표적. 방어: 보안 인식 교육, 의심스러운 요청은 별도 채널로 확인.' },
+  netsniff: { nm: '네트워크 스니핑 (T1040)', c: '평문 프로토콜(HTTP 로그인, FTP) 트래픽을 tcpdump·Wireshark로 캡처하면 자격증명이 보인다. ARP 스푸핑(bettercap)이나 LLMNR 포이즌(Responder)으로 트래픽을 가로채기도 한다. 가장 "조용한" 전술이라 SIEM이 L2를 거의 못 본다. 방어: TLS 전환, arpwatch/DAI, 평문 폐기.' },
+  memdump: { nm: '메모리 자격증명 탈취 (T1003)', c: '리눅스에서 /proc/PID/environ이나 mimipenguin으로 실행 중인 프로세스의 환경변수·메모리에서 평문 비밀번호를 추출한다. 가장 "시끄러운" 전술이라 Sysmon(EID1 프로세스 생성, EID10 LSASS 접근)+Wazuh로 바로 탐지된다. 방어: 프로세스 접근 제한, ptrace_scope=1, 환경변수에 비밀번호 금지.' },
+  keytheft: { nm: 'SSH 키 탈취 (T1552.004)', c: '다른 사용자의 홈에서 .ssh/id_rsa(개인키)를 복사하면 비밀번호를 모르고도 그 계정으로 SSH 로그인할 수 있다. 에이전트 포워딩이 켜져 있으면 메모리에서 키를 빼올 수도 있다. 방어: 키 파일 0600+chattr, authorized_keys에 from= 제한, 에이전트 포워딩 비활성화.' },
+  tokensteal: { nm: '토큰·세션 재사용 (T1550)', c: '웹 JWT, API 키, .env 파일의 토큰을 탈취해 비밀번호 없이 권한을 행사한다. 토큰이 긴 만료를 가지거나 회전하지 않으면 장기 접근이 가능하다. 방어: 토큰 단기 만료, IP 바인딩, .env 파일 접근 제한, 토큰 사용 로그.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -114,6 +118,10 @@ const ATTACK = {
   snmpenum:   { id: 'T1046',     nm: 'SNMP 열거',               ds: 'SNMP community string으로 시스템 정보·계정 목록을 수집한다. 방어: SNMPv3 전환, community string 변경, ACL 적용.' },
   x11spy:     { id: 'T1056.002', nm: 'X11 화면·키 도청',        ds: 'xhost+ 상태의 X11 서버에 접속해 화면을 캡처하거나 키 입력을 도청한다. 방어: xhost -, MIT-MAGIC-COOKIE, 6000/tcp 차단.' },
   nfsdisco:   { id: 'T1135',     nm: 'NFS 공유 탐색',            ds: '인증 없이 NFS 공유를 마운트해 민감 파일을 수집한다. 방어: exports 최소화, root_squash, 접근 IP 제한.' },
+  netsniff:   { id: 'T1040',     nm: '네트워크 스니핑',          ds: '평문 프로토콜(HTTP/FTP) 트래픽을 캡처해 자격증명을 훔친다. 방어: TLS 전환, 평문 프로토콜 폐기, arpwatch/DAI.' },
+  memdump:    { id: 'T1003',     nm: '메모리 자격증명 탈취',     ds: '/proc/PID/environ이나 mimipenguin으로 프로세스 메모리에서 평문 비밀번호를 추출한다. 방어: Sysmon 감시, 메모리 보호, 최소 권한.' },
+  keytheft:   { id: 'T1552.004', nm: 'SSH 키 탈취',              ds: '다른 사용자의 SSH 개인키를 훔쳐 비밀번호 없이 로그인한다. 방어: 키 파일 권한 0600, 에이전트 포워딩 비활성화.' },
+  tokensteal: { id: 'T1550.001', nm: '토큰·세션 재사용',         ds: '웹 토큰·API 키·.env를 탈취해 비밀번호 없이 권한을 행사한다. 방어: 토큰 단기 만료, 환경변수 접근 제한.' },
 };
 const KC_EXT = {
   web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → SMTP(25), finger(79), HTTP(80) 발견', 'SMTP VRFY / WP REST API / finger → 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['SMTP VRFY 비활성화 (disable_vrfy_command=yes)', 'WP REST API 사용자 엔드포인트 접근 제한', 'finger 서비스 비활성화 (79/tcp 차단)', '불필요 포트 방화벽 차단'] },
@@ -139,11 +147,11 @@ const KC_FLAW = {
   solaris: { nm: '☀️ Solaris CDE (극상)', steps: ['Desktop에서 exp.tar.Z 확인', 'gunzip exp.tar.Z → tar -xvf exp.tar', 'su.so.2 라이브러리 준비', 'AT=1 ./exp.x → dtappgather 취약점 → root 쉘'], atk: ['solarislpe'], def: ['CDE 서비스 완전 비활성화', 'dtappgather SUID 비트 제거', 'Oracle/Solaris 최신 패치 적용', '안티포렌식 대비 — 중앙 로그 + 무결성 모니터링'] },
   mysql_udf: { nm: '🗄️ MySQL UDF 권한 상승', steps: ['cat /etc/mysql/app.cnf → DB root 비밀번호 발견', 'mysql -u root -p → DBA 접속', 'SHOW GRANTS → ALL PRIVILEGES 확인', 'CREATE FUNCTION sys_exec → UDF 생성', "SELECT sys_exec('chmod 777 /root/flag.txt')", 'cat /root/flag.txt → 플래그 획득'], atk: ['mysqludf'], def: ['MySQL 계정 최소 권한 (DBA 금지)', 'plugin_dir 쓰기 권한 제거', 'DB 접속 계정 설정 파일 권한 0600', '비밀번호를 설정 파일에 평문 저장 금지 — vault 사용', 'UDF 생성·삭제 감사 로그'] },
 };
-const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe', mysql_udf: 'mysqludf' };
+const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred', sniff: 'netsniff', memdump: 'memdump', keyfile: 'keytheft', token: 'tokensteal' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe', mysql_udf: 'mysqludf' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'cronpersist', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral', 'sqlinject', 'nosqlaccess', 'dbdump', 'mysqludf', 'phishing', 'userexec', 'masquerade', 'c2', 'exfil', 'snmpenum', 'x11spy', 'nfsdisco', 'ftpupload'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
+  const pool = ['recon', 'cred', 'histcred', 'scriptcred', 'valid', 'sudo', 'perm', 'suid', 'cron', 'cronpersist', 'docker', 'enum', 'bruteforce', 'webdisco', 'initacc', 'lateral', 'sqlinject', 'nosqlaccess', 'dbdump', 'mysqludf', 'phishing', 'userexec', 'masquerade', 'c2', 'exfil', 'snmpenum', 'x11spy', 'nfsdisco', 'ftpupload', 'netsniff', 'memdump', 'keytheft', 'tokensteal'].filter(k => k !== correct && (ATTACK[k].id !== ATTACK[correct].id));
   return shuf([correct, ...shuf(pool).slice(0, 2)]);
 }
 function chainHtml(chain) { return chain && chain.length ? '<b>ATT&CK 사슬</b> ' + chain.map(k => `<span class="tk">${esc(techLabel(k))}</span>`).join(' <i>→</i> ') : ''; }
@@ -650,7 +658,12 @@ const THEMES = [
     web: '<h1>연구실 소개</h1>', log: 'jupyter[3310]: 노트북 저장됨\ncron[3402]: 야간 분석 작업 시작',
     noise: ['jupyter[3310]: 노트북 저장됨', 'cron[3402]: 야간 분석 작업(승인됨)', 'HTTP 200 /lab/index.html', 'backup[3501]: 데이터셋 스냅샷 완료'] },
 ];
-const SPOTS = { memo: '홈 폴더 메모', conf: '설정 파일', hist: '명령 기록', script: '백업 스크립트' };
+const SPOTS = { memo: '홈 폴더 메모', conf: '설정 파일', hist: '명령 기록', script: '백업 스크립트', sniff: '네트워크 캡처', memdump: '프로세스 메모리', keyfile: 'SSH 키 탈취', token: '토큰·세션 탈취' };
+const SPOTS_BY_DIFF = {
+  easy:   ['memo', 'conf', 'hist', 'script'],
+  normal: ['memo', 'conf', 'hist', 'script', 'sniff', 'keyfile'],
+  hard:   ['memo', 'conf', 'hist', 'script', 'sniff', 'keyfile', 'memdump', 'token'],
+};
 const FLAWS = {
   all:    { nm: '(ALL) sudo',        codex: 'sudo',   win: 'sudo cat /root/flag.txt',                           sudo: ['ALL'],       rootRead: false },
   cat:    { nm: 'root로 쓰는 cat',    codex: 'sudo',   win: 'sudo cat /root/flag.txt',                           sudo: ['/bin/cat'],  rootRead: false },
@@ -834,7 +847,8 @@ function genExtPhase(c) {
 function caseCore(seed, opt) {
   const rng = seedRng('case:' + seed), pick = a => a[Math.floor(rng() * a.length)];
   const th = pick(THEMES), org = pick(th.orgs), foot = pick(th.foot), tgt = pick(th.targets), other = th.targets.find(t => t.u !== tgt.u) || th.targets[0];
-  const spotK = pick(Object.keys(SPOTS)), flawK = pick(Object.keys(FLAWS));
+  const _dkSpot = (typeof G !== 'undefined' && G.diff) || 'normal';
+  const spotK = pick(SPOTS_BY_DIFF[_dkSpot] || SPOTS_BY_DIFF.normal), flawK = pick(Object.keys(FLAWS));
   const w1 = pick(th.words), w2 = pick(th.words.filter(w => w !== w1)), pw = `${w1}-${w2}-${2021 + Math.floor(rng() * 6)}`;
   const dw1 = pick(th.words), dw2 = pick(th.words.filter(w => w !== dw1)), dpw = `${dw1}_${dw2}${10 + Math.floor(rng() * 89)}`;
   const hpUser = pick(['svc-audit', 'monitor', 'test-acc', 'old-admin']);
@@ -855,7 +869,7 @@ function genCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, other, pw, dpw, hpUser, home, memoFile, confPath, scriptPath } = c;
   const cfg = opt && opt.cfg, OPEN = {}, DEC = {}, FL = cfg ? cfg.flaws : [c.flawK]; // 자리 상태: 열림(실제 비번)·미끼(가짜 비번)·막음(없음)
   (cfg ? cfg.open : [c.spotK]).forEach(k => OPEN[k] = 1); if (cfg) (cfg.decoy || []).forEach(k => DEC[k] = 1);
-  const spotK = ['memo', 'conf', 'script', 'hist'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'cronrw', 'docker', 'solaris', 'mysql_udf'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const spotK = ['memo', 'conf', 'script', 'hist', 'sniff', 'memdump', 'keyfile', 'token'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'cronrw', 'docker', 'solaris', 'mysql_udf'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
   const fakePw = k => { const r = seedRng('decoy:' + seed + ':' + k), p = a => a[Math.floor(r() * a.length)]; const a = p(th.words), b = p(th.words.filter(x => x !== a)); return `${a}_${b}${10 + Math.floor(r() * 89)}`; }; // 자리별 가짜 비번(결정적)
   const secret = k => OPEN[k] ? pw : DEC[k] ? fakePw(k) : null, decoyPws = Object.keys(DEC).map(fakePw); // 그 자리에 보일 비번(진짜/가짜/없음)
   const sM = secret('memo'), sC = secret('conf'), sH = secret('hist'), sS = secret('script');
@@ -869,6 +883,7 @@ function genCase(seed, opt) {
   const _mysqlPw = FL.includes('mysql_udf') ? 'Mysql_r00t!' + seed.slice(0, 4) : null;
   const fsExtra = () => {
     const hard = cfg ? false : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 글로벌 허니팟은 무한/오늘의 사건 전용(도전장은 자리별 미끼)
+    let _tgtSshDir = null, _srvEnv = null;
     const mineKids = { [memoFile]: F(foot.u, 'all', memoBody), [fill[0][0]]: F(foot.u, 'all', fill[0][1]), [fill[1][0]]: F(foot.u, 'all', fill[1][1]), '.bash_history': F(foot.u, [foot.u], histBody) };
     if (cfg) mineKids['readme.txt'] = F(foot.u, 'all', `DB 접속은 ${confPath}, 백업은 ${scriptPath} 참고.\n배포·백업은 ${tgt.who}(${tgt.u} 계정) 담당.`);
     else if (spotK === 'conf' || spotK === 'script') mineKids['readme.txt'] = F(foot.u, 'all', `DB 접속은 ${spotK === 'conf' ? confPath : scriptPath} 참고.\n배포·백업은 ${tgt.who}(${tgt.u} 계정) 담당.`);
@@ -908,12 +923,36 @@ function genCase(seed, opt) {
     if (_mysqlPw) {
       etcKids.mysql = D({ 'app.cnf': F('root', 'all', `[client]\nuser = root\npassword = ${_mysqlPw}\nhost = 127.0.0.1\nport = 3306\n\n# ${org} 애플리케이션 DB 접속 설정\n# TODO: vault로 비밀번호 이관 필요`) });
     }
+    if (OPEN['sniff'] || DEC['sniff']) {
+      const sPw = OPEN['sniff'] ? pw : fakePw('sniff');
+      tmpKids['capture.pcap'] = F('root', 'all', `--- pcap 캡처 (tcpdump -r capture.pcap) ---\nFrame 1: 10.66.50.2 → ${dbIp}  HTTP  POST /login\n  Content-Type: application/x-www-form-urlencoded\n  user=${tgt.u}&password=${sPw}\nFrame 2: ${dbIp} → 10.66.50.2  HTTP  200 OK\n  Set-Cookie: session=abc123\n---\n# TLS가 아닌 평문 HTTP 로그인 — 비밀번호 노출!`);
+    }
+    let _procDir = null;
+    if (OPEN['memdump'] || DEC['memdump']) {
+      const mPw = OPEN['memdump'] ? pw : fakePw('memdump');
+      const procKids = { '1': D({ environ: F('root', ['root'], 'HOME=/root\nPATH=/usr/sbin:/usr/bin'), cmdline: F('root', 'all', '/sbin/init') }) };
+      procKids['4821'] = D({ environ: F(tgt.u, 'all', `HOME=/home/${tgt.u}\nDB_HOST=${dbIp}\nDB_USER=${tgt.u}\nDB_PASS=${mPw}\nPATH=/usr/bin:/bin`), cmdline: F(tgt.u, 'all', `python3 /opt/${th.dir}/app.py`) });
+      _procDir = D(procKids);
+    }
+    if (OPEN['keyfile'] || DEC['keyfile']) {
+      const keyReal = OPEN['keyfile'];
+      _tgtSshDir = D({ 'id_rsa': F(tgt.u, 'all', keyReal ? `-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA... (${tgt.u} 개인키 — 권한 느슨!)\n-----END RSA PRIVATE KEY-----` : `-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC\n... (암호화된 키 — passphrase 필요)\n-----END RSA PRIVATE KEY-----`), 'authorized_keys': F(tgt.u, 'all', `ssh-rsa AAAA... ${tgt.u}@${org}`) });
+    }
+    if (OPEN['token'] || DEC['token']) {
+      const tPw = OPEN['token'] ? pw : fakePw('token');
+      _srvEnv = F(tgt.u, 'all', `# ${org} 서비스 환경 변수\nAPP_SECRET=changeme\nDB_HOST=${dbIp}\nAPI_TOKEN=${tPw}\nADMIN_USER=${tgt.u}\n# 이 토큰으로 관리자 API에 접속 가능`);
+    }
+    const tgtHomeKids = { README: F(tgt.u, 'all', `${tgt.who}의 작업 계정.\nsudo 로 정해진 작업을 돌린다.`) };
+    if (_tgtSshDir) tgtHomeKids['.ssh'] = _tgtSshDir;
+    const srvWebKids = { 'index.html': F(tgt.u, 'all', th.web) };
+    if (_srvEnv) srvWebKids['.env'] = _srvEnv;
     return {
-      home: D({ [foot.u]: { t: 'd', own: foot.u, children: mineKids }, [tgt.u]: { t: 'd', own: tgt.u, children: { README: F(tgt.u, 'all', `${tgt.who}의 작업 계정.\nsudo 로 정해진 작업을 돌린다.`) } }, [other.u]: { t: 'd', own: other.u, children: { 'private.txt': F(other.u, [other.u], '(남의 파일 — 접근 불가)') } } }),
+      home: D({ [foot.u]: { t: 'd', own: foot.u, children: mineKids }, [tgt.u]: { t: 'd', own: tgt.u, children: tgtHomeKids }, [other.u]: { t: 'd', own: other.u, children: { 'private.txt': F(other.u, [other.u], '(남의 파일 — 접근 불가)') } } }),
       etc: D(etcKids), opt: D(optKids), usr: D(usrKids),
       var: D(varKids),
-      srv: D({ web: D({ 'index.html': F(tgt.u, 'all', th.web) }) }),
+      srv: D({ web: D(srvWebKids) }),
       tmp: D(tmpKids),
+      ...(_procDir ? { proc: _procDir } : {}),
       root: { t: 'd', own: 'root', read: ['root'], children: { 'flag.txt': F('root', FL.includes('perm') ? ['root', tgt.u] : ['root'], flagContent) } },
     };
   };
@@ -923,6 +962,10 @@ function genCase(seed, opt) {
     conf: [{ d: '🔎 사람 메모엔 없네요. 서비스는 어딘가의 "설정 파일"로 DB에 붙어요. 내 홈의 안내문(readme)이나 /etc 아래 설정을 조사해 접속 정보가 새는지 보세요.' }, { d: `${confPath} 안에 ${tgt.u} 계정의 임시 비번이 주석으로 적혀 있어요.` }, { d: '이 명령으로 설정 파일을 열어 비번을 확인해요.', cmd: `cat ${confPath}` }],
     hist: [{ d: '🔎 파일엔 안 보이면, 사람이 "쳤던 명령"을 봐요. 셸은 지난 명령을 숨김 파일(ls -a 로 보이는 .bash_history)에 남겨요. 거기 비번이 섞여 있을지 조사해 보세요.' }, { d: `${home}/.bash_history 를 보면 mysql 접속 명령에 ${tgt.u}의 비번이 -p 뒤에 붙어 있어요.` }, { d: '이 명령으로 명령 기록을 열어 비번을 확인해요.', cmd: 'cat ~/.bash_history' }],
     script: [{ d: '🔎 자동화 스크립트는 남이 접속하려고 비번을 적어 두기 쉬워요. 백업·배포 스크립트(/opt 아래나 readme가 가리키는 곳)를 조사해 하드코딩된 비번이 없는지 보세요.' }, { d: `${scriptPath} 안에 접속 비번이 PASS= 로 하드코딩돼 있어요.` }, { d: '이 명령으로 스크립트를 열어 비번을 확인해요.', cmd: `cat ${scriptPath}` }],
+    sniff: [{ d: '🔎 파일 말고 네트워크도 단서가 돼요. /tmp 에 패킷 캡처 파일(.pcap)이 없는지 조사해 보세요. 평문 프로토콜(HTTP/FTP)이면 비밀번호가 그대로 보여요.' }, { d: '/tmp/capture.pcap 에 HTTP POST 로그인 패킷이 있어요 — 비밀번호가 평문으로 찍혀 있어요.' }, { d: '이 명령으로 캡처 파일을 열어 비번을 확인해요.', cmd: 'cat /tmp/capture.pcap' }],
+    memdump: [{ d: '🔎 파일에 없다면 실행 중인 프로세스의 메모리를 봐요. /proc/PID/environ 에는 프로세스 환경변수가 평문으로 남아 있어요. ps aux 로 프로세스를 찾고 environ을 열어 보세요.' }, { d: `/proc/4821/environ 에 DB_PASS= 로 ${tgt.u} 계정의 비밀번호가 평문으로 적혀 있어요.` }, { d: '이 명령으로 프로세스 환경변수에서 비번을 확인해요.', cmd: 'cat /proc/4821/environ' }],
+    keyfile: [{ d: `🔎 비밀번호가 아니라 "열쇠"를 찾아야 할 때도 있어요. 다른 사용자의 홈 디렉터리에 .ssh 폴더가 있는지 ls -la /home/${tgt.u}/ 로 조사해 보세요.` }, { d: `/home/${tgt.u}/.ssh/id_rsa 에 ${tgt.u}의 SSH 개인키가 있고, 권한이 느슨해서 아무나 복사할 수 있어요!` }, { d: '이 명령으로 SSH 개인키를 확인해요.', cmd: `cat /home/${tgt.u}/.ssh/id_rsa` }],
+    token: [{ d: '🔎 웹 서비스의 환경 설정에 토큰·API 키가 있으면 비밀번호 없이 권한을 쓸 수 있어요. /srv/web 아래 숨김 파일(.env)이 없는지 ls -a /srv/web/ 으로 조사해 보세요.' }, { d: '/srv/web/.env 에 API_TOKEN 이 적혀 있어요 — 이 토큰은 관리자 계정의 비밀번호와 같아요.' }, { d: '이 명령으로 환경 파일에서 토큰을 확인해요.', cmd: 'cat /srv/web/.env' }],
   }[spotK];
   const flaw2 = {
     all: [{ d: `🔎 계정을 바꿨어요. 이 계정은 root로 뭘 할 수 있을까요? 권한상승의 첫 수는 "내 권한 조사"예요 — sudo -l 로 확인해 보세요.` }, { d: 'sudo -l 이 (ALL) 이에요 — 무엇이든 root로 실행할 수 있다는 뜻. flag를 cat 해요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'sudo cat /root/flag.txt' }],
@@ -935,7 +978,7 @@ function genCase(seed, opt) {
     solaris: [{ d: `🔎 SSH로 접속했어요! 홈의 Desktop 폴더에 FTP로 올려둔 압축 파일이 있어요. 압축을 풀고 익스플로잇을 실행해 보세요.` }, { d: 'cd ~/Desktop → gunzip exp.tar.Z → tar -xvf exp.tar → mv su.so.2.1011x su.so.2 → AT=1 ./exp.x 순서로 Solaris CDE 취약점(CVE-2017-3622)을 이용하면 root 권한을 얻어요.' }, { d: '이 명령으로 Desktop으로 이동하세요.', cmd: 'cd ~/Desktop', cmd2: 'cat /root/flag.txt' }],
     mysql_udf: [{ d: '🔎 sudo도 SUID도 없어요. 하지만 MySQL 서버가 돌고 있어요. /etc/mysql/ 아래 설정 파일에 DB root 비밀번호가 평문으로 적혀 있지 않은지 확인해 보세요.' }, { d: 'cat /etc/mysql/app.cnf → MySQL root 비밀번호 발견! mysql -u root -p 로 DBA 접속 후 UDF(sys_exec)를 생성해 OS 명령을 실행할 수 있어요.' }, { d: '이 명령으로 MySQL 설정 파일을 확인하세요.', cmd: 'cat /etc/mysql/app.cnf', cmd2: 'cat /root/flag.txt' }],
   }[flawK];
-  const codexes = [spotK === 'hist' ? 'histcred' : spotK === 'script' ? 'scriptcred' : 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
+  const codexes = [SPOT_TECH[spotK] || 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
   const pivotData = ext && c.pivot && flawK !== 'solaris' ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
     arenaFsExtra: () => ({
@@ -945,7 +988,9 @@ function genCase(seed, opt) {
     })
   } : null;
   const extHints = ext ? ext.hints : {};
-  const suHints = [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }];
+  const suHints = spotK === 'keyfile'
+    ? [{ d: `🔎 SSH 개인키를 찾았어요! 비밀번호 대신 이 키로 ${tgt.u} 계정에 직접 로그인할 수 있어요. ssh -i 옵션으로 키 파일을 지정해 접속해 보세요.` }, { d: `ssh -i /home/${tgt.u}/.ssh/id_rsa ${tgt.u}@localhost 로 접속해요. 개인키 권한이 느슨해서 아무나 쓸 수 있어요!` }, { d: `이 명령으로 ${tgt.u} 계정에 SSH 접속해요.`, cmd: `ssh -i /home/${tgt.u}/.ssh/id_rsa ${tgt.u}@localhost` }]
+    : [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }];
   const pivotHints = pivotData ? [{ d: '🔎 ubuntu-arena에 접속했어요! 하지만 여기는 경유지예요. 홈 디렉터리에 내부 서버 접속 정보가 없는지 살펴보세요.' }, { d: `${home}/handover.txt 에 내부 서버(${c.pivotHost}) SSH 접속 정보가 적혀 있어요.` }, { d: `이 명령으로 내부 서버에 접속하세요.`, cmd: `ssh ${foot.u}@${c.pivotHost}` }] : null;
   const allHints = ext
     ? (flawK === 'solaris' ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: flaw2 }
@@ -960,7 +1005,7 @@ function genCase(seed, opt) {
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
     extPhase: ext, pivotData, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
-    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${flawK === 'solaris' ? flaw.nm : SPOTS[spotK] + ' → su ' + tgt.u + ' → ' + flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData, mysqlPw: _mysqlPw },
+    codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${flawK === 'solaris' ? flaw.nm : SPOTS[spotK] + ' → ' + (spotK === 'keyfile' ? 'ssh -i' : 'su') + ' ' + tgt.u + ' → ' + flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData, mysqlPw: _mysqlPw },
   };
 }
 
@@ -970,6 +1015,10 @@ const B_SPOT = {
   conf:   { sig: c => `rule 100211 · 설정 파일(${c.confPath}) 열람 → 평문 비번 노출`, act: c => `db.conf 비번 회전 + 파일 권한 강화`, pass: c => `노출된 공용 비번을 회전하고 설정 파일을 잠갔어요.`, h0: c => `설정 파일에서 ${c.tgt.u} 공용 비번이 읽혔어요.` },
   hist:   { sig: c => `rule 100212 · ${c.foot.u}의 .bash_history 열람 (비번 섞인 명령 포함)`, act: c => `노출된 ${c.tgt.u} 비번 회전 + 히스토리 정리`, pass: c => `기록에 남은 비번을 회전하고 히스토리를 정리했어요.`, h0: c => `명령 기록에 남은 ${c.tgt.u} 비번이 읽혔어요.` },
   script: { sig: c => `rule 100213 · 백업 스크립트(${c.scriptPath}) 열람 — 하드코딩 비번`, act: c => `스크립트의 하드코딩 비번 제거·회전`, pass: c => `스크립트의 비번을 빼고 회전했어요.`, h0: c => `백업 스크립트의 하드코딩 비번이 읽혔어요.` },
+  sniff:  { sig: c => `rule 100214 · /tmp/capture.pcap 열람 — 평문 HTTP 로그인 패킷에서 ${c.tgt.u} 비번 노출`, act: c => `TLS 전환 + 평문 프로토콜 폐기 + pcap 삭제`, pass: c => `평문 프로토콜을 TLS로 전환하고 캡처 파일을 삭제했어요.`, h0: c => `평문 HTTP 패킷 캡처에서 ${c.tgt.u}의 비번이 읽혔어요.` },
+  memdump: { sig: c => `rule 100215 · /proc/4821/environ 열람 — 프로세스 환경변수에서 DB_PASS 평문 노출`, act: c => `환경변수에서 비밀번호 제거 + 프로세스 접근 제한(ptrace_scope=1)`, pass: c => `환경변수 비밀번호를 제거하고 프로세스 접근을 제한했어요.`, h0: c => `실행 중인 프로세스 메모리에서 ${c.tgt.u}의 비번이 읽혔어요.` },
+  keyfile: { sig: c => `rule 100216 · /home/${c.tgt.u}/.ssh/id_rsa 열람 — SSH 개인키 탈취 (권한 느슨)`, act: c => `SSH 키 파일 권한 0600 복구 + 키 재생성 + 에이전트 포워딩 비활성화`, pass: c => `SSH 키 권한을 복구하고 키를 재생성했어요.`, h0: c => `${c.tgt.u}의 SSH 개인키가 느슨한 권한으로 복사됐어요.` },
+  token:  { sig: c => `rule 100217 · /srv/web/.env 열람 — API 토큰 평문 노출 (${c.tgt.u} 관리자 접속)`, act: c => `토큰 즉시 폐기 + .env 권한 강화 + vault 이관`, pass: c => `노출된 토큰을 폐기하고 vault로 이관했어요.`, h0: c => `웹 서비스 환경 파일의 API 토큰으로 ${c.tgt.u} 관리자 접속이 가능해요.` },
 };
 const B_FLAW = {
   all:    { sig: c => `rule 5402 · su ${c.tgt.u} 후 sudo -l → NOPASSWD: ALL 발견`, act: c => `${c.tgt.u}의 (ALL) sudo 회수 + 세션 종료`, h0: c => `${c.tgt.u}의 넓은 sudo(ALL)로 root가 되려 해요.` },
@@ -1061,7 +1110,7 @@ function genBlueCase(seed, opt) {
     { src: 'wazuh', k: 'attack', sev: 'critical', ts: T(0), t: `** Alert ${datePre(T(0))} — ${fl.sig(c)}`, ioc: [{ type: 'user', val: tgt.u }, { type: 'cmd', val: c.flaw.win }] },
     ...stage2noise,
   ];
-  const CRED_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred' }[spotK], FLW_TECH = FLAW_TECH[flawK] || 'sudo';
+  const CRED_TECH = SPOT_TECH[spotK] || 'cred', FLW_TECH = FLAW_TECH[flawK] || 'sudo';
   const latNoise = c.pivot ? mkNoise(noiseN) : [];
   const stageLat = c.pivot ? [
     { src: 'suricata', k: 'attack', sev: 'high', ts: T(0), t: `[**] ET POLICY Internal SSH Session [**] [Priority: 2] {TCP} ${tgtIp} → ${c.pivotIp}:22`, ioc: [{ type: 'ip', val: c.pivotIp }] },
@@ -1605,7 +1654,8 @@ function onRead(path, node, asRoot) { // 파일을 실제로 읽었을 때: 목�
   if (!M || M.won || M.lost || (!asRoot && !canRead(node))) return;
   if (path === '/root/flag.txt' || path === '/tmp/flag.txt' || (path === '/etc/shadow' && M.cronPersistDone)) { M.won = true; winRed(); return; }
   const credGoal = M.def.extPhase ? (M.pivot ? 4 : 3) : 0;
-  if (M.goal <= credGoal && Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw))) redGoal(credGoal);
+  const isKeyfile = M.def.sol && M.def.sol.spot === 'keyfile' && node.content.includes('BEGIN RSA PRIVATE KEY') && !node.content.includes('ENCRYPTED');
+  if (M.goal <= credGoal && (isKeyfile || Object.values(M.def.users).some(u => u.pw && node.content.includes(u.pw)))) redGoal(credGoal);
 }
 // 파일 탐색기
 function renderFiles(path) {
@@ -2170,9 +2220,19 @@ function execExt(cmd) {
     if (!M.enumDone) { M.enumDone = true; redGoal(1); }
   }
   else if (c === 'ssh') {
-    const m = arg.match(/^(\S+)@(\S+)/);
+    const keyMatch = cmd.match(/-i\s+(\S+)/);
+    const m = arg.replace(/-i\s+\S+\s*/, '').match(/(\S+)@(\S+)/);
     if (!m) return out('ssh: 사용법 — ssh <user>@<host> (예: ssh ops@ubuntu-arena)', 'e');
     const user = m[1], host = m[2];
+    if ((host === 'localhost' || host === '127.0.0.1') && keyMatch && M.def.sol && M.def.sol.spot === 'keyfile') {
+      const keyPath = abspath(keyMatch[1]), keyNode = resolve(keyPath);
+      if (!keyNode || keyNode.t !== 'f') return out(`ssh: ${keyMatch[1]}: 파일이 없습니다`, 'e');
+      if (!keyNode.content.includes('BEGIN RSA PRIVATE KEY') || keyNode.content.includes('ENCRYPTED')) return out(`ssh: 이 키로는 접속할 수 없습니다 — passphrase 필요 또는 잘못된 키`, 'e');
+      const tgtU = M.def.sol && M.def.sol.pw ? Object.keys(M.def.users).find(u => M.def.users[u].pw && !M.def.users[u].trap) : null;
+      if (user !== tgtU) return out(`ssh: ${user}@${host}: Permission denied (publickey)`, 'e');
+      M.ustack.push(M.user); M.user = user; setPrompt(); refreshFiles(); out(`${user} 계정으로 SSH 접속했어요.`, 'g');
+      const g0 = M.def.extPhase ? (M.pivot ? 4 : 3) : 0; redGoal(g0); redGoal(g0 + 1); return;
+    }
     if (host !== 'ubuntu-arena' && host !== M.targetIP) return out(`ssh: ${host}에 연결할 수 없습니다 — Connection refused`, 'e');
     if (user !== M.sshUser) return out(`ssh: ${user}@${host}: Permission denied (publickey,password)`, 'e');
     askPw(`${user}@${host}'s password: `, pw => {
