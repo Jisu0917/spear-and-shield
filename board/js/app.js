@@ -48,7 +48,7 @@ const FAILS = {
 // ── 그림: 게임(과제 2)의 성·기사·도적 ──
 // 그림은 게임의 3D 모델을 게임과 같은 조명·팀 색으로 뽑은 것이다. 기사(방패)는 마지막 정상값을 지키고, 도적(창)이 던진 창 한 자루는 새로 확인된 실제 악용 취약점 한 건이다.
 const MAX_SPEARS = 5;
-function drawScene(host, { stale, spears, empty, staleText }) {
+function drawScene(host, { stale, spears, empty, staleText, quietText }) {
   const attack = !stale && !empty && spears.length > 0;
   const img = (cls, name) => el('img', { class: cls, src: `img/${name}.webp`, alt: '', draggable: false });
   const root = el('div', { class: `arena${stale ? ' is-stale' : ''}${empty ? ' is-empty' : ''}${attack ? ' is-attack' : ''}` },
@@ -63,7 +63,7 @@ function drawScene(host, { stale, spears, empty, staleText }) {
   if (spears.length > MAX_SPEARS) root.append(el('span', { class: 'a-more', text: `외 ${spears.length - MAX_SPEARS}자루` }));
   if (stale) root.append(el('span', { class: 'a-banner', text: staleText || '원천 응답 없음 · 마지막 정상값을 지키는 중' }));
   else if (empty) root.append(el('span', { class: 'a-banner idle', text: '아직 기록 없음' }));
-  else if (!attack) root.append(el('span', { class: 'a-banner quiet', text: '새로 날아온 창 없음' }));
+  else if (!attack) root.append(el('span', { class: 'a-banner quiet', text: quietText || '새로 날아온 창 없음' }));
   host.replaceChildren(root);
 }
 
@@ -132,7 +132,7 @@ function renderPanel(ids, state, opts = {}) {
   let spears = [];
   if (opts.synthetic) { const c = last ? comparisonFor(rows, last) : null; if (c && c.state === 'comparable' && c.signed > 0) spears = [`+${fmtNum(c.magnitude)}${c.unit}`]; }
   else if (ev && ev.added) spears = ev.added.map((a) => a.cveID);
-  drawScene($(ids.scene), { stale, empty: !last, spears, staleText: fail ? `${fail.badge} · 마지막 정상값 사수 중` : null });
+  drawScene($(ids.scene), { stale, empty: !last, spears, quietText: rows.length < 2 ? '첫 기록 · 다음 날짜부터 비교' : null, staleText: fail ? `${fail.badge} · 마지막 정상값 사수 중` : null });
   return { last, ev };
 }
 
