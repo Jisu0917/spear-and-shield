@@ -1,0 +1,575 @@
+<!doctype html>
+<!-- 창과 방패 (Spear & Shield) · Copyright (c) 2026 Jisu0917. All rights reserved. 무단 복제·수정·재배포 금지 — LICENSE 참고 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>이론 퀴즈 · 창과 방패</title>
+<meta name="description" content="창과 방패 — 해킹·보안 강의 교안 기반 이론 퀴즈. 4지선다·O/X·빈칸 채우기로 복습하세요.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --night:#0e131c;--panel:rgba(14,19,28,.8);--solid:#141b27;
+  --line:rgba(241,237,228,.14);--ink:#f1ede4;--muted:#9aa3b2;
+  --red:#e8553f;--blue:#4fb3e8;--honey:#f2b33d;--ok:#6fd49a;
+  --display:"Black Han Sans","IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:var(--body);
+  overflow-x:hidden;overflow-y:auto;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--honey);outline-offset:2px}
+
+/* bg */
+.bg{position:fixed;inset:0;z-index:0;
+  background:radial-gradient(ellipse at 50% 30%,rgba(14,19,28,.1),rgba(14,19,28,.95) 72%),
+  linear-gradient(135deg,rgba(79,179,232,.08),rgba(242,179,61,.06),rgba(111,212,154,.05))}
+
+/* header */
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;
+  padding:12px max(16px,env(safe-area-inset-left,0px));
+  background:rgba(14,19,28,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .back{display:flex;align-items:center;gap:6px;border:1px solid var(--line);
+  background:var(--panel);border-radius:12px;padding:6px 12px;font-size:14px;font-weight:500;text-decoration:none;color:var(--ink)}
+.top .back:hover{border-color:var(--honey)}
+.top .brand{font-family:var(--display);font-size:20px;letter-spacing:.02em}
+.top .brand .s{color:var(--honey)}.top .brand .h{color:var(--blue)}
+
+/* layout */
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;
+  padding:28px max(16px,env(safe-area-inset-left,0px)) 60px}
+
+/* lobby: category selection */
+.lobby-title{font-family:var(--display);font-size:clamp(26px,4vw,34px);text-align:center;margin:0 0 6px}
+.lobby-sub{text-align:center;color:var(--muted);font-size:14px;margin:0 0 24px}
+.stats{display:flex;justify-content:center;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.stat{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);
+  border-radius:999px;padding:5px 14px;font-size:13px;backdrop-filter:blur(6px)}
+.stat b{color:var(--honey);font-variant-numeric:tabular-nums}
+
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:28px}
+.cat{display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--line);
+  background:var(--panel);border-radius:16px;padding:16px;backdrop-filter:blur(6px);
+  transition:transform .15s,border-color .15s,box-shadow .15s;text-align:left}
+.cat:hover{transform:translateY(-2px);border-color:var(--honey);box-shadow:0 8px 24px rgba(242,179,61,.15)}
+.cat.selected{border-color:var(--honey);background:rgba(242,179,61,.08)}
+.cat .cname{font-family:var(--display);font-size:18px;letter-spacing:.02em}
+.cat .ccount{font-size:12px;color:var(--muted)}
+.cat .cbar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.cat .cbar i{display:block;height:100%;background:var(--ok);transition:width .3s}
+
+.diff-row{display:flex;justify-content:center;gap:8px;margin-bottom:24px;flex-wrap:wrap}
+.diff-row label{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);
+  background:var(--panel);border-radius:999px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer;
+  transition:border-color .15s,background .15s}
+.diff-row label:has(input:checked){border-color:var(--honey);background:rgba(242,179,61,.12)}
+.diff-row input{display:none}
+
+.start-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:14px;padding:12px 28px;
+  font-size:16px;font-weight:700;transition:transform .15s,box-shadow .15s}
+.btn.main{color:var(--night);background:linear-gradient(100deg,var(--honey),var(--ok));
+  box-shadow:0 8px 28px rgba(242,179,61,.35)}
+.btn.main:hover{transform:translateY(-2px);box-shadow:0 12px 36px rgba(242,179,61,.45)}
+.btn.main:disabled{opacity:.4;pointer-events:none}
+.btn.sub{color:var(--ink);background:var(--panel);border:1.5px solid var(--line)}
+.btn.sub:hover{border-color:var(--honey)}
+
+/* quiz play */
+.qhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.qprog{font-size:14px;font-weight:700;color:var(--muted)}
+.qprog b{color:var(--honey)}
+.qtimer{display:flex;align-items:center;gap:6px;font-family:var(--display);font-size:22px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 14px;font-variant-numeric:tabular-nums}
+.qtimer.hurry{color:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+
+.qcard{background:var(--panel);border:1.5px solid var(--line);border-radius:20px;
+  padding:28px 24px;backdrop-filter:blur(6px);margin-bottom:16px}
+.qcat{font-size:12px;font-weight:700;color:var(--honey);letter-spacing:.06em;margin-bottom:8px}
+.qdiff{display:inline-flex;gap:2px;margin-left:8px}
+.qdiff i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.12)}
+.qdiff i.on{background:var(--honey)}
+.qtext{font-size:clamp(17px,2.8vw,21px);font-weight:700;line-height:1.5;margin:0 0 20px;word-break:keep-all}
+
+/* 4choice */
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:flex-start;gap:12px;border:1.5px solid var(--line);
+  background:rgba(255,255,255,.03);border-radius:14px;padding:14px 16px;
+  font-size:15px;line-height:1.45;text-align:left;transition:border-color .15s,background .15s;word-break:keep-all}
+.opt:hover:not(.locked){border-color:var(--honey);background:rgba(242,179,61,.06)}
+.opt .num{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);
+  display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--muted);transition:all .15s}
+.opt:hover:not(.locked) .num{border-color:var(--honey);color:var(--honey)}
+.opt.correct{border-color:var(--ok);background:rgba(111,212,154,.1)}
+.opt.correct .num{border-color:var(--ok);background:var(--ok);color:var(--night)}
+.opt.wrong{border-color:var(--red);background:rgba(232,85,63,.08)}
+.opt.wrong .num{border-color:var(--red);background:var(--red);color:#fff}
+.opt.locked{pointer-events:none;opacity:.6}
+.opt.locked.correct{opacity:1}
+
+/* ox */
+.ox-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ox{display:flex;align-items:center;justify-content:center;gap:10px;
+  border:2px solid var(--line);border-radius:16px;padding:18px;
+  font-family:var(--display);font-size:clamp(22px,4vw,30px);
+  transition:border-color .15s,background .15s}
+.ox:hover:not(.locked){border-color:var(--honey);background:rgba(242,179,61,.06)}
+.ox.correct{border-color:var(--ok);background:rgba(111,212,154,.12)}
+.ox.wrong{border-color:var(--red);background:rgba(232,85,63,.1)}
+.ox.locked{pointer-events:none;opacity:.5}
+.ox.locked.correct{opacity:1}
+
+/* fillin */
+.fillin-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fillin-input{flex:1;min-width:200px;border:2px solid var(--line);background:rgba(255,255,255,.04);
+  border-radius:14px;padding:14px 16px;font-size:16px;color:var(--ink);
+  transition:border-color .15s}
+.fillin-input:focus{border-color:var(--honey);outline:none}
+.fillin-input.correct{border-color:var(--ok)}
+.fillin-input.wrong{border-color:var(--red)}
+.fillin-submit{border:0;background:var(--honey);color:var(--night);
+  border-radius:14px;padding:14px 24px;font-weight:700;font-size:15px}
+.fillin-submit:disabled{opacity:.4}
+
+/* feedback */
+.fb{border-radius:14px;padding:16px 18px;margin-top:16px;line-height:1.55;font-size:14px;animation:fadeIn .25s}
+.fb.ok{background:rgba(111,212,154,.1);border:1px solid rgba(111,212,154,.3)}
+.fb.ng{background:rgba(232,85,63,.08);border:1px solid rgba(232,85,63,.25)}
+.fb .fbt{font-weight:700;font-size:15px;margin-bottom:6px}
+.fb.ok .fbt{color:var(--ok)}.fb.ng .fbt{color:var(--red)}
+.fb .ref{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;
+  background:rgba(242,179,61,.12);color:var(--honey);border-radius:6px;padding:2px 8px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+.next-row{display:flex;justify-content:flex-end;margin-top:16px}
+
+/* result */
+.result{text-align:center}
+.result .score{font-family:var(--display);font-size:clamp(48px,10vw,72px);color:var(--honey);margin:0}
+.result .grade{font-size:18px;font-weight:700;margin:4px 0 20px}
+.result .grade.perfect{color:var(--ok)}.result .grade.good{color:var(--blue)}.result .grade.retry{color:var(--red)}
+.review{text-align:left;margin-top:24px}
+.rev-item{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;
+  background:var(--panel);backdrop-filter:blur(6px)}
+.rev-item.ok{border-left:4px solid var(--ok)}.rev-item.ng{border-left:4px solid var(--red)}
+.rev-q{font-weight:700;font-size:14px;margin-bottom:4px}
+.rev-a{font-size:13px;color:var(--muted)}
+.rev-a b{color:var(--ok)}.rev-a .wrong{color:var(--red)}
+
+.copy{text-align:center;font-size:11.5px;color:var(--muted);margin-top:40px;padding-bottom:20px}
+.copy a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+
+<div class="top">
+  <a class="back" href="/">← 메인</a>
+  <div class="brand"><span class="s">이론</span> <span class="h">퀴즈</span></div>
+</div>
+
+<div class="wrap">
+  <!-- LOBBY -->
+  <div id="lobby">
+    <h1 class="lobby-title">이론 퀴즈</h1>
+    <p class="lobby-sub">강의 교안 기반 · 보안 이론 복습</p>
+    <div class="stats" id="stats"></div>
+    <h2 style="font-size:14px;font-weight:700;color:var(--muted);margin:0 0 10px;letter-spacing:.06em">카테고리 선택</h2>
+    <div class="cats" id="cats"></div>
+    <div class="diff-row" id="diffRow">
+      <label><input type="radio" name="diff" value="0" checked><span>전체 난이도</span></label>
+      <label><input type="radio" name="diff" value="1"><span>★ 기초</span></label>
+      <label><input type="radio" name="diff" value="2"><span>★★ 중급</span></label>
+      <label><input type="radio" name="diff" value="3"><span>★★★ 심화</span></label>
+    </div>
+    <div class="start-row">
+      <button class="btn main" id="startBtn" type="button" disabled>퀴즈 시작</button>
+      <button class="btn sub" id="allBtn" type="button">전체 출제</button>
+    </div>
+  </div>
+
+  <!-- PLAY -->
+  <div id="play" hidden>
+    <div class="qhead">
+      <span class="qprog" id="qprog"></span>
+      <span class="qtimer" id="qtimer"></span>
+    </div>
+    <div class="qcard" id="qcard"></div>
+    <div id="fb" hidden></div>
+    <div class="next-row" id="nextRow" hidden>
+      <button class="btn main" id="nextBtn" type="button">다음 →</button>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result" hidden class="result"></div>
+
+  <p class="copy">© 2026 Jisu0917 · <a href="/">창과 방패 메인</a></p>
+</div>
+
+<script>
+'use strict';
+
+/* ── Quiz Bank (loaded from JSON) ── */
+let BANK = [];
+const SAVE_KEY = 'spear-quiz-progress';
+
+/* ── State ── */
+let ST = { phase:'lobby', cats:new Set(), diff:0, qs:[], qi:0, score:0, answers:[], timer:null, timeLeft:0 };
+
+/* ── Helpers ── */
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function loadProgress(){
+  try{ return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }
+  catch{ return {}; }
+}
+function saveProgress(id, correct){
+  const p = loadProgress();
+  if(!p[id]) p[id] = {attempts:0, correct:0};
+  p[id].attempts++;
+  if(correct) p[id].correct++;
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(p)); } catch{}
+}
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.random()*i+1|0;[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+/* ── Load Bank ── */
+async function loadBank(){
+  try{
+    const r = await fetch('/quiz-bank.json');
+    BANK = await r.json();
+  }catch(e){
+    BANK = [];
+    console.error('Quiz bank load failed:', e);
+  }
+  renderLobby();
+}
+
+/* ── Category metadata ── */
+const CAT_META = {
+  '네트워크 공격': {icon:'🌐', color:'var(--blue)'},
+  '웹 취약점':     {icon:'🕸️', color:'var(--red)'},
+  '이메일 보안':   {icon:'📧', color:'var(--honey)'},
+  '권한 상승':     {icon:'👑', color:'var(--red)'},
+  '파일 공유 침투':{icon:'📁', color:'var(--blue)'},
+  '원격 접근':     {icon:'🔑', color:'var(--ok)'},
+  '정찰/도구':     {icon:'🔍', color:'var(--muted)'}
+};
+
+/* ── Lobby ── */
+function renderLobby(){
+  const prog = loadProgress();
+  const cats = {};
+  BANK.forEach(q => {
+    if(!cats[q.category]) cats[q.category] = {total:0, done:0};
+    cats[q.category].total++;
+    if(prog[q.id] && prog[q.id].correct > 0) cats[q.category].done++;
+  });
+
+  const totalQ = BANK.length;
+  const totalDone = Object.values(prog).filter(p => p.correct > 0).length;
+  $('#stats').innerHTML =
+    `<span class="stat">총 문항 <b>${totalQ}</b></span>` +
+    `<span class="stat">맞힌 문항 <b>${totalDone}</b></span>` +
+    `<span class="stat">진행률 <b>${totalQ ? Math.round(totalDone/totalQ*100) : 0}%</b></span>`;
+
+  let html = '';
+  for(const [name, data] of Object.entries(cats)){
+    const m = CAT_META[name] || {icon:'📚', color:'var(--muted)'};
+    const pct = data.total ? Math.round(data.done/data.total*100) : 0;
+    html += `<button class="cat" data-cat="${name}" type="button">
+      <div class="cname">${m.icon} ${name}</div>
+      <div class="ccount">${data.total}문항 · ${data.done}/${data.total} 완료</div>
+      <div class="cbar"><i style="width:${pct}%"></i></div>
+    </button>`;
+  }
+  $('#cats').innerHTML = html;
+
+  $$('.cat').forEach(el => {
+    el.addEventListener('click', () => {
+      el.classList.toggle('selected');
+      const c = el.dataset.cat;
+      if(ST.cats.has(c)) ST.cats.delete(c); else ST.cats.add(c);
+      updateStartBtn();
+    });
+  });
+
+  updateStartBtn();
+}
+
+function updateStartBtn(){
+  $('#startBtn').disabled = ST.cats.size === 0;
+  $('#startBtn').textContent = ST.cats.size > 0
+    ? `선택 카테고리 퀴즈 (${ST.cats.size})`
+    : '카테고리를 선택하세요';
+}
+
+function getFilteredQuestions(){
+  const diff = parseInt(document.querySelector('input[name="diff"]:checked').value);
+  let qs = [...BANK];
+  if(ST.cats.size > 0) qs = qs.filter(q => ST.cats.has(q.category));
+  if(diff > 0) qs = qs.filter(q => q.difficulty === diff);
+  return shuffle(qs);
+}
+
+$('#startBtn').addEventListener('click', () => {
+  const qs = getFilteredQuestions();
+  if(!qs.length) return;
+  startQuiz(qs.slice(0, 20));
+});
+
+$('#allBtn').addEventListener('click', () => {
+  const diff = parseInt(document.querySelector('input[name="diff"]:checked').value);
+  let qs = diff > 0 ? BANK.filter(q => q.difficulty === diff) : [...BANK];
+  if(!qs.length) return;
+  startQuiz(shuffle(qs).slice(0, 30));
+});
+
+/* ── Quiz Play ── */
+function startQuiz(qs){
+  ST.qs = qs; ST.qi = 0; ST.score = 0; ST.answers = [];
+  ST.phase = 'play';
+  $('#lobby').hidden = true;
+  $('#play').hidden = false;
+  $('#result').hidden = true;
+  renderQuestion();
+}
+
+function renderQuestion(){
+  const q = ST.qs[ST.qi];
+  $('#qprog').innerHTML = `문항 <b>${ST.qi+1}</b> / ${ST.qs.length}`;
+
+  startTimer(q.type === 'fillin' ? 45 : 30);
+
+  const stars = [1,2,3].map(i => `<i class="${i <= q.difficulty ? 'on' : ''}"></i>`).join('');
+  const catM = CAT_META[q.category] || {icon:'📚'};
+
+  let body = `<div class="qcat">${catM.icon} ${q.category} <span class="qdiff">${stars}</span></div>`;
+  body += `<div class="qtext">${q.question}</div>`;
+
+  if(q.type === '4choice'){
+    const indices = [0,1,2,3];
+    const labels = ['①','②','③','④'];
+    body += '<div class="opts">';
+    indices.forEach(i => {
+      body += `<button class="opt" data-i="${i}" type="button">
+        <span class="num">${labels[i]}</span><span>${q.choices[i]}</span>
+      </button>`;
+    });
+    body += '</div>';
+  } else if(q.type === 'ox'){
+    body += `<div class="ox-row">
+      <button class="ox" data-v="true" type="button">⭕ 맞다</button>
+      <button class="ox" data-v="false" type="button">❌ 틀리다</button>
+    </div>`;
+  } else if(q.type === 'fillin'){
+    body += `<div class="fillin-row">
+      <input class="fillin-input" id="fillIn" type="text" placeholder="정답 입력" autocomplete="off" spellcheck="false">
+      <button class="fillin-submit" id="fillSub" type="button">확인</button>
+    </div>`;
+  }
+
+  $('#qcard').innerHTML = body;
+  $('#fb').hidden = true;
+  $('#nextRow').hidden = true;
+
+  if(q.type === '4choice'){
+    $$('.opt').forEach(el => el.addEventListener('click', () => answer4(parseInt(el.dataset.i))));
+  } else if(q.type === 'ox'){
+    $$('.ox').forEach(el => el.addEventListener('click', () => answerOX(el.dataset.v === 'true')));
+  } else if(q.type === 'fillin'){
+    $('#fillSub').addEventListener('click', answerFill);
+    $('#fillIn').addEventListener('keydown', ev => { if(ev.key === 'Enter') answerFill(); });
+    $('#fillIn').focus();
+  }
+}
+
+function startTimer(sec){
+  clearInterval(ST.timer);
+  ST.timeLeft = sec;
+  renderTimer();
+  ST.timer = setInterval(() => {
+    ST.timeLeft--;
+    renderTimer();
+    if(ST.timeLeft <= 0){ clearInterval(ST.timer); timeUp(); }
+  }, 1000);
+}
+
+function renderTimer(){
+  const m = Math.floor(ST.timeLeft/60);
+  const s = String(ST.timeLeft%60).padStart(2,'0');
+  const el = $('#qtimer');
+  el.textContent = `${m}:${s}`;
+  el.classList.toggle('hurry', ST.timeLeft <= 5);
+}
+
+function timeUp(){
+  const q = ST.qs[ST.qi];
+  let correctText = '';
+  if(q.type === '4choice') correctText = q.choices[q.answer];
+  else if(q.type === 'ox') correctText = q.answer ? '⭕ 맞다' : '❌ 틀리다';
+  else correctText = q.answer;
+
+  ST.answers.push({id:q.id, correct:false, userAnswer:'시간 초과', correctAnswer:correctText});
+  saveProgress(q.id, false);
+  showFeedback(false, q, '시간 초과');
+  lockInputs(q);
+}
+
+function answer4(idx){
+  clearInterval(ST.timer);
+  const q = ST.qs[ST.qi];
+  const correct = idx === q.answer;
+  if(correct) ST.score++;
+
+  $$('.opt').forEach(el => {
+    el.classList.add('locked');
+    const i = parseInt(el.dataset.i);
+    if(i === q.answer) el.classList.add('correct');
+    if(i === idx && !correct) el.classList.add('wrong');
+  });
+
+  ST.answers.push({id:q.id, correct, userAnswer:q.choices[idx], correctAnswer:q.choices[q.answer]});
+  saveProgress(q.id, correct);
+  showFeedback(correct, q);
+}
+
+function answerOX(val){
+  clearInterval(ST.timer);
+  const q = ST.qs[ST.qi];
+  const correct = val === q.answer;
+  if(correct) ST.score++;
+
+  $$('.ox').forEach(el => {
+    el.classList.add('locked');
+    const v = el.dataset.v === 'true';
+    if(v === q.answer) el.classList.add('correct');
+    if(v === val && !correct) el.classList.add('wrong');
+  });
+
+  const userText = val ? '⭕ 맞다' : '❌ 틀리다';
+  const correctText = q.answer ? '⭕ 맞다' : '❌ 틀리다';
+  ST.answers.push({id:q.id, correct, userAnswer:userText, correctAnswer:correctText});
+  saveProgress(q.id, correct);
+  showFeedback(correct, q);
+}
+
+function answerFill(){
+  clearInterval(ST.timer);
+  const q = ST.qs[ST.qi];
+  const input = $('#fillIn');
+  const val = input.value.trim();
+  if(!val) return;
+
+  const acceptable = (q.acceptableAnswers || [q.answer]).map(a => a.toLowerCase().replace(/\s+/g,''));
+  const correct = acceptable.includes(val.toLowerCase().replace(/\s+/g,''));
+  if(correct) ST.score++;
+
+  input.classList.add(correct ? 'correct' : 'wrong');
+  input.readOnly = true;
+  $('#fillSub').disabled = true;
+
+  ST.answers.push({id:q.id, correct, userAnswer:val, correctAnswer:q.answer});
+  saveProgress(q.id, correct);
+  showFeedback(correct, q);
+}
+
+function lockInputs(q){
+  if(q.type === '4choice'){
+    $$('.opt').forEach(el => {
+      el.classList.add('locked');
+      if(parseInt(el.dataset.i) === q.answer) el.classList.add('correct');
+    });
+  } else if(q.type === 'ox'){
+    $$('.ox').forEach(el => {
+      el.classList.add('locked');
+      if((el.dataset.v === 'true') === q.answer) el.classList.add('correct');
+    });
+  } else if(q.type === 'fillin'){
+    $('#fillIn').readOnly = true;
+    $('#fillSub').disabled = true;
+  }
+}
+
+function showFeedback(correct, q, extra){
+  const fb = $('#fb');
+  fb.hidden = false;
+  fb.className = 'fb ' + (correct ? 'ok' : 'ng');
+  fb.innerHTML = `<div class="fbt">${correct ? '✓ 정답!' : '✕ 오답' + (extra ? ` (${extra})` : '')}</div>` +
+    `<div>${q.explanation}</div>` +
+    (q.attackRef ? `<span class="ref">${q.attackRef}</span>` : '');
+  $('#nextRow').hidden = false;
+  $('#nextBtn').focus();
+}
+
+$('#nextBtn').addEventListener('click', () => {
+  ST.qi++;
+  if(ST.qi >= ST.qs.length) showResult();
+  else renderQuestion();
+});
+
+/* ── Result ── */
+function showResult(){
+  clearInterval(ST.timer);
+  ST.phase = 'result';
+  $('#play').hidden = true;
+  $('#result').hidden = false;
+
+  const pct = Math.round(ST.score / ST.qs.length * 100);
+  let grade, cls;
+  if(pct === 100){ grade = '완벽합니다!'; cls = 'perfect'; }
+  else if(pct >= 70){ grade = '잘했어요!'; cls = 'good'; }
+  else { grade = '다시 도전해 보세요'; cls = 'retry'; }
+
+  let html = `<div class="score">${ST.score} / ${ST.qs.length}</div>`;
+  html += `<div class="grade ${cls}">${grade} (${pct}%)</div>`;
+  html += `<div class="start-row" style="margin-bottom:24px">
+    <button class="btn main" id="retryBtn" type="button">다시 풀기</button>
+    <button class="btn sub" id="lobbyBtn" type="button">카테고리 선택</button>
+  </div>`;
+  html += '<div class="review"><h3 style="font-size:15px;color:var(--muted);margin:0 0 12px">오답 복습</h3>';
+
+  ST.answers.forEach((a, i) => {
+    const q = ST.qs[i];
+    if(a.correct) return;
+    html += `<div class="rev-item ng">
+      <div class="rev-q">Q${i+1}. ${q.question}</div>
+      <div class="rev-a">내 답: <span class="wrong">${a.userAnswer}</span> → 정답: <b>${a.correctAnswer}</b></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${q.explanation}</div>
+    </div>`;
+  });
+
+  if(ST.answers.every(a => a.correct)){
+    html += '<div style="text-align:center;color:var(--ok);font-weight:700;padding:20px 0">모든 문항을 맞혔습니다!</div>';
+  }
+  html += '</div>';
+  $('#result').innerHTML = html;
+
+  $('#retryBtn').addEventListener('click', () => startQuiz(shuffle([...ST.qs])));
+  $('#lobbyBtn').addEventListener('click', goLobby);
+}
+
+function goLobby(){
+  clearInterval(ST.timer);
+  ST.phase = 'lobby';
+  ST.cats.clear();
+  $('#lobby').hidden = false;
+  $('#play').hidden = true;
+  $('#result').hidden = true;
+  renderLobby();
+}
+
+/* ── Init ── */
+loadBank();
+</script>
+</body>
+</html>
