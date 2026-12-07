@@ -20,3 +20,6 @@ evidence/
 .DS_Store
 .idea/
 .vscode/
+# 방패 상황판: 조립 폴더 · 데이터 브랜치 작업 폴더
+_site/
+_data/

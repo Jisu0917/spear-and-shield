@@ -1,11 +1,16 @@
-# 전투 기록 카드 스튜디오(studio/)를 GitHub Pages로 배포한다.
+# GitHub Pages 배포: 전투 기록 카드 스튜디오(studio/, 맨 위)와 방패 상황판(board/, /board/ 아래)을 한 사이트로 올린다.
+# 방패 상황판의 일별 실제 조회도 여기서 돈다 — 하루 두 번 CISA KEV를 조회해 board-data 브랜치의 원장에 남긴 뒤 다시 배포한다.
 # 준비: 저장소 Settings → Pages → Build and deployment → Source를 "GitHub Actions"로 바꾼다(최초 1회).
 name: studio-pages
 
 on:
   push:
     branches: [main]
-    paths: ['studio/**', '.github/workflows/studio-pages.yml']
+    paths: ['studio/**', 'board/**', '.github/workflows/studio-pages.yml']
+  schedule:
+    # 09:17 · 18:17 KST. 같은 Asia/Seoul 날짜의 두 번째 성공은 새 행을 만들지 않고 그날 행을 갱신한다.
+    - cron: '17 0 * * *'
+    - cron: '17 9 * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +18,7 @@ permissions:
 
 concurrency:
   group: studio-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -23,11 +28,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 검증 모듈 단위 검사
+      - name: 스튜디오 검증 모듈 단위 검사
         run: node --test studio/test/*.test.mjs
+      - name: 방패 상황판 단위 검사 (공개 fixture 9건 재생 포함)
+        run: node --test board/test/*.test.mjs
+
+  # 일별 실제 조회. 예약 실행과 수동 실행에서만 돈다. 비밀키를 쓰지 않는다.
+  fetch:
+    needs: test
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 기록 원장 꺼내기 (board-data 브랜치)
+        run: bash board/tools/data-branch.sh checkout
+      - name: CISA KEV 조회 → 정규화 → 원장 반영
+        run: node board/tools/fetch-daily.mjs _data
+      - name: 원장 올리기
+        run: bash board/tools/data-branch.sh push
 
   deploy:
-    needs: test
+    needs: [test, fetch]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.fetch.result == 'success' || needs.fetch.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -37,9 +64,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 기록 원장 꺼내기 (board-data 브랜치)
+        id: data
+        run: bash board/tools/data-branch.sh checkout | tee -a "$GITHUB_OUTPUT"
+      - name: 사이트 조립 (studio → / · board → /board/)
+        run: node board/tools/build-site.mjs _site _data
+        env:
+          BOARD_DATA_SHA: ${{ steps.data.outputs.sha }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: studio
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
