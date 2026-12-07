@@ -1632,5 +1632,166 @@
     "answer": 1,
     "explanation": "EXIF(Exchangeable Image File Format)는 디지털 사진에 GPS 좌표, 카메라 모델, 촬영 시간 등이 포함된 메타데이터 형식입니다. Exiftool로 추출할 수 있으며, OSINT 정찰에 활용됩니다.",
     "attackRef": "Metadata Extraction (T1592)"
+  },
+  {
+    "id": "web-1207-01",
+    "type": "4choice",
+    "category": "웹 취약점",
+    "topic": "OWASP Top 10",
+    "difficulty": 1,
+    "lectureDate": "12-07",
+    "question": "OWASP Top 10:2022에서 1위를 차지한 웹 애플리케이션 보안 위협은?",
+    "choices": [
+      "Injection",
+      "Broken Access Control",
+      "Cryptographic Failures",
+      "Cross-Site Scripting(XSS)"
+    ],
+    "answer": 1,
+    "explanation": "OWASP Top 10:2022에서는 Broken Access Control이 1위로 올라갔습니다. 2017년에는 5위였으나, 접근 제어 실패가 웹 앱에서 가장 광범위하게 발견되는 취약점으로 부상했습니다. Injection은 2017년 1위에서 2022년 3위로 하락했습니다.",
+    "attackRef": "Broken Access Control (A01:2021)"
+  },
+  {
+    "id": "web-1207-02",
+    "type": "ox",
+    "category": "웹 취약점",
+    "topic": "OWASP Top 10",
+    "difficulty": 2,
+    "lectureDate": "12-07",
+    "question": "OWASP Top 10:2022에서 Server-Side Request Forgery(SSRF)는 새로 추가된 항목이다.",
+    "answer": true,
+    "explanation": "SSRF(서버 측 요청 위조)는 OWASP Top 10:2022에서 10위로 새롭게 추가되었습니다(New). 같은 해에 Insecure Design(4위)과 Software and Data Integrity Failure(8위)도 신규 항목으로 추가되었습니다.",
+    "attackRef": "SSRF (T1090, A10:2021)"
+  },
+  {
+    "id": "web-1207-03",
+    "type": "4choice",
+    "category": "웹 취약점",
+    "topic": "OWASP Top 10",
+    "difficulty": 3,
+    "lectureDate": "12-07",
+    "question": "OWASP Top 10:2025에서 2022년 대비 새롭게 등장한 항목은?",
+    "choices": [
+      "Injection",
+      "Insecure Design",
+      "Software Supply Chain Failures",
+      "Cryptographic Failures"
+    ],
+    "answer": 2,
+    "explanation": "OWASP Top 10:2025에서는 Software Supply Chain Failures가 새로 등장했습니다. 또한 Mishandling of Exceptional Conditions도 신규 항목입니다. 이는 소프트웨어 공급망 공격(SolarWinds, Log4Shell 등)의 위험성이 반영된 결과입니다.",
+    "attackRef": "Supply Chain Compromise (T1195)"
+  },
+  {
+    "id": "web-1207-04",
+    "type": "4choice",
+    "category": "웹 취약점",
+    "topic": "BurpSuite",
+    "difficulty": 1,
+    "lectureDate": "12-07",
+    "question": "BurpSuite의 프록시 Intercept 기능이 침투 테스터에게 중요한 이유는?",
+    "choices": [
+      "자동으로 취약점을 패치할 수 있어서",
+      "브라우저를 떠난 요청을 가로채 변경할 수 있어서",
+      "웹 서버의 소스 코드를 직접 열어볼 수 있어서",
+      "SSL 인증서를 무효화할 수 있어서"
+    ],
+    "answer": 1,
+    "explanation": "BurpSuite의 Intercept 기능은 브라우저에서 나가는 HTTP/HTTPS 요청을 중간에 가로채서 변경할 수 있게 합니다. 이를 통해 클라이언트 측 JavaScript 유효성 점검을 우회하고, 요청 매개변수를 조작하여 취약점을 탐색할 수 있습니다.",
+    "attackRef": "Proxy Intercept (T1557)"
+  },
+  {
+    "id": "web-1207-05",
+    "type": "ox",
+    "category": "웹 취약점",
+    "topic": "BurpSuite",
+    "difficulty": 2,
+    "lectureDate": "12-07",
+    "question": "보안 관점에서 클라이언트 측(JavaScript) 유효성 점검만으로도 웹 애플리케이션의 입력 검증은 충분하다.",
+    "answer": false,
+    "explanation": "클라이언트 측 유효성 점검은 BurpSuite 같은 가로채기 프록시로 쉽게 우회할 수 있습니다. 보안 관점에서 서버 측 유효성 점검이 필수적이며, 클라이언트 측 점검은 UX 개선용일 뿐 보안용으로는 별로 중요하지 않습니다.",
+    "attackRef": "Input Validation Bypass"
+  },
+  {
+    "id": "web-1207-06",
+    "type": "4choice",
+    "category": "정찰/도구",
+    "topic": "OWASP ZAP",
+    "difficulty": 2,
+    "lectureDate": "12-07",
+    "question": "OWASP ZAP의 Spider(스파이더) 기능의 주된 용도는?",
+    "choices": [
+      "웹 서버의 로그 파일 삭제",
+      "웹 사이트의 페이지 및 URL 자동 탐색",
+      "데이터베이스 직접 접근",
+      "DNS 레코드 변조"
+    ],
+    "answer": 1,
+    "explanation": "ZAP의 Spider(웹 크롤러)는 웹 사이트의 모든 페이지와 URL을 자동으로 탐색하여 사람이 직접 탐색하면서 놓친 부분을 찾아냅니다. ZAP에는 Proxy, Spider, Active Scan, Passive Scan, Fuzzer 등의 기능이 포함되어 있습니다.",
+    "attackRef": "Web Crawling (T1595.002)"
+  },
+  {
+    "id": "web-1207-07",
+    "type": "4choice",
+    "category": "웹 취약점",
+    "topic": "웹 서버 보안",
+    "difficulty": 1,
+    "lectureDate": "12-07",
+    "question": "실무 웹 서버에서 일반적으로 열어 두는 포트 조합은?",
+    "choices": [
+      "TCP 21(FTP)과 22(SSH)",
+      "TCP 80(HTTP)과 443(HTTPS)",
+      "TCP 25(SMTP)과 110(POP3)",
+      "TCP 3306(MySQL)과 5432(PostgreSQL)"
+    ],
+    "answer": 1,
+    "explanation": "실무 웹 서버는 보안을 위해 TCP 80(HTTP)과 443(HTTPS)만 열어 두는 것이 일반적입니다. 이 외의 포트가 열려 있다면 보안을 중시하지 않는 조직이거나, 여유가 없어 여러 서비스를 하나의 서버에 함께 운영하는 경우입니다.",
+    "attackRef": "Network Service Scanning (T1046)"
+  },
+  {
+    "id": "web-1207-08",
+    "type": "fillin",
+    "category": "웹 취약점",
+    "topic": "OWASP",
+    "difficulty": 1,
+    "lectureDate": "12-07",
+    "question": "OWASP는 ____ Web Application Security Project의 약자로, 웹 앱 보안을 위한 오픈소스 프로젝트이다.",
+    "answer": "Open",
+    "acceptableAnswers": [
+      "Open",
+      "open",
+      "OPEN"
+    ],
+    "explanation": "OWASP(Open Web Application Security Project)는 웹 애플리케이션의 보안을 위한 온라인 커뮤니티 기반 오픈소스 프로젝트입니다. 공식 웹 사이트는 www.owasp.org이며, 주기적으로 Top 10 위험 목록을 발표합니다.",
+    "attackRef": "OWASP Top 10"
+  },
+  {
+    "id": "web-1207-09",
+    "type": "4choice",
+    "category": "정찰/도구",
+    "topic": "웹 침투 도구",
+    "difficulty": 2,
+    "lectureDate": "12-07",
+    "question": "SQL Injection 취약점을 자동으로 탐지하고 악용하는 전용 도구는?",
+    "choices": [
+      "BeEF",
+      "SSLscan",
+      "SQLmap",
+      "Beautiful Soup"
+    ],
+    "answer": 2,
+    "explanation": "SQLmap은 SQL Injection 취약점을 자동으로 탐지하고 악용하는 전용 도구입니다. BeEF는 XSS 공격 도구, SSLscan은 SSL/TLS 키 스캐너, Beautiful Soup은 웹 정보 추출용 Python 라이브러리입니다.",
+    "attackRef": "SQL Injection (T1190)"
+  },
+  {
+    "id": "web-1207-10",
+    "type": "ox",
+    "category": "웹 취약점",
+    "topic": "ZAP 크롤러",
+    "difficulty": 2,
+    "lectureDate": "12-07",
+    "question": "웹 크롤러를 사용할 때 정식 자격증명(사용자명/패스워드)으로 수행하면 타겟 웹 앱의 정보가 과도하게 노출될 수 있으므로, 먼저 익명의 사용자로 수행해 보는 것이 좋다.",
+    "answer": true,
+    "explanation": "웹 크롤러를 정식 자격증명으로 수행하면 타겟 웹 앱의 내부 정보가 너무 적나라하게 노출되어 심각한 피해를 줄 수 있습니다. 또한 조직의 관리자가 설정한 Honey Pot에 걸려서 침투자 정보가 추출될 수 있으므로 익명으로 먼저 시도하는 것이 바람직합니다.",
+    "attackRef": "Web Crawling (T1595.002)"
   }
 ]
