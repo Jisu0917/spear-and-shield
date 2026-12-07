@@ -2180,7 +2180,7 @@ $('#netJoin').addEventListener('click',netJoin);
 $('#netCode').addEventListener('keydown',ev=>{if(ev.key==='Enter')netJoin();});
 $('#codexTabs').addEventListener('click',ev=>{const b=ev.target.closest('button[data-c]');if(b){codexCat=b.dataset.c;renderCodex();}});$('#studyX').innerHTML=svg('x');
 const tmItem=(ic,t,d,f)=>'<span class="tmi">'+svg(ic)+'</span><span class="tmt"><b>'+t+'</b><small>'+d+'</small></span>'+(f?'<span class="tmf">'+f.map(x=>'<span>'+x+'</span>').join('')+'</span>':'');
-$('#startGame').innerHTML=tmItem('flag','전투 아레나','창과 방패가 한 전장에서 맞붙는 3D 실시간 공방',['실시간 2분 30초','캠페인 6라운드','온라인 1:1']);$('#incMenu').innerHTML=tmItem('search','사건 조사실','가상 서버에 직접 침투하고, 관제탑에서 막아 내는 작전',['터미널 침투','관제 대응','온라인 1:1']);$('#quizMenu').innerHTML=tmItem('bolt','이론 퀴즈','강의 교안 기반 복습');$('#studyBtn2').innerHTML=tmItem('book','보안 공부','공격·방어 사전');
+$('#startGame').innerHTML=tmItem('flag','전투 아레나','창과 방패가 한 전장에서 맞붙는 3D 실시간 공방',['실시간 2분 30초','캠페인 6라운드','온라인 1:1']);$('#incMenu').innerHTML=tmItem('search','사건 조사실','가상 서버에 직접 침투하고, 관제탑에서 막아 내는 작전',['터미널 침투','관제 대응','온라인 1:1']);$('#quizMenu').innerHTML=tmItem('bolt','이론 퀴즈','강의 교안 기반 보안 이론 복습',['7개 카테고리','77문항','3단계 난이도']);$('#studyBtn2').innerHTML=tmItem('book','보안 공부','공격·방어 사전');
 $('#startHint').innerHTML=svg('vol')+'전투 아레나는 전체화면·배경음악과 함께 시작해요';
 $('#studyBtn2').addEventListener('click',()=>openKB());
 $('#startGame').addEventListener('click',goToSelect);
