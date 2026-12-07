@@ -161,7 +161,7 @@ h1{font-family:var(--display);font-weight:400;font-size:28px;margin-bottom:4px}
   <!-- ═══════════════════ 창 (RED) ═══════════════════ -->
   <div class="tab-panel show" id="panelRed">
     <div class="sub-tabs">
-      <button class="sub-tab on" data-sub="ext">🌐 외부 공격 경로 (11)</button>
+      <button class="sub-tab on" data-sub="ext">🌐 외부 공격 경로 (13)</button>
       <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 (13)</button>
     </div>
 
@@ -598,6 +598,89 @@ db.users.find()</div>
         </div>
       </details>
 
+      <!-- 쿠키 변조 (BurpSuite) -->
+      <details class="kc-card">
+        <summary class="kc-head">
+          <span class="kc-nm" data-tip="HTTP 프록시(BurpSuite)는 브라우저와 서버 사이에 끼어들어 모든 HTTP 요청·응답을 가로채고 수정할 수 있다. 쿠키의 role 값을 변조하면 서버가 관리자로 인식하는 권한 상승이 가능하다.">🍪 쿠키 변조 (BurpSuite)</span>
+          <span class="kc-tags"><span class="kc-tag atk">T1557</span><span class="kc-tag atk">T1539</span></span>
+        </summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> BurpSuite 프록시로 HTTP 요청을 가로채(Intercept) 쿠키의 role=user를 role=admin으로 변조한 뒤 전달(Forward)하면, 서버가 관리자 세션으로 인식해 관리자 패널에 접근할 수 있다.</div>
+
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">nmap → HTTP-Proxy(8080) 발견</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">burpsuite 프록시 활성화</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">intercept on → 요청 가로채기 활성화</span></div>
+            <div class="step"><span class="step-num r">4</span><span class="step-body">curl -d (로그인) → 요청이 가로채짐, 세션 쿠키 확인</span></div>
+            <div class="step"><span class="step-num r">5</span><span class="step-body">cookie set role=admin → 쿠키 변조</span></div>
+            <div class="step"><span class="step-num r">6</span><span class="step-body">forward → 변조된 요청 전달 → 관리자 패널 접근</span></div>
+          </div>
+
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="BurpSuite는 L7(HTTP) 프록시로 브라우저/클라이언트의 모든 요청을 가로채 수정할 수 있다. Kali Linux에 기본 내장.">burpsuite</span><span class="cmd-desc">HTTP 프록시 활성화</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">burpsuite</div>
+              <div class="cmd-note">BurpSuite 프록시를 8080 포트에서 시작한다. 이후 intercept로 가로채기를 제어한다.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="Intercept 모드는 프록시를 통과하는 HTTP 요청을 실시간으로 멈추고 내용을 볼 수 있게 한다. off이면 그대로 통과시킨다.">intercept</span><span class="cmd-desc">요청 가로채기 On/Off</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">intercept <span class="opt">on</span> | <span class="opt">off</span></div>
+              <div class="cmd-note"><b>on</b>: 요청을 멈추고 수정 가능. <b>off</b>: 요청을 자동으로 통과시킴.</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="가로챈 요청의 쿠키 값을 확인하거나 수정한다. 세션 쿠키의 role 값을 admin으로 변경하면 서버가 관리자로 인식한다.">cookie</span><span class="cmd-desc">쿠키 확인·변조</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">cookie <span class="opt">show</span>
+cookie <span class="opt">set</span> <span class="val">role=admin</span></div>
+              <div class="cmd-note"><b>show</b>: 현재 쿠키 목록 표시. <b>set key=value</b>: 쿠키 값 변조. role=admin이 핵심.</div>
+              <div class="cmd-warn">서버가 쿠키에만 의존하면 클라이언트 측 변조로 권한 상승 가능</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="변조된 요청을 서버로 전달한다. 서버는 수정된 쿠키를 그대로 신뢰하고 처리한다.">forward</span><span class="cmd-desc">변조 요청 전달</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">forward</div>
+              <div class="cmd-note">가로챈(intercept) 요청을 서버로 전달한다. 쿠키가 변조되었으면 서버는 변조된 값으로 처리.</div>
+            </div></details>
+          </div>
+
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1557</span><span class="atk-nm">Adversary-in-the-Middle</span><span class="atk-ds">— 프록시로 HTTP 트래픽 가로채기</span></div>
+            <div class="atk-row"><span class="atk-id">T1539</span><span class="atk-nm">Steal Web Session Cookie</span><span class="atk-ds">— 세션 쿠키 탈취·변조</span></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Wireshark/tshark 패킷 분석 -->
+      <details class="kc-card">
+        <summary class="kc-head">
+          <span class="kc-nm" data-tip="Wireshark/tshark는 네트워크 인터페이스의 모든 패킷을 수동적으로 캡처·분석하는 도구다. 평문 프로토콜(HTTP, FTP)에서 자격증명이 그대로 노출되며, 디스플레이 필터로 특정 트래픽만 골라볼 수 있다.">🦈 패킷 분석 (Wireshark/tshark)</span>
+          <span class="kc-tags"><span class="kc-tag atk">T1040</span></span>
+        </summary>
+        <div class="kc-body">
+          <div class="kc-overview"><b>원리:</b> tshark(Wireshark CLI)로 네트워크 패킷을 캡처하거나 pcap 파일을 읽고, 디스플레이 필터(-Y)로 HTTP 쿠키, FTP 자격증명 등 특정 트래픽만 추출한다. BurpSuite가 "패킷을 가로채는 검문소"라면, Wireshark는 "남의 대화를 엿듣는 망원경"이다.</div>
+
+          <div class="kc-steps"><h4>🗡️ 공격 흐름</h4>
+            <div class="step"><span class="step-num r">1</span><span class="step-body">tshark -r capture.pcap → pcap 파일 읽기</span></div>
+            <div class="step"><span class="step-num r">2</span><span class="step-body">-Y "http.cookie" → HTTP 쿠키 패킷 필터링</span></div>
+            <div class="step"><span class="step-num r">3</span><span class="step-body">-Y "ftp.response.arg" → FTP 자격증명 추출</span></div>
+            <div class="step"><span class="step-num r">4</span><span class="step-body">평문 패스워드 확보 → SSH 로그인</span></div>
+          </div>
+
+          <div class="cmd-section"><h4>📋 명령어 리스트</h4>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="tshark는 Wireshark의 CLI 버전으로, GUI 없이 패킷 캡처와 분석이 가능하다. -r로 pcap을 읽고 -Y로 디스플레이 필터를 적용한다.">tshark</span><span class="cmd-desc">패킷 분석 (CLI)</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">tshark <span class="opt">-r</span> <span class="val">capture.pcap</span>
+tshark <span class="opt">-r</span> <span class="val">capture.pcap</span> <span class="opt">-Y</span> <span class="val">"http.cookie"</span>
+tshark <span class="opt">-r</span> <span class="val">capture.pcap</span> <span class="opt">-Y</span> <span class="val">"ftp.response.arg"</span>
+tshark <span class="opt">-i</span> <span class="val">eth0</span></div>
+              <div class="cmd-note"><b>-r</b>: pcap 파일 읽기 &nbsp; <b>-Y</b>: 디스플레이 필터 &nbsp; <b>-i</b>: 라이브 캡처 인터페이스.</div>
+              <div class="cmd-note"><b>주요 필터:</b> http.cookie (쿠키), ftp.response.arg (FTP 응답), tcp.port == 21 (FTP 포트).</div>
+            </div></details>
+            <details class="cmd-block"><summary class="cmd-header"><span class="cmd-name" data-tip="Wireshark는 GUI 패킷 분석기로, tshark와 동일한 디스플레이 필터를 사용한다. 서버 환경에서는 tshark를 대신 사용한다.">wireshark</span><span class="cmd-desc">GUI 패킷 분석기</span></summary><div class="cmd-inner">
+              <div class="cmd-syntax">wireshark <span class="val">capture.pcap</span></div>
+              <div class="cmd-note">GUI 환경에서 패킷을 시각적으로 분석한다. 서버·터미널 환경에서는 tshark를 사용.</div>
+            </div></details>
+          </div>
+
+          <div class="atk-ref"><h4>MITRE ATT&CK</h4>
+            <div class="atk-row"><span class="atk-id">T1040</span><span class="atk-nm">Network Sniffing</span><span class="atk-ds">— 수동적 패킷 캡처로 자격증명 탈취</span></div>
+          </div>
+        </div>
+      </details>
+
     </div><!-- /redExt -->
 
     <!-- ── 내부 권한 상승 ── -->
@@ -931,7 +1014,7 @@ find / <span class="opt">-name</span> <span class="val">".env"</span> 2>/dev/nul
   <!-- ═══════════════════ 방패 (BLUE) ═══════════════════ -->
   <div class="tab-panel" id="panelBlue">
     <div class="sub-tabs">
-      <button class="sub-tab on" data-sub="ext">🌐 외부 공격 방어 (11)</button>
+      <button class="sub-tab on" data-sub="ext">🌐 외부 공격 방어 (13)</button>
       <button class="sub-tab" data-sub="int">⬆️ 내부 권한 상승 방어 (13)</button>
     </div>
 
@@ -1078,6 +1161,30 @@ find / <span class="opt">-name</span> <span class="val">".env"</span> 2>/dev/nul
           <li class="def-item"><span class="def-icon">⏱️</span><span class="def-text"><b>속도 제한(Rate Limit)</b> — 반복 로그인 시도 차단.</span></li>
           <li class="def-item"><span class="def-icon">🤖</span><span class="def-text"><b>CAPTCHA 적용</b> — 자동화 도구 차단.</span></li>
           <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>로그인 실패 로그 모니터링</b> — 같은 IP의 반복 실패 탐지.</span></li>
+        </ul></div></div>
+      </details>
+
+      <!-- 쿠키 변조 방어 -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm" data-tip="쿠키 변조는 서버가 클라이언트 쿠키를 무조건 신뢰하기 때문에 성립한다. 서버 측 세션 검증, HttpOnly·Secure 플래그, 서명(HMAC)으로 변조를 탐지·차단할 수 있다.">🍪 쿠키 변조 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>서버 측 세션 검증</b> — 쿠키 값을 신뢰하지 않고 서버 DB에서 권한 확인.</span></li>
+          <li class="def-item"><span class="def-icon">🔏</span><span class="def-text"><b>쿠키 서명(HMAC)</b> — 쿠키에 서명을 추가해 변조 시 무효화.</span></li>
+          <li class="def-item"><span class="def-icon">🍪</span><span class="def-text"><b>HttpOnly + Secure 플래그</b> — JS 접근 차단 + HTTPS만 전송.</span></li>
+          <li class="def-item"><span class="def-icon">🔐</span><span class="def-text"><b>HTTPS 적용</b> — TLS로 프록시 가로채기를 방지(인증서 피닝).</span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>비정상 세션 모니터링</b> — 같은 세션에서 갑작스런 role 변경 탐지.</span></li>
+        </ul></div></div>
+      </details>
+
+      <!-- 패킷 분석 방어 -->
+      <details class="kc-card">
+        <summary class="kc-head"><span class="kc-nm" data-tip="패킷 스니핑은 평문 프로토콜이 데이터를 암호화하지 않기 때문에 성립한다. TLS/SSH로 전환하면 캡처해도 암호문만 보이고, 네트워크 세그멘테이션으로 스니핑 범위를 제한할 수 있다.">🦈 패킷 분석 방어</span></summary>
+        <div class="kc-body"><div class="def-section"><h4>🛡️ 방어 대책</h4><ul class="def-list">
+          <li class="def-item"><span class="def-icon">🔐</span><span class="def-text"><b>TLS/HTTPS 전환</b> — 평문 HTTP/FTP를 암호화 프로토콜로 대체.</span></li>
+          <li class="def-item"><span class="def-icon">🔒</span><span class="def-text"><b>SFTP/SCP 사용</b> — FTP 대신 암호화된 파일 전송.</span></li>
+          <li class="def-item"><span class="def-icon">🧱</span><span class="def-text"><b>네트워크 세그멘테이션</b> — VLAN으로 스니핑 범위 제한.</span></li>
+          <li class="def-item"><span class="def-icon">🔌</span><span class="def-text"><b>스위치 포트 보안</b> — MAC 필터링, DHCP Snooping, ARP Inspection.</span></li>
+          <li class="def-item"><span class="def-icon">👁️</span><span class="def-text"><b>Promiscuous 모드 탐지</b> — 비정상 NIC 모드 모니터링.</span></li>
         </ul></div></div>
       </details>
 
