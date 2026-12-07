@@ -15,7 +15,7 @@ await rm(out, { recursive: true, force: true });
 await cp(join(root, 'studio'), out, { recursive: true });
 const board = join(out, 'board');
 await mkdir(join(board, 'data'), { recursive: true });
-for (const item of ['index.html', 'board.css', 'favicon.svg', 'js', 'fixtures']) await cp(join(root, 'board', item), join(board, item), { recursive: true });
+for (const item of ['index.html', 'board.css', 'favicon.svg', 'js', 'fixtures', 'img']) await cp(join(root, 'board', item), join(board, item), { recursive: true });
 await cp(join(root, 'studio', 'fonts'), join(board, 'fonts'), { recursive: true });
 
 let ledger = resetState();

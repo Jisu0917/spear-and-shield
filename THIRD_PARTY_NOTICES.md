@@ -9,6 +9,7 @@
 | --- | --- | --- | --- |
 | KayKit Adventurers Character Pack 1.0 (기사·도적·주민 모델, 애니메이션) | `online/public/assets/knight.js`, `rogue.js`, `villager.js` (glTF를 변환해 담음) | Kay Lousberg — <https://www.kaylousberg.com> | CC0 1.0 (퍼블릭 도메인) |
 | KayKit Medieval Hexagon Pack 1.0 (성·자연 모델) | `online/public/assets/medieval.js` | Kay Lousberg | CC0 1.0 |
+| 위 두 KayKit 팩의 모델을 게임과 같은 조명·팀 색으로 뽑은 그림 (기사·도적·창·성) | `board/img/*.webp` | Kay Lousberg (모델) | CC0 1.0 |
 | Black Han Sans | `studio/fonts/` | The Black Han Sans Project Authors (Zess Type) | SIL Open Font License 1.1 — [`studio/fonts/LICENSE-black-han-sans.txt`](studio/fonts/LICENSE-black-han-sans.txt) |
 | IBM Plex Sans KR | `studio/fonts/` | IBM Corp. | SIL Open Font License 1.1 — [`studio/fonts/LICENSE-ibm-plex-sans-kr.txt`](studio/fonts/LICENSE-ibm-plex-sans-kr.txt) |
 | IBM Plex Mono | `studio/fonts/` | IBM Corp. | SIL Open Font License 1.1 — [`studio/fonts/LICENSE-ibm-plex-mono.txt`](studio/fonts/LICENSE-ibm-plex-mono.txt) |

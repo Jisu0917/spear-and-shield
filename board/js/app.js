@@ -45,29 +45,26 @@ const FAILS = {
   schema_error: { name: '응답 형식 변경', badge: 'SCHEMA', what: '응답은 왔지만 약속한 형식이 아니어서 값을 받아들이지 않았습니다.', next: '원천의 형식이 바뀌었는지 확인해야 합니다. 형식이 다른 값은 저장하지 않습니다.' }
 };
 
-// ── 그림: 방패와 창 ──
-// 방패는 마지막 정상값을 지키고 있는 상태, 창은 새로 확인된 실제 악용 취약점 한 건.
-function drawScene(host, { stale, spears, empty }) {
-  host.replaceChildren();
-  const root = svg('svg', { viewBox: '0 0 420 300', class: `sc${stale ? ' is-stale' : ''}${empty ? ' is-empty' : ''}` });
-  root.append(svg('ellipse', { cx: 300, cy: 268, rx: 96, ry: 12, class: 'sc-shadow' }));
-  const shield = svg('g', { class: 'sc-shield' },
-    svg('path', { d: 'M300 30 L384 58 V140 C384 204 346 242 300 262 C254 242 216 204 216 140 V58 Z', class: 'sc-body' }),
-    svg('path', { d: 'M300 52 L364 73 V140 C364 190 336 221 300 238 C264 221 236 190 236 140 V73 Z', class: 'sc-inner' }),
-    svg('path', { d: 'M300 52 V238 M236 128 H364', class: 'sc-cross' }),
-    svg('path', { d: 'M318 60 L296 112 L322 132 L288 186 L306 204 L292 236', class: 'sc-crack' })
-  );
-  root.append(shield);
-  const list = spears.slice(0, 7);
-  list.forEach((label, i) => {
-    const y = 62 + i * (list.length > 4 ? 28 : 40);
-    const g = svg('g', { class: 'sc-spear', 'data-i': String(i) });
-    g.append(svg('line', { x1: 6, y1: y, x2: 178, y2: y, class: 'sc-shaft' }), svg('path', { d: `M178 ${y - 7} L206 ${y} L178 ${y + 7} Z`, class: 'sc-tip' }));
-    const t = svg('text', { x: 10, y: y - 9, class: 'sc-label' }); t.textContent = label;
-    g.append(t);
-    root.append(g);
+// ── 그림: 게임(과제 2)의 성·기사·도적 ──
+// 그림은 게임의 3D 모델을 게임과 같은 조명·팀 색으로 뽑은 것이다. 기사(방패)는 마지막 정상값을 지키고, 도적(창)이 던진 창 한 자루는 새로 확인된 실제 악용 취약점 한 건이다.
+const MAX_SPEARS = 5;
+function drawScene(host, { stale, spears, empty, staleText }) {
+  const attack = !stale && !empty && spears.length > 0;
+  const img = (cls, name) => el('img', { class: cls, src: `img/${name}.webp`, alt: '', draggable: false });
+  const root = el('div', { class: `arena${stale ? ' is-stale' : ''}${empty ? ' is-empty' : ''}${attack ? ' is-attack' : ''}` },
+    el('div', { class: 'a-sky' }), el('div', { class: 'a-ground' }), img('a-castle', 'castle'),
+    img('a-rogue', attack ? 'rogue-stab' : 'rogue-idle'),
+    img('a-knight', stale ? 'knight-hit' : attack ? 'knight-block' : 'knight-idle'));
+  spears.slice(0, MAX_SPEARS).forEach((label, i) => {
+    const sp = el('div', { class: 'a-spear' }, el('span', { class: 'a-label', text: label }), img('a-shaft', 'spear'));
+    sp.style.setProperty('--i', String(i)); sp.style.setProperty('--n', String(Math.min(spears.length, MAX_SPEARS)));
+    root.append(sp);
   });
-  host.append(root);
+  if (spears.length > MAX_SPEARS) root.append(el('span', { class: 'a-more', text: `외 ${spears.length - MAX_SPEARS}자루` }));
+  if (stale) root.append(el('span', { class: 'a-banner', text: staleText || '원천 응답 없음 · 마지막 정상값을 지키는 중' }));
+  else if (empty) root.append(el('span', { class: 'a-banner idle', text: '아직 기록 없음' }));
+  else if (!attack) root.append(el('span', { class: 'a-banner quiet', text: '새로 날아온 창 없음' }));
+  host.replaceChildren(root);
 }
 
 // ── 상황판 한 벌 그리기 (실제·합성 공용) ──
@@ -131,9 +128,11 @@ function renderPanel(ids, state, opts = {}) {
   }
 
   const ev = last && last.evidence;
-  const spearItems = ev && ev.added && ev.added.length ? ev.added : (ev && !ev.added && ev.latest ? ev.latest.slice(0, 3) : []);
-  const synthSpears = opts.synthetic && last ? rows.slice(-3).map((x) => `${x.record_date} · ${fmtNum(x.normalized_value)}${x.unit}`) : null;
-  drawScene($(ids.scene), { stale, empty: !last, spears: synthSpears || spearItems.map((a) => a.cveID) });
+  // 창: 전날 기록에 없던 항목(실제) / 합성 재생에서는 전일 대비 증가분 한 자루
+  let spears = [];
+  if (opts.synthetic) { const c = last ? comparisonFor(rows, last) : null; if (c && c.state === 'comparable' && c.signed > 0) spears = [`+${fmtNum(c.magnitude)}${c.unit}`]; }
+  else if (ev && ev.added) spears = ev.added.map((a) => a.cveID);
+  drawScene($(ids.scene), { stale, empty: !last, spears, staleText: fail ? `${fail.badge} · 마지막 정상값 사수 중` : null });
   return { last, ev };
 }
 

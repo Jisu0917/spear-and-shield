@@ -25,6 +25,7 @@ GitHub Actions (하루 두 번 · 수동 실행 가능)
 | `js/app.js` | 화면. 실제 상황판과 합성 상황판을 같은 함수로 그린다 |
 | `tools/fetch-daily.mjs` | 일별 실제 조회. cisa.gov가 거절하면 CISA 공식 GitHub 미러로 한 번 더 |
 | `tools/data-branch.sh` | 원장이 사는 `board-data` 브랜치를 꺼내고 올린다 |
+| `img/` | 장면 그림. 게임(`online/`)의 3D 모델(KayKit, CC0)을 게임과 같은 조명·팀 색·외곽선으로 뽑은 것 — 기사(방패)가 마지막 정상값을 지키고, 도적(창)이 던진 창 한 자루가 새로 확인된 취약점 한 건 |
 | `fixtures/` | ALEPH T04 공개 합성 fixture 9건과 SHA-256 목록(원본 그대로) |
 
 기준 시간대는 `Asia/Seoul`. 기록 날짜는 조회 시각을 KST로 바꾼 날짜이며 UTC 날짜를 쓰지 않는다.
