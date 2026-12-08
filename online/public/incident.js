@@ -103,6 +103,7 @@ const CODEX = {
   owaspzap: { nm: 'OWASP ZAP (웹 취약점 스캐너)', c: 'OWASP에서 관리하던 오픈소스 웹 애플리케이션 보안 스캐너(현재 Checkmarx). Spider로 사이트를 크롤링하고, Active Scan으로 XSS·SQLi·CSRF·보안 헤더 누락 등 알려진 취약점을 자동 탐지한다. 패시브 스캔은 프록시 통과 트래픽에서 취약점을 감지하고, 능동 스캔은 직접 공격 패턴을 전송한다. Alerts에 High/Medium/Low/Info 등급으로 결과를 분류하며 CWE·WASC ID로 표준화된 취약점 정보를 제공한다. 방어: 보안 헤더 설정(CSP, HSTS, X-Frame-Options), 입력값 검증, WAF 도입, 정기적 취약점 스캔.' },
   blindsqli: { nm: 'Blind SQL Injection', c: '화면에 데이터·에러가 안 보일 때 쓰는 기법. 참/거짓(Boolean): AND 1=1(정상) vs AND 1=2(빈 응답)의 차이를 오라클 삼아, ASCII(SUBSTRING(컬럼,N,1))>K 를 이진탐색하며 한 글자씩 복원한다. 시간지연(Time-based): IF(조건,SLEEP(5),0) 로 응답 지연 여부로 참/거짓을 판별한다(응답이 똑같이 보여도 통함). 길이는 LENGTH()로 먼저 구한다. 자동화는 sqlmap(요청량 많아 시끄러움). 방어: 서버 측 입력 검증, Prepared Statement, WAF, DB 에러 미노출.' },
   webappscan: { nm: '웹앱 종합 스캔', c: 'ZAP(OWASP), Skipfish(Google), dirb, Nikto 등 여러 도구를 조합해 웹 애플리케이션의 취약점을 종합적으로 탐지한다. 각 도구의 강점이 다르므로 병행 사용이 효과적이다. ZAP: Spider+Active Scan으로 XSS/SQLi/CSRF. Skipfish: 폼 포이즈닝+OWASP Top 10. dirb: 디렉터리 브루트포스. 방어: 보안 헤더 설정, 민감 파일 접근 차단, 정기 스캔.' },
+  wafbypass: { nm: 'WAF 우회 (ModSecurity)', c: 'WAF(ModSecurity+OWASP CRS)는 요청에서 알려진 공격 시그니처(UNION SELECT, OR 1=1 등)를 탐지해 차단(rule 942xxx)한다. 공격자는 정규식 시그니처를 피하려고 ①인라인 주석 삽입(UN/**/ION SE/**/LECT), ②대소문자 변형(UnIoN sElEcT), ③URL 인코딩(%55NION)·이중 인코딩으로 페이로드를 난독화한다. 방어: 음성(blacklist)이 아닌 양성(positive) 보안 모델, 매칭 전 정규화(normalize)·디코딩, Paranoia Level 상향, 근본적으로 Prepared Statement.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -1035,9 +1036,9 @@ function genExtPhase(c) {
     : attackPath === 'ftp_upload'
     ? [{ d: '🔎 FTP(21/tcp) 포트가 열려 있어요. FTP로 접속해 타겟 서버에 익스플로잇을 업로드하세요.' }, { d: 'ftp ubuntu-arena 로 접속해 ' + sshUser + '/' + sshPw + ' 로 로그인한 뒤, put 명령으로 exp.tar.Z를 업로드하세요.' }, { d: '이 명령으로 FTP에 접속하세요.', cmd: 'ftp ubuntu-arena' }]
     : attackPath === 'sqli_login'
-    ? [{ d: "🔎 웹 로그인 폼이 있어요. SQL Injection을 시도해 보세요. curl http://ubuntu-arena/login 으로 폼을 확인하세요." }, { d: "curl -d \"user=' OR 1=1 --&pass=x\" http://ubuntu-arena/login 로 인증을 우회할 수 있어요." }, { d: '이 명령으로 로그인 폼에 SQLi를 시도해요.', cmd: "curl -d \"user=' OR 1=1 --&pass=x\" http://ubuntu-arena/login" }]
+    ? [{ d: "🔎 웹 로그인 폼이 있어요. SQL Injection을 시도해 보세요. curl http://ubuntu-arena/login 으로 폼을 확인하세요." }, { d: "따옴표로 문자열을 닫고(') 항상 참 조건(OR 1=1)을 넣은 뒤 뒤쪽은 주석(-- -)으로 처리해요. 어려움 모드는 WAF(ModSecurity)가 naive 패턴을 막으니 인라인 주석(OR/**/1=1)·대소문자(oR)로 우회하세요." }, { d: '이 명령으로 로그인 폼에 SQLi를 시도해요.', cmd: "curl -d \"user=' OR 1=1 -- -&pass=x\" http://ubuntu-arena/login" }]
     : attackPath === 'sqli_union'
-    ? [{ d: '🔎 검색 페이지가 있어요. sqlmap으로 SQL Injection 취약점을 자동 탐색해 보세요.' }, { d: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs 로 데이터베이스 목록을 확인하세요.' }, { d: '이 명령으로 SQLi를 탐색해요.', cmd: 'sqlmap -u "http://ubuntu-arena/search?q=test" --dbs' }]
+    ? [{ d: '🔎 검색 페이지(/search?q=)가 있어요. 수동이라면 q에 \' 를 넣어 구문 오류(취약점)를 확인하세요. 자동화는 sqlmap(빠르지만 시끄러움).' }, { d: "수동: curl \"http://ubuntu-arena/search?q=x' ORDER BY 5-- -\" 로 컬럼 수를 찾고(오류 나는 숫자-1), 그 수만큼 컬럼을 UNION SELECT 하세요. 어려움은 WAF가 UNION SELECT를 막으니 UN/**/ION SE/**/LECT 로 우회. 자동화는 sqlmap -u ... --dump." }, { d: '수동으로 컬럼 수를 먼저 알아내요.', cmd: 'curl "http://ubuntu-arena/search?q=x\' ORDER BY 5-- -"', cmd2: 'sqlmap -u "http://ubuntu-arena/search?q=1" --dump' }]
     : attackPath === 'nosql_noauth'
     ? [{ d: '🔎 MongoDB(27017) 포트가 열려 있어요. mongo 명령으로 인증 없이 접속해 보세요.' }, { d: 'mongo --host ubuntu-arena 로 접속하면 인증 없이 DB에 들어갈 수 있어요.' }, { d: '이 명령으로 MongoDB에 접속해요.', cmd: 'mongo --host ubuntu-arena' }]
     : attackPath === 'db_pentest'
@@ -1057,14 +1058,14 @@ function genExtPhase(c) {
     : attackPath === 'dns_zone'
     ? [{ d: '🔎 DNS(53/tcp) 포트가 열려 있어요. dig axfr로 zone transfer를 시도해 숨겨진 호스트를 찾으세요.' }, { d: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') + ' 결과에 내부 관리 호스트가 나와요.' }, { d: '이 명령으로 DNS zone transfer를 시도해요.', cmd: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') }]
     : attackPath === 'blind_sqli'
-    ? [{ d: "🔎 gallery.php?id= 파라미터가 있어요. id=1' 로 작은따옴표를 넣어 SQL 에러(취약점)를 확인하세요." }, { d: "Blind라 데이터가 바로 안 보여요. ' AND 1=1-- - (참=정상) 과 ' AND 1=2-- - (거짓=빈 응답) 의 차이를 확인한 뒤, ASCII(SUBSTRING((SELECT password FROM users LIMIT 1,1),N,1))>K 로 한 글자씩 이진탐색하세요. sqlmap 으로 자동화도 가능해요." }, { d: '먼저 참/거짓 오라클을 확인해요.', cmd: "curl \"http://ubuntu-arena/gallery.php?id=1' AND 1=1-- -\"" }]
+    ? [{ d: "🔎 gallery.php?id= 파라미터가 있어요. id=1' 로 작은따옴표를 넣어 SQL 에러(취약점)를 확인하세요." }, { d: "Blind라 데이터가 바로 안 보여요. ' AND 1=1-- - (참=정상) 과 ' AND 1=2-- - (거짓=빈 응답) 의 차이를 확인한 뒤, ASCII(SUBSTRING((SELECT password FROM users LIMIT 1,1),N,1))>K 로 한 글자씩 이진탐색하세요. sqlmap 으로 자동화도 가능해요. 어려움 모드는 WAF가 AND SLEEP/SUBSTRING 등을 막으니 인라인 주석(AN/**/D)·대소문자로 우회하세요." }, { d: '먼저 참/거짓 오라클을 확인해요.', cmd: "curl \"http://ubuntu-arena/gallery.php?id=1' AND 1=1-- -\"" }]
     : attackPath === 'webapp_scan'
     ? [{ d: '🔎 웹 서버가 있어요. ZAP, skipfish, dirb 중 하나로 종합 스캔을 시작하세요.' }, { d: 'zap-cli active-scan http://ubuntu-arena/ 또는 dirb http://ubuntu-arena/ 로 숨겨진 파일을 찾을 수 있어요.' }, { d: '이 명령으로 종합 스캔을 시작해요.', cmd: 'dirb http://ubuntu-arena/' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
   const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'], ldap_enum: ['recon', 'ldapenum', 'initacc'], web_login_enum: ['recon', 'webenum', 'valid'], cookie_hijack: ['recon', 'cookiehijack', 'cookiesteal', 'valid'], ssrf_pivot: ['recon', 'ssrfaccess', 'pivot', 'initacc'], lfi_rce: ['recon', 'lfiread', 'filesteal', 'initacc'], jwt_forge: ['recon', 'jwtforge', 'tokenforged', 'valid'], dns_zone: ['recon', 'dnsrecon', 'enum', 'initacc'], blind_sqli: ['recon', 'sqlinject', 'dbdump', 'valid'], webapp_scan: ['recon', 'webdisco', 'cred'] };
   const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack', ssrf_pivot: 'ssrfaccess', lfi_rce: 'lfiread', jwt_forge: 'jwtforge', dns_zone: 'dnsrecon', blind_sqli: 'sqlinject', webapp_scan: 'webdisco' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'], blind_sqli: ['portscan', 'sqli', 'blindsqli', 'rdbms'], webapp_scan: ['portscan', 'owaspzap', 'enumuser'] };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms', 'wafbypass'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob', 'wafbypass'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'], blind_sqli: ['portscan', 'sqli', 'blindsqli', 'rdbms', 'wafbypass'], webapp_scan: ['portscan', 'owaspzap', 'enumuser'] };
   const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널', ssrf_pivot: 'SSRF → 내부 피벗 → 관리 패널', lfi_rce: 'LFI 경로순회 → 파일 탈취 → SSH 키', jwt_forge: 'JWT 디코드 → 비밀키 크랙 → 토큰 위조', dns_zone: 'dig axfr → 숨겨진 호스트 열거', blind_sqli: 'Blind SQLi → DB 버전·데이터 추출', webapp_scan: 'ZAP/Skipfish/dirb → .env 노출' };
   // 진입점 단서 주석을 랜딩 페이지 소스에 항상 포함(일부 경로가 / 를 덮어쓴 경우에도)
   { const land = webPages['http://ubuntu-arena/']; if (land && land.body && land.body.indexOf(plant) === -1) { land.body = /<head>/i.test(land.body) ? land.body.replace(/<head>/i, '<head>\n' + plant) : plant + '\n' + land.body; } }
@@ -2250,6 +2251,24 @@ const CMD_HELP = {
   openssl:   'openssl passwd [-1] [-salt <솔트>] <비밀번호>\n  비밀번호 해시 생성 (MD5-crypt 등)\n  -1       MD5 해시 알고리즘\n  -salt    솔트 값 지정\n  예: openssl passwd -1 -salt xyz pass123',
   uname:     'uname [-a|-r]\n  시스템/커널 정보 출력\n  -a     전체 시스템 정보\n  -r     커널 버전만 출력\n  예: uname -r',
 };
+// ── 하드 모드 WAF(ModSecurity): naive SQLi 시그니처를 차단, 난독화(주석/대소문자/인코딩)로만 우회 ──
+function wafActive() { return M && M.diff && M.diff.key === 'hard' && ['sqli_login', 'sqli_union', 'blind_sqli'].includes(M.attackPath); }
+function wafEvaded(s) {
+  if (/\/\*.*?\*\//.test(s)) return true;                 // 인라인 주석
+  if (/%[0-9a-f]{2}/i.test(s)) return true;               // URL 인코딩
+  const kw = s.match(/union|select|or|and|sleep|substring|substr|mid|ascii/gi) || [];
+  if (kw.some(k => k !== k.toLowerCase() && k !== k.toUpperCase())) return true; // 대소문자 변형
+  return false;
+}
+function wafBlocked(s) {
+  if (!wafActive() || !s) return false;
+  if (wafEvaded(s)) return false;
+  return /union\s+(all\s+)?select/i.test(s) || /\bor\b\s+\d+\s*=\s*\d+/i.test(s) || /'\s*or\s+/i.test(s) || /\band\b\s+(ascii|substring|substr|mid|length|char_length)\s*\(/i.test(s) || /\bsleep\s*\(/i.test(s);
+}
+function wafDeny() {
+  if (M.diff && M.diff.noiseK) { M.trace = Math.min(99, M.trace + 3 * M.diff.noiseK); setMeter(M.trace); }
+  tprint(`HTTP/1.1 403 Forbidden\nContent-Type: text/html\nServer: Apache/2.4.52 (Ubuntu)\n\n<html><head><title>403 Forbidden</title></head><body>\n<h1>Access Denied</h1>\n<p>ModSecurity: Access denied with code 403 (phase 2).\nMatched rule 942100 (SQL Injection Attack Detected via libinjection).</p>\n</body></html>` + edu("\n\n💡 WAF(ModSecurity)가 공격 시그니처를 차단했어요.\n   난독화로 우회하세요: 인라인 주석 UN/**/ION SE/**/LECT, 대소문자 UnIoN sElEcT, URL 인코딩 %55NION."), 'w');
+}
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   // 도메인(www.ubuntu-arena.com / ubuntu-arena.com)은 호스트 ubuntu-arena 로 해석(DNS)
@@ -2477,7 +2496,16 @@ function execExt(cmd) {
     }
     if (hasData && M.sqliData && M.attackPath === 'sqli_login') {
       const postBody = hasData[1];
-      const isSqli = /['"]?\s*(OR|or)\s+\d+=\d+/.test(postBody) || /['"]?\s*--/.test(postBody) || /union\s+select/i.test(postBody);
+      if (url.includes('/login') && wafBlocked(postBody)) { wafDeny(); return; }
+      const uq = (postBody.match(/user=([^&]*)/) || [])[1] || postBody;
+      let sInj = uq; try { sInj = decodeURIComponent(uq.replace(/\+/g, ' ')); } catch (e) { sInj = uq.replace(/\+/g, ' '); }
+      sInj = sInj.replace(/\/\*.*?\*\//g, '');  // DB는 인라인 주석 무시 → WAF 우회 후 정상 파싱
+      const tautology = /'\s*(or|\|\|)\s+('?\w+'?|\d+)\s*=\s*('?\w+'?|\d+)/i.test(sInj) || /union\s+select/i.test(sInj);
+      const commented = /--|#/.test(sInj);
+      const quoted = /'/.test(sInj);
+      const isSqli = (M.diff && M.diff.key === 'hard')
+        ? (quoted && tautology && commented)
+        : (/['"]?\s*(OR|or)\s+\d+=\d+/.test(sInj) || /['"]?\s*--/.test(sInj) || /union\s+select/i.test(sInj));
       if (url.includes('/login')) {
         if (isSqli) {
           const sd = M.sqliData;
@@ -2486,7 +2514,8 @@ function execExt(cmd) {
           if (!M.enumDone) { M.enumDone = true; redGoal(1); }
           return;
         }
-        out(`HTTP/1.1 401 Unauthorized\n\n<h1>로그인 실패</h1><p>사용자 이름 또는 비밀번호가 올바르지 않습니다.</p>` + edu('\n\n💡 일반적인 로그인 실패에요. SQL Injection을 시도해 보세요:\n   curl -d "user=\' OR 1=1 --&pass=x" http://ubuntu-arena/login'), 'w');
+        const partial = (M.diff && M.diff.key === 'hard') && (tautology || quoted);
+        out(`HTTP/1.1 401 Unauthorized\n\n<h1>로그인 실패</h1><p>사용자 이름 또는 비밀번호가 올바르지 않습니다.</p>` + (partial ? `\n-- SQL: ...WHERE user='${esc(sInj).slice(0, 28)}' AND pass='...'  (구문 오류 없음 → 주입 미완성)` : '') + edu('\n\n💡 일반적인 로그인 실패에요. SQL Injection을 시도해 보세요:\n   curl -d "user=\' OR 1=1 --&pass=x" http://ubuntu-arena/login\n   (따옴표로 문자열을 닫고 · 항상 참 조건 · 뒤는 -- 로 주석)'), 'w');
         return;
       }
     }
@@ -2500,7 +2529,9 @@ function execExt(cmd) {
       let inj = (url.match(/[?&]id=([^&]*)/i) || [])[1] || '';
       try { inj = decodeURIComponent(inj.replace(/\+/g, ' ')); } catch (e) { inj = inj.replace(/\+/g, ' ').replace(/%27/gi, "'").replace(/%20/gi, ' '); }
       const baseId = parseInt((inj.match(/^\s*(\d+)/) || [])[1] || '0');
-      const after = inj.replace(/^\s*\d*/, '').trim();           // 숫자 id 뒤의 주입부
+      let after = inj.replace(/^\s*\d*/, '').trim();             // 숫자 id 뒤의 주입부
+      if (after && wafBlocked(after)) { wafDeny(); return; }
+      after = after.replace(/\/\*.*?\*\//g, '');                 // DB는 인라인 주석 무시 → WAF 우회 후 정상 파싱
       const low = after.toLowerCase();
       const baseExists = baseId >= 1 && baseId <= 3;
       let m2;
@@ -2749,6 +2780,42 @@ function execExt(cmd) {
         out(`HTTP/1.1 401 Unauthorized\nContent-Type: text/html\n\n<h1>로그인 실패</h1><p>${wd.invalidMsg}</p>` + (M.webLoginEnumDone ? '' : edu(`\n\n💡 "${wd.invalidMsg}" — 이 메시지는 사용자가 아예 존재하지 않는다는 뜻이에요.\n   다른 사용자 이름으로 시도해서 메시지가 달라지는지 확인하세요.\n   nmap 결과의 서비스, /etc/passwd 패턴, 조직명에서 힌트를 얻을 수 있어요.`)), 'w');
       }
       return;
+    }
+    // ── UNION SQLi 수동 공략: /search?q= 에 정확한 구문(따옴표 탈출·컬럼 수·주석) 요구 ──
+    if (M.sqliData && M.attackPath === 'sqli_union' && url.includes('/search') && /[?&]q=/i.test(url)) {
+      const sd = M.sqliData, ncol = sd.cols.length;
+      let q = (url.match(/[?&]q=([^&]*)/i) || [])[1] || '';
+      try { q = decodeURIComponent(q.replace(/\+/g, ' ')); } catch (e) { q = q.replace(/\+/g, ' '); }
+      if (wafBlocked(q)) { wafDeny(); return; }
+      q = q.replace(/\/\*.*?\*\//g, '');  // DB는 인라인 주석을 무시 → WAF 우회 후 정상 파싱(현실적)
+      const hasQuote = /'/.test(q);
+      const hasComment = /--|#/.test(q);
+      // 1) 따옴표만 → 구문 오류
+      if (hasQuote && /'\s*$/.test(q) && !/union|order\s+by|select/i.test(q)) {
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '''' at line 1</p>` + edu("\n\n💡 문자열 컨텍스트예요. ' 로 따옴표를 닫았더니 구문 오류가 났어요(취약).\n   ORDER BY n-- - 로 컬럼 수를 먼저 알아낸 뒤 UNION SELECT로 추출하세요."), 'w');
+        return;
+      }
+      // 2) ORDER BY n → 컬럼 수 탐지(따옴표로 문자열을 닫아야 함)
+      let om;
+      if ((om = q.match(/order\s+by\s+(\d+)/i)) && hasQuote) {
+        const n = +om[1];
+        if (n <= ncol) out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>일치하는 직원이 없습니다.</p>` + edu(`\n\n💡 ORDER BY ${n} 정상 — 컬럼이 최소 ${n}개. 숫자를 키워 한계를 찾으세요.`), 'g');
+        else out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>Unknown column '${n}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${n} 오류 → 컬럼은 ${n - 1}개예요. UNION SELECT에 컬럼 ${n - 1}개(예: 1,2,3,...)를 맞추세요.`), 'w');
+        return;
+      }
+      // 3) UNION SELECT → 컬럼 수 일치해야 덤프
+      let um2;
+      if ((um2 = q.match(/union\s+(?:all\s+)?select\s+([^-#]+)/i))) {
+        if (!hasQuote) { out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>일치하는 직원이 없습니다.</p>` + edu("\n\n💡 숫자 컨텍스트가 아니에요(문자열 검색). ' 로 따옴표를 먼저 닫아야 UNION이 붙어요: q=x' UNION SELECT ...-- -"), 'w'); return; }
+        const items = um2[1].split(',').length;
+        if (items !== ncol) { out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수(${items})가 원본 쿼리(${ncol}개)와 안 맞아요. ORDER BY로 알아낸 ${ncol}개로 맞추세요.`), 'w'); return; }
+        if (!hasComment) { out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>You have an error in your SQL syntax near the trailing quote</p>` + edu("\n\n💡 컬럼 수는 맞았는데 뒤 따옴표가 남아 구문 오류예요. 끝에 -- - 로 주석 처리하세요."), 'w'); return; }
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<pre>${sd.cols.join(' | ')}\n${'─'.repeat(50)}\n${sd.users.map(u => sd.cols.map(c2 => u[c2]).join(' | ')).join('\n')}</pre>` + edu(`\n\n💡 UNION SQL Injection 성공 — 컬럼 수(${ncol})를 맞추고 주석으로 뒤를 정리해 users 테이블을 추출했어요.\n   ${M.sshUser} / ${M.sshPw} 로 SSH 접속하세요. 대책: Prepared Statement, 최소 권한.`), 'g');
+        M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      // 4) 주입 없는 일반 검색
+      if (!hasQuote && !/union|order\s+by/i.test(q)) { out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>"${esc(q).slice(0, 20)}" 검색 — 일치하는 직원이 없습니다.</p>` + edu("\n\n💡 검색 파라미터 q 에 ' 를 넣어 SQL 구문 오류가 나는지 확인해 보세요(취약점 탐지)."), 'i'); return; }
     }
     const page = M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'];
     if (!page) { out(`curl: (7) Failed to connect to ${url} — 404 Not Found`, 'e'); return; }
@@ -3569,7 +3636,7 @@ function execExt(cmd) {
   else if (c === 'getcap') {
     if (!M.pivot) return out('getcap: 명령을 찾을 수 없습니다. 외부 단계에서는 사용할 수 없어요.', 'e');
     const target = arg.replace(/-r\s*/, '').trim() || '/';
-    if (M.def.flawKey === 'cap_abuse') {
+    if (M.def.capData || (M.def.sol && M.def.sol.flaw === 'cap_abuse')) {
       const capBin = M.def.capData ? M.def.capData.binary : '/usr/bin/python3';
       const capName = M.def.capData ? M.def.capData.cap : 'cap_setuid';
       out(`${capBin} = ${capName}+ep` + edu(`\n\n💡 Linux Capabilities!\n   ${capBin} 에 ${capName} capability가 설정되어 있어요.\n   이 capability로 UID를 0(root)으로 변경할 수 있습니다.\n   ${capBin === '/usr/bin/python3' ? 'python3 -c "import os; os.setuid(0); os.system(\'/bin/bash\')"' : capBin + ' 을 이용해 root 셸을 획득하세요.'}`), 'g');
@@ -3844,7 +3911,46 @@ function exec(cmd) {
     out(`Wireshark GUI를 열었습니다.` + edu('\n\n💡 디스플레이 필터로 특정 트래픽만 볼 수 있어요.\n   tshark 명령으로도 동일한 분석이 가능합니다.'), 'g');
     openWin('winShark'); renderShark();
   }
-  else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScripts = [...cronRoot.content.matchAll(/\S+\.sh/g)]; cronScripts.forEach(m => { const sn = resolve(m[0]); if (sn && sn.writable) lines.push('  ⚠ ' + m[0] + ' — 쓰기 가능!'); else if (sn && sn.own === u) lines.push('  ⚠ ' + m[0] + ' — ' + u + ' 소유!'); }); lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } if (M.mysqlPw) { lines.push('╔═══════════════╗', '║ MySQL 서비스  ║ ← root로 실행 중!', '╚═══════════════╝'); lines.push('  /usr/sbin/mysqld running as root (pid 256)'); lines.push('  Config: /etc/mysql/app.cnf — ⚠ 평문 비밀번호 발견!'); lines.push(''); } out(lines.join('\n'), 'w'); }
+  else if (c === 'linpeas' || c === 'linenum') {
+    const hard = M.diff && M.diff.key === 'hard', easy = M.diff && M.diff.key === 'easy';
+    // 난이도별 표식: 쉬움=명시적 화살표, 보통=희미한 점, 어려움=표식 없음(플레이어가 해석)
+    const mark = s => hard ? '' : (easy ? '   ← ' + s + '!' : '   ·');
+    const u = M.user, def = M.def.users[u] || {}, dk = def.docker, fk = (M.def.sol && M.def.sol.flaw) || null;
+    const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation Awesome Script' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', hard ? '  ※ 수백 개 항목 중 악용 가능한 설정은 직접 판단해야 합니다.' : '', '', '╔══════════════════╗', '║ 시스템 정보        ║', '╚══════════════════╝', 'OS: Ubuntu 22.04.3 LTS', 'Kernel: ' + (M.kernelVer || '5.15.0-91-generic'), 'sudo: 1.9.9', 'PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), ''];
+    lines.push('╔══════════════════╗', '║ 사용자 / 그룹      ║', '╚══════════════════╝', 'uid=' + (def.uid || 1000) + '(' + u + ') groups=' + (dk ? '1000(' + u + '),998(docker)' + mark('docker 그룹 — 컨테이너로 host 마운트') : '1000(' + u + '),1000(' + u + ')'));
+    if (def.sudo && def.sudo.length) lines.push('sudo -l: (' + u + ') NOPASSWD: ' + def.sudo.join(', ') + mark('sudo 로 권한 상승'));
+    lines.push('');
+    // SUID — 표준 바이너리(노이즈) + 시나리오의 진짜 하나를 섞어 나열
+    const realSuid = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) realSuid.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/');
+    const baseSuid = ['/usr/bin/sudo', '/usr/bin/passwd', '/usr/bin/chfn', '/usr/bin/chsh', '/usr/bin/newgrp', '/usr/bin/gpasswd', '/bin/mount', '/bin/umount', '/bin/su', '/usr/bin/pkexec', '/usr/lib/openssh/ssh-keysign', '/usr/lib/dbus-1.0/dbus-daemon-launch-helper'];
+    // 시나리오가 suid 결함이면 커스텀 SUID를 반드시 포함(브로드 스윕이 fs를 못 읽는 경우 대비)
+    const customSuid = realSuid.filter(f => !baseSuid.includes(f));
+    if (fk === 'suid' && !customSuid.length) customSuid.push('/usr/local/bin/viewer');
+    const allSuid = [...new Set([...baseSuid, ...customSuid])].sort();
+    const custom = new Set(customSuid);
+    lines.push('╔══════════════════╗', '║ SUID / SGID 바이너리║', '╚══════════════════╝');
+    allSuid.forEach(f => lines.push('  -rwsr-xr-x ' + f + (custom.has(f) ? mark('표준 패키지가 아닌 커스텀 SUID') : '')));
+    lines.push('');
+    // Capabilities — 표준 + (cap_abuse면) 진짜 하나
+    const capReal = M.def.capData || (fk === 'cap_abuse' ? { binary: '/usr/bin/python3.10', cap: 'cap_setuid' } : null);
+    lines.push('╔══════════════════╗', '║ Capabilities       ║', '╚══════════════════╝', '  /usr/bin/ping = cap_net_raw+ep', '  /usr/bin/mtr-packet = cap_net_raw+ep');
+    if (capReal) lines.push('  ' + capReal.binary + ' = ' + capReal.cap + '+ep' + mark(capReal.cap + ' 로 UID 0 설정 가능'));
+    lines.push('');
+    // Cron
+    const cronRoot = resolve('/var/spool/cron/crontabs/root');
+    lines.push('╔══════════════════╗', '║ Cron 작업          ║', '╚══════════════════╝', '  # /etc/crontab', '  17 *  * * *  root  cd / && run-parts --report /etc/cron.hourly');
+    if (cronRoot) { cronRoot.content.split('\n').filter(l => l && !l.startsWith('#')).forEach(l => lines.push('  ' + l)); const cronScripts = [...cronRoot.content.matchAll(/\S+\.sh/g)]; cronScripts.forEach(m => { const sn = resolve(m[0]); if (sn && sn.writable) lines.push('  ' + m[0] + mark(m[0] + ' 쓰기 가능 — root cron이 실행')); else if (sn && sn.own === u) lines.push('  ' + m[0] + mark(m[0] + ' 가 ' + u + ' 소유 — root cron이 실행')); else if (sn) lines.push('  ' + m[0]); }); }
+    lines.push('');
+    // 쓰기 가능한 민감 파일 (passwd_write / path_hijack 등)
+    const pw = resolve('/etc/passwd');
+    lines.push('╔══════════════════╗', '║ 쓰기 가능 파일/폴더 ║', '╚══════════════════╝', '  /tmp (sticky)', '  /var/tmp (sticky)', '  /dev/shm');
+    if (fk === 'passwd_write' || (pw && pw.writable)) lines.push('  -rw-rw-rw- /etc/passwd' + mark('/etc/passwd 가 world-writable — UID 0 계정 추가 가능'));
+    lines.push('');
+    // 서비스
+    if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════════╗', '║ Docker             ║', '╚══════════════════╝', '  /var/run/docker.sock' + (dk ? mark('docker 그룹이면 -v /:/mnt 로 host 마운트') : '  (소켓 접근 권한 없음)'), ''); }
+    if (M.mysqlPw) { lines.push('╔══════════════════╗', '║ 서비스 / 설정       ║', '╚══════════════════╝', '  /usr/sbin/mysqld running as root (pid 256)', '  /etc/mysql/app.cnf (0644, ' + u + ' 읽기 가능)' + mark('설정에 DB root 비밀번호 평문'), ''); }
+    out(lines.join('\n'), hard ? 'i' : 'w');
+  }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function complete() { // Tab 자동완성: 첫 단어는 명령, 그 뒤는 경로
