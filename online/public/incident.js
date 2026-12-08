@@ -101,6 +101,8 @@ const CODEX = {
   tshark: { nm: 'tshark (터미널 Wireshark)', c: 'Wireshark의 CLI 버전. GUI 없이 터미널에서 패킷을 캡처·분석한다. 디스플레이 필터(-Y)로 http.cookie, ftp.response.arg 등 특정 프로토콜 필드를 정밀 추출할 수 있다. pcap 파일도 읽을 수 있어(-r) tcpdump 캡처 → tshark 분석 워크플로에 적합. 방어: 평문 프로토콜 폐기, TLS 전환.' },
   wireshark: { nm: 'Wireshark (패킷 분석기)', c: '세계에서 가장 많이 쓰이는 오픈소스 네트워크 프로토콜 분석기. Gerald Combs가 1998년 Ethereal로 시작. L2~L7 패킷을 캡처·디코딩하며, 디스플레이 필터(ip.addr, tcp.flags, http.request.method)로 수천 개의 프로토콜을 정밀 분석한다. 수동(passive) 도구라 IDS에 탐지되지 않는다. 방어: 평문 프로토콜 폐기, TLS 전환, 네트워크 세그멘테이션.' },
   owaspzap: { nm: 'OWASP ZAP (웹 취약점 스캐너)', c: 'OWASP에서 관리하던 오픈소스 웹 애플리케이션 보안 스캐너(현재 Checkmarx). Spider로 사이트를 크롤링하고, Active Scan으로 XSS·SQLi·CSRF·보안 헤더 누락 등 알려진 취약점을 자동 탐지한다. 패시브 스캔은 프록시 통과 트래픽에서 취약점을 감지하고, 능동 스캔은 직접 공격 패턴을 전송한다. Alerts에 High/Medium/Low/Info 등급으로 결과를 분류하며 CWE·WASC ID로 표준화된 취약점 정보를 제공한다. 방어: 보안 헤더 설정(CSP, HSTS, X-Frame-Options), 입력값 검증, WAF 도입, 정기적 취약점 스캔.' },
+  blindsqli: { nm: 'Blind SQL Injection', c: '화면에 SQL 에러가 보이지 않을 때, 참/거짓 조건(Boolean-based)이나 시간 지연(Time-based: SLEEP, BENCHMARK)으로 한 글자씩 데이터를 추출하는 기법. URL 파라미터(?id=1\')로 취약점을 확인하고, OR 1=1로 전체 레코드를, ;select @@version으로 DB 버전을 추출한다. 자동화: sqlmap. 방어: 서버 측 입력 검증(Server-side Input Validation), Prepared Statement, WAF.' },
+  webappscan: { nm: '웹앱 종합 스캔', c: 'ZAP(OWASP), Skipfish(Google), dirb, Nikto 등 여러 도구를 조합해 웹 애플리케이션의 취약점을 종합적으로 탐지한다. 각 도구의 강점이 다르므로 병행 사용이 효과적이다. ZAP: Spider+Active Scan으로 XSS/SQLi/CSRF. Skipfish: 폼 포이즈닝+OWASP Top 10. dirb: 디렉터리 브루트포스. 방어: 보안 헤더 설정, 민감 파일 접근 차단, 정기 스캔.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -150,6 +152,7 @@ const ATTACK = {
   pathhijack:  { id: 'T1574.007', nm: 'PATH 하이재킹',              ds: 'root 프로세스가 상대 경로로 호출하는 명령을 가로채 root 코드를 실행한다. 방어: 절대 경로 사용, secure_path.' },
   passwdmod:   { id: 'T1136.001', nm: '/etc/passwd 조작',           ds: '쓰기 가능한 passwd에 UID 0 사용자를 추가해 root를 얻는다. 방어: 파일 권한 644, chattr +i.' },
   kernelpwn:   { id: 'T1068',    nm: '커널 취약점 악용',            ds: 'DirtyPipe/DirtyCow 같은 로컬 권한 상승 CVE로 커널 수준에서 root를 획득한다. 방어: 커널 최신 패치, seccomp.' },
+  blindsqli:   { id: 'T1190',    nm: 'Blind SQL Injection',       ds: 'SQL 에러가 화면에 표시되지 않을 때 참/거짓·시간 지연으로 한 글자씩 데이터를 추출한다. 방어: 서버 측 입력 검증, Prepared Statement, WAF.' },
 };
 const KC_EXT = {
   web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → SMTP(25), finger(79), HTTP(80) 발견', 'SMTP VRFY / WP REST API / finger → 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['SMTP VRFY 비활성화 (disable_vrfy_command=yes)', 'WP REST API 사용자 엔드포인트 접근 제한', 'finger 서비스 비활성화 (79/tcp 차단)', '불필요 포트 방화벽 차단'] },
@@ -170,6 +173,8 @@ const KC_EXT = {
   lfi_rce: { nm: '📄 LFI → 파일 읽기', steps: ['nmap → 웹(80) 발견', 'curl → ?page=about 파라미터 확인', 'LFI: ?page=../../etc/passwd → 사용자 목록 확인', '?page=../../home/<user>/.ssh_pass → 비밀번호 파일 → SSH 접속'], atk: ['recon', 'lfiread', 'valid'], def: ['파일 경로 화이트리스트 (허용된 파일명만)', 'realpath() 검증으로 경로 순회 차단', 'open_basedir 설정 (웹 루트 밖 접근 차단)', 'PHP wrapper(php://filter) 비활성화'] },
   jwt_forge: { nm: '🔑 JWT 토큰 위조', steps: ['nmap → 웹(80) 발견', 'curl → 로그인 → JWT 토큰 획득', 'JWT 디코드 → 약한 비밀키 크랙 (john/hashcat)', '관리자 JWT 위조 → /admin 접근 → SSH 자격증명'], atk: ['recon', 'jwtforge', 'valid'], def: ['JWT 비밀키 256비트 이상 (brute-force 불가)', 'RS256 비대칭 서명 사용', 'alg 헤더 서버 측 고정 (alg:none 차단)', 'JWT 만료 시간 최소화, Refresh Token 회전'] },
   dns_zone: { nm: '🌍 DNS Zone Transfer', steps: ['nmap → DNS(53) 발견', 'dig axfr @ubuntu-arena → 전체 도메인 레코드 덤프', '숨겨진 호스트(admin-panel.internal) 발견', 'curl http://admin-panel → SSH 자격증명 획득 → SSH 접속'], atk: ['recon', 'dnsrecon', 'valid'], def: ['zone transfer를 세컨더리 DNS에만 허용', 'TSIG 인증 적용', 'allow-transfer { none; } 기본 설정', 'DNS 쿼리 로그 모니터링'] },
+  blind_sqli: { nm: '💉 Blind SQL Injection', steps: ['nmap → 웹(80) + MySQL(3306) 발견', "curl '/?id=1\\'' → SQL 에러 확인", "curl '/?id=1 OR 1=1' → 전체 레코드 추출", "curl '/?id=1;select @@version' → DB 버전 확인", 'sqlmap 또는 Blind 기법으로 사용자 테이블 덤프 → SSH 접속'], atk: ['recon', 'sqlinject', 'dbdump'], def: ['서버 측 입력 검증 (Server-side Input Validation)', 'Prepared Statement(매개변수 바인딩) 적용', 'WAF — Blind SQLi 시그니처 차단', 'DB 에러 메시지 사용자에게 미노출 (Custom Error Page)'] },
+  webapp_scan: { nm: '🔍 웹앱 종합 스캔', steps: ['nmap → 웹(80) + HTTPS(443) 발견', 'ZAP/Skipfish/dirb로 종합 스캔', '/.env 등 민감 파일 발견', '자격증명 획득 → SSH 접속'], atk: ['recon', 'webdisco', 'cred'], def: ['민감 파일(.env, .git) 접근 차단', '보안 헤더 설정 (CSP, HSTS, X-Frame-Options)', 'WAF — 스캐너 시그니처 차단', '정기적 취약점 스캔 (공격자보다 먼저 발견)'] },
 };
 const KC_FLAW = {
   all:    { nm: '(ALL) sudo', steps: ['sudo -l → NOPASSWD: ALL 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['최소 권한 원칙 — 필요한 명령만 허용', 'NOPASSWD 제거, 비밀번호 재인증 요구', 'sudoers 파일 주기적 감사', '권한 변경 알림 설정'] },
@@ -721,11 +726,11 @@ const FLAWS = {
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
 // 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 12종, 난이도별 분기
-const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest', 'ldap_enum', 'web_login_enum', 'cookie_hijack', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone'];
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest', 'ldap_enum', 'web_login_enum', 'cookie_hijack', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone', 'blind_sqli', 'webapp_scan'];
 const EXT_PATHS_BY_DIFF = {
   easy:   ['web_recon', 'brute_force', 'web_login_enum'],
-  normal: ['web_vuln', 'dir_enum', 'nfs_mount', 'ftp_upload', 'sqli_login', 'nosql_noauth', 'ldap_enum', 'cookie_hijack'],
-  hard:   ['snmp_enum', 'x11_spy', 'sqli_union', 'db_pentest', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone'],
+  normal: ['web_vuln', 'dir_enum', 'nfs_mount', 'ftp_upload', 'sqli_login', 'nosql_noauth', 'ldap_enum', 'cookie_hijack', 'webapp_scan'],
+  hard:   ['snmp_enum', 'x11_spy', 'sqli_union', 'db_pentest', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone', 'blind_sqli'],
 };
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
@@ -785,6 +790,33 @@ function genExtPhase(c) {
     sqliData = { dbName: org.replace(/\s/g, '_').toLowerCase() + '_db', table: 'users', cols: ['id', 'username', 'password', 'email'], users: [{ id: 1, username: 'admin', password: 'admin@' + org.split(' ')[0] + '!2024', email: 'admin@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }, { id: 2, username: sshUser, password: sshPw, email: sshUser + '@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' }] };
   } else if (attackPath === 'nosql_noauth') {
     nosqlData = { dbName: 'admin', collections: ['users', 'sessions', 'config'], users: [{ _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d0")', username: 'admin', password: 'admin_' + org.split(' ')[0].toLowerCase() + '!', role: 'admin' }, { _id: 'ObjectId("6571a1b2c3d4e5f6a7b8c9d1")', username: sshUser, password: sshPw, role: 'user' }] };
+  }
+  // ── 신규 경로: Blind SQL Injection ──
+  let blindSqliData = null;
+  if (attackPath === 'blind_sqli') {
+    const galleryPage = `<html><body><h1>${org} 갤러리</h1><p>이미지를 선택하세요:</p><a href="/?id=1&image=derpy.png">derpy.png</a> | <a href="/?id=2&image=cat.png">cat.png</a> | <a href="/?id=3&image=flag.png">flag.png</a></body></html>`;
+    webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: galleryPage, reveals: false };
+    blindSqliData = {
+      dbName: org.replace(/\s/g, '_').toLowerCase() + '_db',
+      table: 'users',
+      cols: ['id', 'username', 'password', 'email'],
+      dbVersion: '5.7.42-0ubuntu0.18.04.1',
+      users: [
+        { id: 1, username: 'admin', password: 'admin@' + org.split(' ')[0] + '!2024', email: 'admin@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' },
+        { id: 2, username: sshUser, password: sshPw, email: sshUser + '@' + org.toLowerCase().replace(/\s/g, '') + '.co.kr' },
+      ],
+    };
+  }
+  // ── 신규 경로: 웹앱 종합 스캔 (ZAP + Skipfish + dirb) ──
+  let webappScanData = null;
+  if (attackPath === 'webapp_scan') {
+    const mainPage = `<html><body><h1>${org} 웹사이트</h1><nav><a href="/about">회사소개</a> | <a href="/login">로그인</a> | <a href="/contact">연락처</a></nav><p>환영합니다.</p></body></html>`;
+    webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: mainPage, reveals: false };
+    const loginForm = `<html><body><h1>${org} 로그인</h1><form action="/login" method="POST"><input name="user" placeholder="사용자"><input name="pass" type="password" placeholder="비밀번호"><button>로그인</button></form></body></html>`;
+    webPages['http://ubuntu-arena/login'] = webPages['http://' + ip + '/login'] = { body: loginForm, reveals: false };
+    const envFile = `DB_HOST=localhost\nDB_USER=app\nDB_PASS=${sshPw}\nSSH_USER=${sshUser}\nSSH_PASS=${sshPw}\nSECRET_KEY=changeme123`;
+    webPages['http://ubuntu-arena/.env'] = webPages['http://' + ip + '/.env'] = { body: envFile, reveals: true };
+    webappScanData = { hasEnv: true, envContent: envFile };
   }
   // ── 신규 경로: LDAP 사용자 열거, 웹 로그인 응답 차이 열거 ──
   let ldapData = null, webLoginData = null;
@@ -899,14 +931,16 @@ function genExtPhase(c) {
   if (attackPath === 'ssrf_pivot') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'filtered', svc: 'http-proxy' }); }
   if (attackPath === 'dns_zone') { ports.push({ port: 53, state: 'open', svc: 'domain' }); }
   if (attackPath === 'jwt_forge') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' }); }
+  if (attackPath === 'blind_sqli') { if (!ports.some(p => p.port === 3306)) ports.push({ port: 3306, state: 'open', svc: 'mysql' }); }
+  if (attackPath === 'webapp_scan') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' }); if (!ports.some(p => p.port === 443)) ports.push({ port: 443, state: 'open', svc: 'https' }); }
   if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
   const seen = new Set(); const uniqPorts = ports.filter(p => seen.has(p.port) ? false : (seen.add(p.port), true));
   uniqPorts.sort((a, b) => a.port - b.port);
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
-  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조', ssrf_pivot: 'SSRF 내부 피벗', lfi_rce: 'LFI 파일 읽기', jwt_forge: 'JWT 토큰 위조', dns_zone: 'DNS Zone Transfer' };
-  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요', ssrf_pivot: '웹 앱의 URL 미리보기 기능을 이용해 SSRF로 내부 관리 패널에 접근하세요', lfi_rce: '웹 페이지의 ?page= 파라미터에 경로 순회(../../)를 시도해 서버 파일을 읽으세요', jwt_forge: 'JWT 토큰을 디코드하고 약한 비밀키를 크랙해 관리자 토큰을 위조하세요', dns_zone: 'DNS zone transfer(dig axfr)로 숨겨진 내부 호스트를 열거하세요' };
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조', ssrf_pivot: 'SSRF 내부 피벗', lfi_rce: 'LFI 파일 읽기', jwt_forge: 'JWT 토큰 위조', dns_zone: 'DNS Zone Transfer', blind_sqli: 'Blind SQL Injection', webapp_scan: '웹앱 종합 스캔' };
+  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요', ssrf_pivot: '웹 앱의 URL 미리보기 기능을 이용해 SSRF로 내부 관리 패널에 접근하세요', lfi_rce: '웹 페이지의 ?page= 파라미터에 경로 순회(../../)를 시도해 서버 파일을 읽으세요', jwt_forge: 'JWT 토큰을 디코드하고 약한 비밀키를 크랙해 관리자 토큰을 위조하세요', dns_zone: 'DNS zone transfer(dig axfr)로 숨겨진 내부 호스트를 열거하세요', blind_sqli: '갤러리 웹앱의 URL 파라미터(?id=)에 SQL Injection을 시도하고, Blind 기법으로 DB 정보를 추출하세요', webapp_scan: 'ZAP, Skipfish, dirb 등 웹 스캐너로 종합 취약점 스캔을 실행해 노출된 설정 파일을 찾으세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
@@ -946,16 +980,20 @@ function genExtPhase(c) {
     ? [{ d: '🔎 로그인 후 JWT 토큰이 발급돼요. curl로 로그인하고 응답의 토큰을 확인해 보세요.' }, { d: 'JWT를 base64 디코드하면 헤더와 페이로드가 보여요. 약한 비밀키(secret, password 등)로 서명을 위조해 role:admin 토큰을 만드세요.' }, { d: '이 명령으로 로그인해 JWT를 받으세요.', cmd: 'curl -d "user=guest&pass=guest" http://ubuntu-arena:8080/api/login' }]
     : attackPath === 'dns_zone'
     ? [{ d: '🔎 DNS(53/tcp) 포트가 열려 있어요. dig axfr로 zone transfer를 시도해 숨겨진 호스트를 찾으세요.' }, { d: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') + ' 결과에 내부 관리 호스트가 나와요.' }, { d: '이 명령으로 DNS zone transfer를 시도해요.', cmd: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') }]
+    : attackPath === 'blind_sqli'
+    ? [{ d: "🔎 갤러리 URL에 /?id=1 파라미터가 있어요. /?id=1' 로 작은따옴표를 넣어 SQL 에러가 나는지 확인하세요." }, { d: "SQL 에러가 나왔어요! /?id=1 OR 1=1 로 모든 레코드를 볼 수 있어요. ;select @@version 으로 DB 버전도 확인해 보세요." }, { d: '이 명령으로 Blind SQLi를 시도해요.', cmd: "curl 'http://ubuntu-arena/?id=1 OR 1=1'" }]
+    : attackPath === 'webapp_scan'
+    ? [{ d: '🔎 웹 서버가 있어요. ZAP, skipfish, dirb 중 하나로 종합 스캔을 시작하세요.' }, { d: 'zap-cli active-scan http://ubuntu-arena/ 또는 dirb http://ubuntu-arena/ 로 숨겨진 파일을 찾을 수 있어요.' }, { d: '이 명령으로 종합 스캔을 시작해요.', cmd: 'dirb http://ubuntu-arena/' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
-  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'], ldap_enum: ['recon', 'ldapenum', 'initacc'], web_login_enum: ['recon', 'webenum', 'valid'], cookie_hijack: ['recon', 'cookiehijack', 'cookiesteal', 'valid'], ssrf_pivot: ['recon', 'ssrfaccess', 'pivot', 'initacc'], lfi_rce: ['recon', 'lfiread', 'filesteal', 'initacc'], jwt_forge: ['recon', 'jwtforge', 'tokenforged', 'valid'], dns_zone: ['recon', 'dnsrecon', 'enum', 'initacc'] };
-  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack', ssrf_pivot: 'ssrfaccess', lfi_rce: 'lfiread', jwt_forge: 'jwtforge', dns_zone: 'dnsrecon' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'] };
-  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널', ssrf_pivot: 'SSRF → 내부 피벗 → 관리 패널', lfi_rce: 'LFI 경로순회 → 파일 탈취 → SSH 키', jwt_forge: 'JWT 디코드 → 비밀키 크랙 → 토큰 위조', dns_zone: 'dig axfr → 숨겨진 호스트 열거' };
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'], ldap_enum: ['recon', 'ldapenum', 'initacc'], web_login_enum: ['recon', 'webenum', 'valid'], cookie_hijack: ['recon', 'cookiehijack', 'cookiesteal', 'valid'], ssrf_pivot: ['recon', 'ssrfaccess', 'pivot', 'initacc'], lfi_rce: ['recon', 'lfiread', 'filesteal', 'initacc'], jwt_forge: ['recon', 'jwtforge', 'tokenforged', 'valid'], dns_zone: ['recon', 'dnsrecon', 'enum', 'initacc'], blind_sqli: ['recon', 'sqlinject', 'dbdump', 'valid'], webapp_scan: ['recon', 'webdisco', 'cred'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack', ssrf_pivot: 'ssrfaccess', lfi_rce: 'lfiread', jwt_forge: 'jwtforge', dns_zone: 'dnsrecon', blind_sqli: 'sqlinject', webapp_scan: 'webdisco' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'], blind_sqli: ['portscan', 'sqli', 'blindsqli', 'rdbms'], webapp_scan: ['portscan', 'owaspzap', 'enumuser'] };
+  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널', ssrf_pivot: 'SSRF → 내부 피벗 → 관리 패널', lfi_rce: 'LFI 경로순회 → 파일 탈취 → SSH 키', jwt_forge: 'JWT 디코드 → 비밀키 크랙 → 토큰 위조', dns_zone: 'dig axfr → 숨겨진 호스트 열거', blind_sqli: 'Blind SQLi → DB 버전·데이터 추출', webapp_scan: 'ZAP/Skipfish/dirb → .env 노출' };
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
     sqliData, nosqlData, smtpUsers, dbPentest: dbData, ldapData, webLoginData, cookieData,
-    ssrfData, lfiData, jwtData, dnsData,
+    ssrfData, lfiData, jwtData, dnsData, blindSqliData, webappScanData,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -1227,6 +1265,12 @@ function genBlueCase(seed, opt) {
     ldap_enum:     { tech: 'ldapenum', sig: `rule 100310 · LDAP Anonymous Bind from 10.66.0.9:389 — 사용자 열거`, act: 'LDAP 익명 바인딩 비활성화 + ACL 적용', pass: 'LDAP 익명 바인딩을 비활성화하고 접근 제어를 적용했어요.', h0: '공격자가 LDAP 익명 바인딩으로 사용자 목록을 열거하고 있어요 — 익명 바인딩을 막으세요.', iocT: 'svc', iocV: 'ldap' },
     web_login_enum:{ tech: 'webenum', sig: `rule 100311 · 로그인 실패 응답 차이 탐지 — 사용자 열거 시도 from 10.66.0.9`, act: '로그인 에러 메시지 통일 + 속도 제한 적용', pass: '로그인 에러 메시지를 통일하고 속도 제한을 적용했어요.', h0: '공격자가 로그인 응답 차이로 유효 계정을 열거하고 있어요 — 에러 메시지를 통일하세요.', iocT: 'cmd', iocV: 'login-enum' },
     cookie_hijack: { tech: 'cookiehijack', sig: `rule 100312 · HTTP Proxy Intercept — Set-Cookie role=admin 변조 탐지 from 10.66.0.9`, act: 'Secure+HttpOnly 쿠키 플래그 설정 + 서버 측 세션 검증', pass: 'Secure/HttpOnly 쿠키 플래그를 설정하고 서버 측 세션 검증을 활성화했어요.', h0: '공격자가 프록시로 쿠키를 변조해 관리자 권한을 탈취하고 있어요 — 쿠키 보안을 강화하세요.', iocT: 'cmd', iocV: 'cookie role=admin' },
+    ssrf_pivot:    { tech: 'ssrfaccess', sig: `rule 100313 · SSRF 내부 요청 탐지 — GET http://127.0.0.1:8080/admin from 10.66.0.9`, act: 'URL 화이트리스트 + 내부 IP 대역 차단', pass: 'URL 화이트리스트를 적용하고 내부 IP 대역 요청을 차단했어요.', h0: '공격자가 SSRF로 내부 관리 패널에 접근하고 있어요 — URL 검증을 강화하세요.', iocT: 'cmd', iocV: 'ssrf' },
+    lfi_rce:       { tech: 'lfiread', sig: `rule 100314 · LFI 경로 순회 탐지 — GET /?page=../../etc/passwd from 10.66.0.9`, act: '파일 경로 화이트리스트 + realpath 검증', pass: '파일 경로 화이트리스트를 적용하고 경로 순회를 차단했어요.', h0: '공격자가 경로 순회로 서버 파일을 읽고 있어요 — 입력 검증을 강화하세요.', iocT: 'path', iocV: '../../etc/passwd' },
+    jwt_forge:     { tech: 'jwtforge', sig: `rule 100315 · JWT 토큰 위조 탐지 — 비정상 alg/서명 from 10.66.0.9`, act: '강한 비밀키 적용 + alg 헤더 고정', pass: 'JWT 비밀키를 강화하고 alg 헤더를 서버 측에서 고정했어요.', h0: '공격자가 약한 비밀키로 JWT를 위조하고 있어요 — 비밀키를 강화하세요.', iocT: 'cmd', iocV: 'jwt-forge' },
+    dns_zone:      { tech: 'dnsrecon', sig: `rule 100316 · DNS Zone Transfer 탐지 — AXFR 요청 from 10.66.0.9`, act: 'zone transfer 제한 + TSIG 인증', pass: 'zone transfer를 세컨더리 DNS에만 허용하고 TSIG 인증을 적용했어요.', h0: '공격자가 zone transfer로 내부 호스트를 열거하고 있어요 — AXFR을 제한하세요.', iocT: 'cmd', iocV: 'axfr' },
+    blind_sqli:    { tech: 'sqlinject', sig: `rule 100317 · Blind SQL Injection 탐지 — /?id=1' OR 1=1 from 10.66.0.9`, act: 'Prepared Statement + WAF Blind SQLi 규칙 활성화', pass: 'Prepared Statement을 적용하고 WAF Blind SQLi 규칙을 활성화했어요.', h0: '공격자가 URL 파라미터에 Blind SQL Injection을 시도하고 있어요 — 입력 검증을 강화하세요.', iocT: 'cmd', iocV: "' OR 1=1" },
+    webapp_scan:   { tech: 'webdisco', sig: `rule 100318 · 웹 애플리케이션 스캐너 탐지 — ZAP/Skipfish/dirb 시그니처 from 10.66.0.9`, act: '/.env 접근 차단 + WAF 스캐너 시그니처 차단', pass: '민감 파일 접근을 차단하고 스캐너 시그니처를 차단했어요.', h0: '공격자가 웹 스캐너로 종합 취약점을 탐색하고 있어요 — 민감 파일 접근을 차단하세요.', iocT: 'path', iocV: '/.env' },
   };
   let stageExt = null, extDef = null;
   if (ext) {
@@ -1750,6 +1794,8 @@ function startRed(m) {
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
     M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
     M.sqliData = m.extPhase.sqliData; M.nosqlData = m.extPhase.nosqlData; M.sqliDone = false; M.mongoMode = false; M.sqlmapStage = 0;
+    M.blindSqliData = m.extPhase.blindSqliData || null; M.blindSqliStage = 0; M.blindDbVersionRevealed = false;
+    M.webappScanData = m.extPhase.webappScanData || null; M.dirbDone = false; M.dirbFinds = [];
     M.smtpUsers = m.extPhase.smtpUsers; M.smtpMode = false;
     M.ldapData = m.extPhase.ldapData || null; M.webLoginData = m.extPhase.webLoginData || null; M.webLoginEnumDone = false;
     M.cookieData = m.extPhase.cookieData || null; M.burpActive = false; M.interceptOn = false; M.interceptedReq = null; M.cookieJar = {}; M.adminAccessed = false;
@@ -1760,7 +1806,7 @@ function startRed(m) {
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
-    const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest'].includes(M.attackPath);
+    const sqlPath = ['sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest', 'blind_sqli'].includes(M.attackPath);
     if (M.diff.key === 'hard') M.targetPorts.forEach(p => { if ([3306, 8080, 445, 139, 161].includes(p.port) && Math.random() > .3 && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port) && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     CMDS = CMDS_EXT;
@@ -2333,6 +2379,38 @@ function execExt(cmd) {
         return;
       }
     }
+    if (M.blindSqliData && M.attackPath === 'blind_sqli') {
+      const bsd = M.blindSqliData;
+      if (/[?&]id=[^&]*'/.test(url) && !/ OR /i.test(url) && !/select/i.test(url)) {
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>오류</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '\\'' at line 1</p>` + edu("\n\n💡 SQL 에러가 발생했어요! 작은따옴표(')가 SQL 쿼리에 삽입되어 구문 오류가 났습니다.\n   이것은 SQL Injection 취약점이 존재한다는 증거예요.\n   다음: /?id=1 OR 1=1 로 모든 레코드를 추출해 보세요."), 'w');
+        if (M.blindSqliStage < 1) M.blindSqliStage = 1;
+        return;
+      }
+      if (/[?&]id=[^&]*(OR|or)\s+\d+=\d+/.test(url)) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>${M.org || 'Gallery'} 갤러리 — 전체 결과</h1>\n<table border="1"><tr><th>id</th><th>image</th><th>title</th></tr>\n<tr><td>1</td><td>derpy.png</td><td>풍경</td></tr>\n<tr><td>2</td><td>cat.png</td><td>고양이</td></tr>\n<tr><td>3</td><td>flag.png</td><td>플래그</td></tr>\n<tr><td>4</td><td>secret.png</td><td>비밀</td></tr>\n<tr><td>5</td><td>admin.png</td><td>관리자</td></tr></table>` + edu("\n\n💡 OR 1=1 — 항상 참인 조건:\n   WHERE id=1 OR 1=1 → 모든 행이 반환됩니다.\n   숨겨진 레코드(secret, admin)가 노출되었어요.\n   다음: ;select @@version 으로 DB 버전을 확인해 보세요."), 'g');
+        if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+        return;
+      }
+      if (/select\s+@@version/i.test(url)) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>DB 버전 정보</h1>\n<pre>@@version: ${bsd.dbVersion}</pre>` + edu("\n\n💡 @@version 으로 DB 버전이 노출되었어요!\n   MySQL " + bsd.dbVersion + " — 이 정보로 버전별 취약점을 검색할 수 있습니다.\n   다음: Blind 기법으로 사용자 테이블의 데이터를 한 글자씩 추출해 보세요.\n   또는 sqlmap으로 자동화할 수 있어요."), 'g');
+        M.blindDbVersionRevealed = true;
+        if (M.blindSqliStage < 3) M.blindSqliStage = 3;
+        return;
+      }
+      if (/union\s+select/i.test(url) || (M.blindSqliStage >= 2 && /[?&]id=/i.test(url) && /AND|SUBSTRING|ASCII|CHAR_LENGTH|SLEEP|BENCHMARK/i.test(url))) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>추출된 데이터</h1>\n<pre>── ${bsd.dbName}.${bsd.table} ──\n${bsd.cols.join(' | ')}\n${'─'.repeat(60)}\n${bsd.users.map(u => bsd.cols.map(col => u[col]).join(' | ')).join('\n')}\n</pre>` + edu("\n\n💡 Blind SQL Injection — 데이터 추출 성공!\n   Blind SQLi는 화면에 에러가 보이지 않을 때 참/거짓 조건이나\n   시간 지연(SLEEP)으로 한 글자씩 데이터를 추출하는 기법이에요.\n   대책: 서버 측 입력 검증(Server-side Input Validation),\n   Prepared Statement, WAF."), 'g');
+        M.blindSqliStage = 4;
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      if (/[?&]id=\d+/.test(url) && !/[?&]id=[^&]*'/.test(url) && !/OR/i.test(url) && !/select/i.test(url)) {
+        const imgId = parseInt((url.match(/[?&]id=(\d+)/) || [])[1] || '1');
+        const imgs = ['derpy.png', 'cat.png', 'flag.png'];
+        const img = imgs[(imgId - 1) % imgs.length] || 'derpy.png';
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<img src="${img}" alt="${img}"><p>이미지: ${img}</p>` + edu("\n\n💡 정상적인 갤러리 페이지에요. id 파라미터를 조작해 보세요:\n   /?id=1' → SQL 에러 유발 (취약점 확인)\n   /?id=1 OR 1=1 → 모든 레코드 추출"), 'i');
+        return;
+      }
+    }
     if (M.attackPath === 'cookie_hijack' && M.burpActive && M.interceptOn && M.cookieData && (hasData || url.includes('/login'))) {
       const cd = M.cookieData;
       M.interceptedReq = { url, method: hasData ? 'POST' : 'GET' };
@@ -2465,6 +2543,34 @@ function execExt(cmd) {
     lines += '\n===============================================================';
     if (M.diff.key === 'hard') { lines += '\n⚠ 디렉터리 스캔이 WAF 로그에 기록되었습니다 (trace +1)'; noise(1); }
     out(lines, 'g'); M.gobusterDone = true;
+  }
+  else if (c === 'dirb') {
+    const t = arg.trim() || 'http://ubuntu-arena/';
+    let lines = `-----------------\nDIRB v2.22\nBy The Dark Raver\n-----------------\n\nSTART_TIME: ${new Date().toISOString()}\nURL_BASE: ${t}\nWORDLIST_FILES: /usr/share/dirb/wordlists/common.txt\n\n-----------------\n\nGENERATED WORDS: 4612\n`;
+    const common = [
+      `+ ${t}index.html (CODE:200|SIZE:${120 + Math.floor(Math.random() * 300)})`,
+      `+ ${t}icons/ (CODE:403|SIZE:277)`,
+      `+ ${t}server-status (CODE:403|SIZE:277)`,
+    ];
+    if (M.attackPath === 'webapp_scan' && M.webappScanData) {
+      common.push(`+ ${t}.env (CODE:200|SIZE:${M.webappScanData.envContent.length})`);
+      common.push(`+ ${t}login (CODE:200|SIZE:412)`);
+      common.push(`+ ${t}.git/ (CODE:403|SIZE:277)`);
+      common.push(`+ ${t}robots.txt (CODE:200|SIZE:34)`);
+    } else if (M.gobusterFinds) {
+      M.gobusterFinds.forEach(f => {
+        const m = f.match(/^\/(\S+)/);
+        if (m) common.push(`+ ${t}${m[1]} (CODE:200|SIZE:${100 + Math.floor(Math.random() * 500)})`);
+      });
+    }
+    common.forEach(f => lines += '\n' + f);
+    lines += `\n\n-----------------\nEND_TIME: ${new Date().toISOString()}\nDOWNLOADED: 4612 - FOUND: ${common.length}`;
+    if (M.attackPath === 'webapp_scan' && M.webappScanData) {
+      lines += edu('\n\n💡 dirb가 /.env 파일을 발견했어요!\n   curl http://ubuntu-arena/.env 로 내용을 확인해 보세요.\n   .env 파일에는 DB 비밀번호, API 키 등 민감 정보가 포함될 수 있습니다.');
+    }
+    if (M.diff.key === 'hard') { lines += '\n⚠ 디렉터리 스캔이 WAF 로그에 기록되었습니다 (trace +1)'; noise(1); }
+    out(lines, 'g'); M.dirbDone = true;
+    if (M.attackPath === 'webapp_scan' && M.webappScanData) M.dirbFinds = ['.env', 'login', '.git/', 'robots.txt'];
   }
   else if (c === 'whois') {
     const t = arg.trim();
