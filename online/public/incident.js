@@ -89,6 +89,7 @@ const CODEX = {
   tokensteal: { nm: '토큰·세션 재사용 (T1550)', c: '웹 JWT, API 키, .env 파일의 토큰을 탈취해 비밀번호 없이 권한을 행사한다. 토큰이 긴 만료를 가지거나 회전하지 않으면 장기 접근이 가능하다. 방어: 토큰 단기 만료, IP 바인딩, .env 파일 접근 제한, 토큰 사용 로그.' },
   burpsuite: { nm: 'BurpSuite (HTTP 프록시)', c: 'PortSwigger사의 웹 보안 테스트 도구. 브라우저와 서버 사이에 프록시로 끼어들어 HTTP 요청·응답을 가로채고 수정할 수 있다. Intercept 탭에서 요청을 멈추고, Repeater로 반복 전송, Decoder로 인코딩 변환. 쿠키·헤더·파라미터를 실시간 조작해 인증 우회·권한 상승을 테스트한다. 방어: HTTPS 강제, 서버 측 세션 검증, Secure/HttpOnly 쿠키.' },
   cookietamper: { nm: '쿠키 변조 (Cookie Tampering)', c: 'HTTP 쿠키는 클라이언트에 저장되므로 프록시나 개발자 도구로 쉽게 수정할 수 있다. role=user를 role=admin으로 바꾸면 서버가 검증하지 않을 경우 권한이 상승한다. JWT 서명 없는 쿠키, 평문 role 필드가 대표적 취약점. 방어: 서버 측 세션 저장, 쿠키 서명(HMAC), HttpOnly+Secure 플래그, 역할은 DB에서 조회.' },
+  brokenaccess: { nm: '권한 정책 우회 (Broken Access Control, OWASP A01)', c: '서버가 요청자의 권한을 제대로 검증하지 않아 낮은 권한 사용자가 관리자 기능이나 타인의 리소스에 접근하는 취약점으로, OWASP Top 10의 1위다. IDOR(식별자만 바꿔 남의 데이터 조회), 함수 수준 인가 누락(관리자 API를 일반 사용자가 호출), 기본 허용(default allow=true) 정책이 대표적이다. 방어: 기본 거부(deny by default) + 역할·소유권 검증, 서버 측 인가(OPA 등 정책 엔진으로 중앙화), 객체 참조마다 접근 제어, API 게이트웨이에서 역할 강제, 인가 결정 로그 모니터링.' },
   httpintercept: { nm: 'HTTP 가로채기 (Interception)', c: '프록시 도구(BurpSuite, mitmproxy)가 클라이언트와 서버 사이에서 HTTP 트래픽을 가로채는 기법. TLS가 없으면 평문 쿠키·자격증명이 그대로 보인다. HSTS가 없으면 SSL Stripping으로 HTTPS도 우회 가능. 방어: HSTS, Certificate Pinning, 프록시 탐지.' },
   ssrf: { nm: 'SSRF (Server-Side Request Forgery)', c: '서버가 사용자 입력 URL을 검증 없이 요청하면 내부 네트워크(127.0.0.1, 169.254.169.254 등)에 접근할 수 있다. 클라우드 메타데이터·내부 관리 패널·DB가 노출된다. 방어: URL 화이트리스트, 내부 IP 대역 차단, DNS 리바인딩 방지.' },
   lfi: { nm: 'LFI (Local File Inclusion)', c: '웹 앱이 파일 경로를 사용자 입력에서 받아 include/require하면 ../../etc/passwd 같은 경로 순회로 서버 파일을 읽을 수 있다. 로그 포이즈닝(access.log에 PHP 주입)으로 RCE까지 가능. 방어: 파일 경로 화이트리스트, realpath() 검증, open_basedir.' },
@@ -1425,7 +1426,7 @@ function genBlueCase(seed, opt) {
 
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
 function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, Object.assign({ daily }, opt || {})); ALL_MISSIONS[m.id] = m; startMission(m.id); }
-function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : kind === 'liveir3' ? genBlueIRCase(s, { type: 'bac' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
   const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
@@ -1664,6 +1665,7 @@ function renderLobby() {
   byId('blueCards').innerHTML = BLUE.map(card).join('')
     + rnd('bside', bOpen, 'liveir', '🚨 라이브 IR: SQLi 탈취', '실시간 · NEW', '실제 SOC처럼 — 끊임없이 쌓이는 로그에서 침입을 식별하고, 데이터 탈취 전에 WAF·Vault·코드를 손으로 고쳐 봉쇄해요.')
     + rnd('bside', bOpen, 'liveir2', '🍪 라이브 IR: 세션 탈취', '실시간 · NEW', '탈취된 관리자 세션 쿠키 — Keycloak 세션 강제 만료·방화벽·쿠키 하드닝으로 계정 장악 전에 막아요.')
+    + rnd('bside', bOpen, 'liveir3', '🔓 라이브 IR: 권한 우회', '실시간 · NEW', '권한 정책 우회(OWASP A01) — Keycloak 토큰 revoke·API 게이트웨이 인가·OPA 정책 수정으로 데이터 탈취 전에 막아요.')
     + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
     + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
@@ -4266,6 +4268,48 @@ const IR_INCIDENTS = {
     winMsg(ir) { return `장악 ${Math.round(ir.exfil)}%에서 막았어요 — 세션 강제 만료·IP 차단·쿠키 하드닝으로 공격자를 완전히 차단했습니다.`; },
     loseMsg: '공격자가 관리자 계정을 완전히 장악했어요 — 어디서 늦었는지(즉시 세션 무효화 → IP 차단 → 쿠키 하드닝) 복기하고 다시 도전!',
   },
+  bac: {
+    title: '라이브 침해대응: 권한 정책 우회 (Broken Access Control)', meterBase: '데이터 접근 진행도', codex: 'brokenaccess',
+    route: 'Keycloak 토큰 revoke → API 게이트웨이 인가 → OPA 정책 수정',
+    containKeys: ['token', 'gateway', 'opa'], triageNeeds: ['user', 'endpoint', 'tech'],
+    consoles: [
+      { key: 'token', icon: '🔑', title: 'Keycloak 토큰', goal: 'Keycloak 토큰 revoke', sub: '공격자 토큰을 즉시 무효화(현재 접근 차단)' },
+      { key: 'gateway', icon: '🚪', title: 'API 게이트웨이', goal: 'API 게이트웨이 인가', sub: '역할 기반 인가를 엣지에서 강제(시간 벌기)' },
+      { key: 'opa', icon: '📜', title: 'OPA 정책', goal: 'OPA 정책 수정', sub: 'Rego 정책을 기본 거부+역할 검증으로 패치(근본 원인)' },
+    ],
+    rateByDiff: { easy: 1.7, normal: 3.0, hard: 4.8 },
+    build(seed, rng, core) {
+      const attacker = (['guest', 'intern', 'vendor', 'viewer'])[Math.floor(rng() * 4)];
+      const token = Array.from({ length: 24 }, () => '0123456789abcdef'[Math.floor(rng() * 16)]).join('');
+      const otherId = 1000 + Math.floor(rng() * 8999);
+      return {
+        atkIp: '203.0.113.' + (10 + Math.floor(rng() * 80)), attacker, token, role: 'user', otherId,
+        adminPath: '/api/admin/users', idorPath: '/api/users/' + otherId,
+        tokens: [{ u: attacker, role: 'user', real: true }, { u: 'deploy', role: 'ci', real: false }, { u: 'analyst', role: 'user', real: false }],
+      };
+    },
+    brief(core, inc) { return `${core.org} API 서버에서 권한 정책 우회 경보가 발생했습니다. 낮은 권한 계정(${inc.attacker}, role=user)이 토큰(${inc.token.slice(0, 8)}…)으로 관리자 전용 API(${inc.adminPath})와 타 사용자 레코드(${inc.idorPath})에 200 OK로 접근하고 있습니다 — 원래 403이어야 합니다. OPA 인가 정책에 결함이 있어 모든 요청을 허용(default allow=true)하고 있습니다.\n\nSOC 분석가로서 ① 로그에서 권한 우회를 식별하고 ② 공격자가 데이터를 대량 탈취하기 전에 Keycloak 토큰 revoke·API 게이트웨이 인가·OPA 정책 수정을 손으로 처리해 봉쇄하세요. 데이터 접근 진행도가 100%에 도달하면 패배합니다.`; },
+    teach: '권한 정책 우회(Broken Access Control, OWASP A01) 실시간 대응: (1) 식별 — 낮은 권한 계정/토큰이 관리자 API나 타 사용자 리소스에 200 OK로 접근하는지, OPA 결정 로그에 allow=true가 잘못 찍히는지 특정한다. (2) 봉쇄 — Keycloak에서 공격자 토큰을 즉시 revoke해 현재 접근을 끊고(가장 급함), API 게이트웨이에서 역할 기반 인가(role=admin)를 강제해 시간을 벌며, 근본 원인인 OPA Rego 정책을 기본 거부(default allow=false)+역할·소유권 검증으로 수정한다. 즉시 토큰 무효화 → 게이트웨이 인가 → 정책 패치 순서가 핵심이다.',
+    phaseLabel: x => x >= 90 ? '🔴 대량 데이터 접근' : x >= 55 ? '🟠 관리자 API 호출' : x >= 25 ? '🟡 IDOR·권한 우회' : '🟢 정찰',
+    rateFactor(ct) { let f = 1; if (ct.opa) f *= 0.10; else if (ct.gateway) f *= 0.42; if (ct.token) f *= 0.25; return f; },
+    initialAlert(inc) { return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'user', val: inc.attacker }, { type: 'path', val: inc.adminPath }, { type: 'cmd', val: 'broken-access' }], t: `rule 100701 · [CRITICAL] 권한 정책 우회 탐지 — ${inc.attacker}(role=user)가 ${inc.adminPath} 접근 200 OK (403이어야 함)` }; },
+    triageFromIoc(i) { return i.type === 'user' ? 'user' : i.type === 'path' ? 'endpoint' : (i.type === 'cmd' && /access|idor|authz/i.test(i.val)) ? 'tech' : null; },
+    triageToast(inc) { return '🔗 식별 완료 — 계정 ' + inc.attacker + ' · ' + inc.adminPath + ' · 권한 정책 우회(IDOR). 이제 봉쇄하세요'; },
+    nextLine(ir) {
+      const inc = ir.inc, atk = inc.atkIp, tk = inc.token.slice(0, 8);
+      if (ir.contain.opa && Math.random() < 0.6) return { src: 'syslog', sev: 'low', k: 'normal', t: `opa · decision allow=false path=${inc.adminPath} user=${inc.attacker}(role=user) → 403 Forbidden` };
+      if (ir.contain.gateway && Math.random() < 0.6) return { src: 'access', sev: 'low', k: 'normal', t: `${atk} - - "GET ${inc.adminPath} HTTP/1.1" 403 — gateway authz(role=admin 필요) 차단` };
+      if (ir.contain.token && Math.random() < 0.5) return { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · token ${tk}… revoked — ${atk} 재사용 401 Unauthorized` };
+      if (Math.random() < 0.34) return IR_NOISE();
+      const ph = ir.phase;
+      if (ph <= 1) return { src: 'access', sev: 'high', k: 'attack', ioc: [{ type: 'user', val: inc.attacker }, { type: 'path', val: inc.idorPath }], t: `${atk} - - "GET ${inc.idorPath} HTTP/1.1" 200 — IDOR: ${inc.attacker}(role=user)가 타 사용자 레코드 조회 (403이어야 함)` };
+      if (ph === 2) return { src: 'syslog', sev: 'high', k: 'attack', ioc: [{ type: 'cmd', val: 'broken-access' }, { type: 'path', val: inc.adminPath }], t: `opa · decision allow=true path=${inc.adminPath} user=${inc.attacker}(role=user) — 정책 결함: 관리자 경로를 user 역할에 허용` };
+      if (ph === 3) return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'user', val: inc.attacker }, { type: 'cmd', val: 'broken-access' }], t: `rule 100702 · 관리자 API 호출 from ${atk} — ${['role=admin 자가 부여', '사용자 목록 대량 조회', 'API 키 발급'][rint(0, 2)]} (as ${inc.attacker}, role=user)` };
+      return { src: 'suricata', sev: 'critical', k: 'attack', ioc: [{ type: 'user', val: inc.attacker }], t: `[**] ET EXFIL unauthorized bulk read [**] {TCP} ${M.hostname || 'ubuntu-arena'} → ${atk} — ${rint(100, 499)}KB (user records, token ${tk}…)` };
+    },
+    winMsg(ir) { return `접근 ${Math.round(ir.exfil)}%에서 막았어요 — 토큰 revoke·게이트웨이 인가·OPA 정책 수정으로 공격자를 완전히 차단했습니다.`; },
+    loseMsg: '공격자가 관리자 권한으로 데이터를 대량 탈취했어요 — 어디서 늦었는지(즉시 토큰 revoke → 게이트웨이 인가 → OPA 정책 수정) 복기하고 다시 도전!',
+  },
 };
 function genBlueIRCase(seed, opt) {
   opt = opt || {};
@@ -4364,7 +4408,7 @@ function irConsoleShell(title, bodyHtml) {
   byId('sact').innerHTML = `<div class="ir-con"><div class="ir-conhead"><button type="button" class="ir-back">← 대시보드</button><b>${title}</b></div>${bodyHtml}</div>`;
   byId('sact').querySelector('.ir-back').addEventListener('click', () => irDashboard());
 }
-const IR_CONSOLES = { waf: irConWaf, vault: irConVault, code: irConCode, session: irConSession, fw: irConFw, cookie: irConCookie };
+const IR_CONSOLES = { waf: irConWaf, vault: irConVault, code: irConCode, session: irConSession, fw: irConFw, cookie: irConCookie, token: irConToken, gateway: irConGateway, opa: irConOpa };
 function irWarn() { return (M.ir.strict && !irTriaged()) ? `<div class="ir-warn">⚠️ 아직 공격을 식별하지 않았어요. 로그의 🚨 라인을 눌러 출발지·대상·기법을 확인하면 조치를 정확히 겨냥할 수 있어요.</div>` : ''; }
 function irContain(key, toastMsg, logLine) {
   if (M.ir.contain[key]) return;
@@ -4513,6 +4557,75 @@ function irConCookie(inc) {
     else { ok = true; msg = '<span class="good">✅ HttpOnly·Secure·SameSite 적용 — 쿠키 탈취·재사용이 근본적으로 어려워졌어요. 배포 완료.</span>'; }
     byId('ckOut').innerHTML = msg;
     if (ok) irContain('cookie', '🍪 쿠키 하드닝 배포 — 재탈취가 근본 차단됐어요', { src: 'access', sev: 'info', k: 'normal', t: `app · Set-Cookie 재발급: HttpOnly; Secure; SameSite=Strict — 세션 보호 강화` });
+  });
+}
+function irConToken(inc) {
+  const rows = inc.tokens.map(t => {
+    const comp = t.real;
+    const ip = comp ? `<b class="ir-bad">${inc.atkIp}</b> (외부)` : `10.66.1.${rint(20, 60)} (내부)`;
+    const note = comp ? ` · <span class="ir-bad">관리자 API 호출 중</span>` : '';
+    return `<div class="ir-secret" data-u="${t.u}" data-real="${comp ? 1 : 0}"><code>${t.u} (role=${t.role})</code> <span class="ir-slabel">출발지: ${ip}${note}</span> <span class="ir-sact"><button type="button" class="ir-revoke">토큰 revoke</button><button type="button" class="ir-rotate">강제 재인증</button></span></div>`;
+  }).join('');
+  irConsoleShell('🔑 Keycloak — 활성 토큰/세션', irWarn() + `
+      <div class="ir-vhint">낮은 권한(role=user) 토큰이 관리자 API를 호출 중이면 그 토큰이 악용되고 있는 거예요. 공격자 토큰을 <b>revoke(무효화)</b>하세요. 역할은 user가 맞는지 확인하고, 엉뚱한 토큰을 무효화하면 공격을 못 막아요.</div>
+      ${rows}
+      <div class="ir-out" id="tokOut"></div>`);
+  byId('sact').querySelectorAll('.ir-secret').forEach(row => {
+    const user = row.dataset.u, real = row.dataset.real === '1';
+    const act = () => {
+      if (real) {
+        byId('tokOut').innerHTML = `<pre class="ir-rule">$ kcadm.sh update users/-/revoke -r corp --uusername ${user}\n$ 토큰 ${inc.token.slice(0, 12)}… 무효화 — 세션/리프레시 토큰 폐기\nRevoked. ${inc.atkIp} 재사용 시 401 Unauthorized.</pre><span class="good">✅ 공격자 토큰을 무효화했어요 — 현재 접근이 즉시 끊겼습니다.</span>`;
+        irContain('token', '🔑 토큰 revoke — 공격자 접근이 끊겼어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · ${user} 토큰 ${inc.token.slice(0, 8)}… 무효화 — ${inc.atkIp} 재사용 401` });
+      } else {
+        byId('tokOut').innerHTML = `<span class="warn">⚠️ ${user} 토큰은 이번 침해와 무관해요(정상 출발지). 관리자 API를 호출 중인 낮은 권한(role=user) 토큰을 찾으세요.</span>`;
+      }
+    };
+    row.querySelector('.ir-revoke').addEventListener('click', () => { row.classList.add('rv'); act(); });
+    row.querySelector('.ir-rotate').addEventListener('click', () => { row.classList.add('rt'); act(); });
+  });
+}
+function irConGateway(inc) {
+  irConsoleShell('🚪 API 게이트웨이 — 인가 규칙 (Envoy / nginx)', irWarn() + `
+      <label class="ir-f">경로 패턴 <input id="gwPath" placeholder="예: ${inc.adminPath.replace(/\/users$/, '/*')}" autocomplete="off" spellcheck="false"></label>
+      <label class="ir-f">필요 역할 <select id="gwRole"><option value="admin">admin</option><option value="user">user</option><option value="any">any(모두 허용)</option></select></label>
+      <label class="ir-f">동작 <select id="gwAction"><option value="enforce">Enforce(역할 미달 거부)</option><option value="denyall">Deny all(전부 차단)</option><option value="log">Log only</option></select></label>
+      <button type="button" class="ir-apply" id="gwApply">규칙 적용</button>
+      <div class="ir-out" id="gwOut"></div>`);
+  byId('gwApply').addEventListener('click', () => {
+    const path = byId('gwPath').value.trim(), role = byId('gwRole').value, action = byId('gwAction').value;
+    const rule = `# envoy rbac\nroute: { prefix: "${path || '/'}" }\nrequire_role: "${role}"\non_mismatch: ${action === 'enforce' ? '403' : action === 'denyall' ? 'deny' : 'allow(log)'}`;
+    const coversAdmin = /admin/.test(path);
+    const broad = /^(\*|\/|\/\*|\/api\/?\*?)$/.test(path) || role === 'any';
+    let msg, ok = false;
+    if (path === '') msg = `<span class="warn">⚠️ 경로 패턴을 지정하세요(예: ${inc.adminPath.replace(/\/users$/, '/*')}).</span>`;
+    else if (action === 'denyall' || (broad && action === 'enforce')) { M.ir.fp++; msg = `<span class="bad">❌ 너무 광범위 — 정상 사용자의 API까지 막혀 오탐이 폭증합니다. 관리자 경로(${inc.adminPath.replace(/\/users$/, '/*')})에 role=admin 만 강제하세요.</span>`; }
+    else if (action === 'log') msg = `<span class="warn">⚠️ Log only 라 기록만 되고 차단은 안 돼요. 동작을 Enforce로.</span>`;
+    else if (!coversAdmin) msg = `<span class="warn">⚠️ 공격은 ${inc.adminPath} 로 와요. 그 관리자 경로를 덮는 패턴을 지정하세요.</span>`;
+    else if (role !== 'admin') msg = `<span class="warn">⚠️ 관리자 경로에는 role=admin 을 요구해야 해요(지금은 role=${role}).</span>`;
+    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.adminPath} 는 이제 role=admin 토큰만 통과합니다. user 토큰은 403으로 차단돼요.</span>`; }
+    byId('gwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
+    if (ok) irContain('gateway', '🚪 게이트웨이 인가 강제 — 관리자 경로를 역할로 막았어요', { src: 'access', sev: 'low', k: 'normal', t: `${inc.atkIp} - - "GET ${inc.adminPath} HTTP/1.1" 403 — gateway rbac(role=admin) 차단` });
+  });
+}
+function irConOpa(inc) {
+  const vuln = `package authz\n\n# 현재 정책 — 결함: 모든 요청을 허용\ndefault allow = true\n\n# TODO: 인가 로직(역할·소유권 검증) 추가 필요`;
+  irConsoleShell('📜 OPA Rego 정책 수정 — authz.rego', irWarn() + `
+      <div class="ir-vhint"><b>default allow = true</b> 라 인가가 사실상 없습니다. <b>기본 거부(default allow = false)</b> + 역할/소유권 검증으로 고쳐 근본 원인을 없애세요. 예) 관리자 경로는 <code>input.user.role == "admin"</code>, 사용자 리소스는 소유자만.</div>
+      <textarea id="opaEdit" class="ir-code" spellcheck="false">${esc(vuln)}</textarea>
+      <button type="button" class="ir-apply" id="opaApply">검증·배포</button>
+      <div class="ir-out" id="opaOut"></div>`);
+  byId('opaApply').addEventListener('click', () => {
+    const src = byId('opaEdit').value;
+    const allowTrue = /default\s+allow\s*=\s*true/i.test(src) || /(^|\n)\s*allow\s*=\s*true\b/i.test(src) || /allow\s*\{\s*true\s*\}/i.test(src) || /allow\s*\{\s*\}/.test(src);
+    const denyDefault = /default\s+allow\s*=\s*false/i.test(src);
+    const roleOrOwner = /input\.user\.role|input\.user\.id|\.owner|==\s*"admin"/i.test(src);
+    let msg, ok = false;
+    if (allowTrue) msg = '<span class="bad">❌ default allow = true (또는 allow { true })는 모든 요청을 허용해요 — default allow = false 로 바꾸세요.</span>';
+    else if (!denyDefault) msg = '<span class="bad">❌ 명시적 기본 거부가 없어요 — 맨 위에 default allow = false 를 선언하세요.</span>';
+    else if (!roleOrOwner) msg = '<span class="bad">❌ 역할/소유권 검증이 없어요 — input.user.role == "admin" (관리자 경로)·input.user.id == input.resource.owner (사용자 리소스) 같은 조건을 추가하세요.</span>';
+    else { ok = true; msg = '<span class="good">✅ 기본 거부 + 역할·소유권 검증 적용 — 권한 없는 요청이 정책 수준에서 차단됩니다. 배포 완료.</span>'; }
+    byId('opaOut').innerHTML = msg;
+    if (ok) irContain('opa', '📜 OPA 정책 패치 배포 — 인가가 근본적으로 복구됐어요', { src: 'syslog', sev: 'info', k: 'normal', t: `opa · 정책 리로드 — default deny 적용, ${inc.attacker}(role=user) → ${inc.adminPath} 403 denied` });
   });
 }
 function irCheckWin() {
@@ -5989,6 +6102,9 @@ function boot() {
       session: (user) => { irOpenConsole('session'); const sel = user || M.ir.inc.victim; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.u === sel); if (row) row.querySelector('.ir-rotate').click(); return M.ir.contain.session; },
       fw: (cfg) => { cfg = cfg || {}; irOpenConsole('fw'); byId('fwChain').value = cfg.chain || 'INPUT'; byId('fwIp').value = cfg.ip !== undefined ? cfg.ip : M.ir.inc.atkIp; byId('fwAction').value = cfg.action || 'DROP'; byId('fwApply').click(); return M.ir.contain.fw; },
       cookie: (text) => { irOpenConsole('cookie'); if (text !== undefined) byId('ckEdit').value = text; byId('ckApply').click(); return M.ir.contain.cookie; },
+      token: (user) => { irOpenConsole('token'); const sel = user || M.ir.inc.attacker; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.u === sel); if (row) row.querySelector('.ir-revoke').click(); return M.ir.contain.token; },
+      gateway: (cfg) => { cfg = cfg || {}; irOpenConsole('gateway'); byId('gwPath').value = cfg.path !== undefined ? cfg.path : M.ir.inc.adminPath.replace(/\/users$/, '/*'); byId('gwRole').value = cfg.role || 'admin'; byId('gwAction').value = cfg.action || 'enforce'; byId('gwApply').click(); return M.ir.contain.gateway; },
+      opa: (text) => { irOpenConsole('opa'); if (text !== undefined) byId('opaEdit').value = text; byId('opaApply').click(); return M.ir.contain.opa; },
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length },
     }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
