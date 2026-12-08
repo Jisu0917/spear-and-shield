@@ -54,6 +54,7 @@
   <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
   <button class="tool" id="openBurp" type="button" hidden><span>🔥</span>BurpSuite</button>
   <button class="tool" id="openShark" type="button" hidden><span>🦈</span>Wireshark</button>
+  <button class="tool" id="openZap" type="button" hidden><span>⚡</span>ZAP</button>
 </div>
 
 <!-- 파일 탐색기 -->
@@ -132,6 +133,50 @@
     <table class="shark-table"><thead><tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Info</th></tr></thead><tbody id="sharkBody"></tbody></table>
   </div>
   <div class="shark-detail" id="sharkDetail"><span class="shark-empty">패킷을 선택하면 상세 정보가 표시됩니다</span></div>
+</section>
+
+<!-- OWASP ZAP -->
+<section class="win zap" id="winZap" hidden aria-label="OWASP ZAP">
+  <header><span>⚡ ZAP by Checkmarx 2.17.1</span><button class="x" data-close="winZap" type="button" aria-label="닫기">✕</button></header>
+  <div class="zap-menu"><span class="zm-item">File</span><span class="zm-item">Edit</span><span class="zm-item">View</span><span class="zm-item">Analyse</span><span class="zm-item">Report</span><span class="zm-item zm-has-sub" id="zapToolsMenu">Tools<div class="zm-dropdown" id="zapToolsDrop"><div class="zm-opt" data-tool="spider">🕷 Spider...</div><div class="zm-opt" data-tool="activescan">🔍 Active Scan...</div></div></span><span class="zm-item">Import</span><span class="zm-item">Export</span><span class="zm-item">Online</span><span class="zm-item">Help</span></div>
+  <div class="zap-body">
+    <div class="zap-sites" id="zapSites">
+      <div class="zap-stitle">Sites</div>
+      <div class="zap-tree" id="zapTree"><span class="zt-empty">스캔 후 사이트 트리가 표시됩니다</span></div>
+    </div>
+    <div class="zap-main">
+      <div class="zap-tabs" id="zapTabs">
+        <button class="ztab on" data-zt="scan">Quick Start</button>
+        <button class="ztab" data-zt="alerts">Alerts</button>
+        <button class="ztab" data-zt="history">History</button>
+        <button class="ztab" data-zt="spider" id="zapSpiderTab" hidden>🕷 Spider</button>
+        <button class="ztab" data-zt="ascan" id="zapAscanTab" hidden>🔍 Active Scan</button>
+      </div>
+      <div class="zap-scan" id="zapScan">
+        <div class="zap-scanform">
+          <label>URL to attack:</label>
+          <div class="zap-urlinput"><input class="zap-url" id="zapUrl" placeholder="http://ubuntu-arena" autocomplete="off" spellcheck="false"><button class="zap-attack" id="zapAttack" type="button">⚡ Attack</button><button class="zap-stop" id="zapStop" type="button" disabled>Stop</button></div>
+          <div class="zap-progress" id="zapProgress"><span class="zap-plbl">Progress:</span><span class="zap-pval" id="zapPval">Not started</span><div class="zap-bar" id="zapBar"><div class="zap-fill" id="zapFill"></div></div></div>
+        </div>
+      </div>
+      <div class="zap-alerts" id="zapAlerts" hidden>
+        <div class="zap-alist" id="zapAlist"></div>
+        <div class="zap-adetail" id="zapAdetail"><span class="zt-empty">취약점을 선택하면 상세 정보가 표시됩니다</span></div>
+      </div>
+      <div class="zap-history" id="zapHistory" hidden>
+        <table class="zap-htable"><thead><tr><th>ID</th><th>Method</th><th>URL</th><th>Code</th><th>RTT</th><th>Alert</th></tr></thead><tbody id="zapHBody"></tbody></table>
+      </div>
+      <div class="zap-spider" id="zapSpider" hidden>
+        <div class="zap-sphead"><div class="zap-sprow"><label>URL:</label><input class="zap-url" id="zapSpiderUrl" placeholder="http://ubuntu-arena" autocomplete="off" spellcheck="false"><button class="zap-attack" id="zapSpiderStart" type="button">Start</button><button class="zap-stop" id="zapSpiderStop" type="button" disabled>Stop</button></div><div class="zap-progress"><span class="zap-plbl">Progress:</span><span class="zap-pval" id="zapSpPval">Not started</span><div class="zap-bar"><div class="zap-fill" id="zapSpFill"></div></div></div></div>
+        <table class="zap-sptable"><thead><tr><th>URL</th><th>Method</th><th>Status</th><th>Reason</th></tr></thead><tbody id="zapSpBody"></tbody></table>
+      </div>
+      <div class="zap-ascan" id="zapAscan" hidden>
+        <div class="zap-sphead"><div class="zap-sprow"><label>URL:</label><input class="zap-url" id="zapAscanUrl" placeholder="http://ubuntu-arena" autocomplete="off" spellcheck="false"><button class="zap-attack" id="zapAscanStart" type="button">Start</button><button class="zap-stop" id="zapAscanStop" type="button" disabled>Stop</button></div><div class="zap-progress"><span class="zap-plbl">Progress:</span><span class="zap-pval" id="zapAsPval">Not started</span><div class="zap-bar"><div class="zap-fill" id="zapAsFill"></div></div></div></div>
+        <table class="zap-sptable"><thead><tr><th>URL</th><th>Attack</th><th>Status</th><th>Alerts</th></tr></thead><tbody id="zapAsBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+  <div class="zap-status">Alerts <span class="zs-high" id="zsHigh">0</span> <span class="zs-med" id="zsMed">0</span> <span class="zs-low" id="zsLow">0</span> <span class="zs-info" id="zsInfo">0</span> &nbsp; Main Proxy: localhost:8080</div>
 </section>
 
 <!-- 임무 선택 -->

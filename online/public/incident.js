@@ -92,6 +92,7 @@ const CODEX = {
   httpintercept: { nm: 'HTTP 가로채기 (Interception)', c: '프록시 도구(BurpSuite, mitmproxy)가 클라이언트와 서버 사이에서 HTTP 트래픽을 가로채는 기법. TLS가 없으면 평문 쿠키·자격증명이 그대로 보인다. HSTS가 없으면 SSL Stripping으로 HTTPS도 우회 가능. 방어: HSTS, Certificate Pinning, 프록시 탐지.' },
   tshark: { nm: 'tshark (터미널 Wireshark)', c: 'Wireshark의 CLI 버전. GUI 없이 터미널에서 패킷을 캡처·분석한다. 디스플레이 필터(-Y)로 http.cookie, ftp.response.arg 등 특정 프로토콜 필드를 정밀 추출할 수 있다. pcap 파일도 읽을 수 있어(-r) tcpdump 캡처 → tshark 분석 워크플로에 적합. 방어: 평문 프로토콜 폐기, TLS 전환.' },
   wireshark: { nm: 'Wireshark (패킷 분석기)', c: '세계에서 가장 많이 쓰이는 오픈소스 네트워크 프로토콜 분석기. Gerald Combs가 1998년 Ethereal로 시작. L2~L7 패킷을 캡처·디코딩하며, 디스플레이 필터(ip.addr, tcp.flags, http.request.method)로 수천 개의 프로토콜을 정밀 분석한다. 수동(passive) 도구라 IDS에 탐지되지 않는다. 방어: 평문 프로토콜 폐기, TLS 전환, 네트워크 세그멘테이션.' },
+  owaspzap: { nm: 'OWASP ZAP (웹 취약점 스캐너)', c: 'OWASP에서 관리하던 오픈소스 웹 애플리케이션 보안 스캐너(현재 Checkmarx). Spider로 사이트를 크롤링하고, Active Scan으로 XSS·SQLi·CSRF·보안 헤더 누락 등 알려진 취약점을 자동 탐지한다. 패시브 스캔은 프록시 통과 트래픽에서 취약점을 감지하고, 능동 스캔은 직접 공격 패턴을 전송한다. Alerts에 High/Medium/Low/Info 등급으로 결과를 분류하며 CWE·WASC ID로 표준화된 취약점 정보를 제공한다. 방어: 보안 헤더 설정(CSP, HSTS, X-Frame-Options), 입력값 검증, WAF 도입, 정기적 취약점 스캔.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
 const ATTACK = {
@@ -1474,7 +1475,7 @@ function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeou
 function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
 function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
 function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
-function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1534,10 +1535,10 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { if (M.def && M.def.extPhase && Array.isArray(M.def.extPhase.goals)) return M.def.extPhase.goals; const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; const sol = M.def && M.def.sol && M.def.sol.flaw === 'solaris'; if (sol) return ['정찰', g1, '초기 침투', '익스플로잇 실행']; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod', 'tcpdump', 'tshark', 'wireshark'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'tshark -r capture.pcap', 'linpeas', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
@@ -1661,6 +1662,7 @@ function startRed(m) {
     M.ldapData = m.extPhase.ldapData || null; M.webLoginData = m.extPhase.webLoginData || null; M.webLoginEnumDone = false;
     M.cookieData = m.extPhase.cookieData || null; M.burpActive = false; M.interceptOn = false; M.interceptedReq = null; M.cookieJar = {}; M.adminAccessed = false;
     M.httpHistory = []; M.sharkPackets = [];
+    M.zapAlerts = []; M.zapHistory = []; M.zapSites = []; M.zapScanning = false; M.zapDone = false; M.zapSpiderRunning = false; M.zapSpiderDone = false; M.zapAscanRunning = false; M.zapAscanDone = false;
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
@@ -1671,6 +1673,7 @@ function startRed(m) {
     byId('openFiles').hidden = true;
     byId('openBurp').hidden = M.attackPath !== 'cookie_hijack';
     byId('openShark').hidden = false;
+    byId('openZap').hidden = false;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
     byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
     setPrompt();
@@ -1991,6 +1994,7 @@ const CMD_HELP = {
   intercept:'intercept <on|off>\n  BurpSuite Intercept 토글\n  on:  요청 가로채기 활성화\n  off: 요청 가로채기 비활성화\n  예: intercept on',
   cookie:   'cookie <show|set <key>=<value>>\n  쿠키 조회 및 변조\n  show               현재 쿠키 표시\n  set <key>=<value>  쿠키 값 변조\n  예: cookie show\n      cookie set role=admin',
   forward:  'forward\n  가로챈 요청을 (변조된 쿠키와 함께) 서버로 전달\n  예: forward',
+  zap:      'zap\n  OWASP ZAP 웹 취약점 스캐너 GUI 열기\n  Quick Start에서 URL을 입력하고 Attack 버튼으로 자동 스캔\n  예: zap',
 };
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
@@ -2940,6 +2944,10 @@ function execExt(cmd) {
     if (!M.interceptedReq) return out('[Forward] 가로챈 요청이 없습니다.\nintercept on 후 curl 로 로그인 요청을 보내세요.', 'w');
     forwardReq();
   }
+  else if (c === 'zap') {
+    out(`OWASP ZAP 2.17.1 by Checkmarx\n──────────────────────────────\n[*] Main Proxy: 127.0.0.1:8080\n[*] ZAP GUI를 열었습니다.` + edu('\n\n💡 OWASP ZAP = 오픈소스 웹 취약점 스캐너\n   Quick Start에서 URL을 입력하고 Attack을 누르면\n   Spider(크롤링) + Active Scan(취약점 탐지)이 자동 실행돼요.\n   🗡️ 공격: 웹 앱의 알려진 취약점(XSS, SQLi, CSRF 등)을 자동 탐지\n   🛡️ 방어: 보안 헤더 설정, 입력값 검증, WAF 도입'), 'g');
+    openWin('winZap'); renderZap();
+  }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
@@ -3258,7 +3266,7 @@ const HOLD_MS = 600;
 function startBlue(m) {
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   M.iocs = []; M.corrBonus = false;
-  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true;
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openZap').hidden = true;
   if (m.sol && m.sol.pivot) {
     M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
   } else { M.net = null; byId('openNet').hidden = true; }
@@ -3650,7 +3658,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -3704,13 +3712,14 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
 byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.blip(); if (w.hidden) { openWin('winNet'); if (M && M.net) { renderNet(M.net); updateNet(); } } else { w.hidden = true; syncDock(); } });
 byId('openBurp').addEventListener('click', () => { const w = byId('winBurp'); SFX.blip(); if (w.hidden) { openWin('winBurp'); renderBurp(); } else { w.hidden = true; syncDock(); } });
 byId('openShark').addEventListener('click', () => { const w = byId('winShark'); SFX.blip(); if (w.hidden) { openWin('winShark'); renderShark(); } else { w.hidden = true; syncDock(); } });
+byId('openZap').addEventListener('click', () => { const w = byId('winZap'); SFX.blip(); if (w.hidden) { openWin('winZap'); renderZap(); } else { w.hidden = true; syncDock(); } });
 
 /* ── BurpSuite GUI ── */
 byId('burpTabs').addEventListener('click', e => {
@@ -3837,6 +3846,272 @@ byId('sharkList').addEventListener('click', e => {
       `Info: ${esc(pkt.info)}`;
   }
 });
+
+/* ── OWASP ZAP GUI ── */
+byId('zapTabs').addEventListener('click', e => {
+  const zt = e.target.dataset.zt; if (!zt) return;
+  byId('zapTabs').querySelectorAll('.ztab').forEach(b => b.classList.toggle('on', b.dataset.zt === zt));
+  byId('zapScan').hidden = zt !== 'scan'; byId('zapAlerts').hidden = zt !== 'alerts'; byId('zapHistory').hidden = zt !== 'history'; byId('zapSpider').hidden = zt !== 'spider'; byId('zapAscan').hidden = zt !== 'ascan';
+});
+byId('zapAttack').addEventListener('click', () => { if (!M || M.zapScanning) return; zapScan(); });
+byId('zapStop').addEventListener('click', () => { if (!M || !M.zapScanning) return; M.zapScanning = false; byId('zapAttack').disabled = false; byId('zapStop').disabled = true; byId('zapPval').textContent = 'Stopped'; tprint('[ZAP] 스캔 중단됨', 'w'); });
+
+function zapScan() {
+  if (!M) return;
+  const urlInput = byId('zapUrl').value.trim() || 'http://ubuntu-arena';
+  if (urlInput !== 'http://ubuntu-arena' && urlInput !== 'http://' + M.targetIP && urlInput !== 'ubuntu-arena' && urlInput !== M.targetIP) {
+    tprint(`[ZAP] ${urlInput}: 대상에 연결할 수 없습니다`, 'e'); return;
+  }
+  M.zapScanning = true; M.zapDone = false;
+  M.zapAlerts = []; M.zapHistory = []; M.zapSites = [];
+  byId('zapAttack').disabled = true; byId('zapStop').disabled = false;
+  byId('zapFill').style.width = '0%'; byId('zapPval').textContent = 'Spider...';
+  tprint(`[ZAP] Spidering http://ubuntu-arena ...`, 'g');
+
+  const baseAlerts = [
+    { name: 'X-Frame-Options Header Not Set', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 1021, wasc: 15, desc: 'X-Frame-Options 헤더가 설정되지 않아 클릭재킹(Clickjacking) 공격에 취약합니다.' },
+    { name: 'Missing Anti-clickjacking Header', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 1021, wasc: 15, desc: '클릭재킹 방지 헤더가 누락되어 iframe을 통한 UI 조작이 가능합니다.' },
+    { name: 'Server Leaks Version via Server HTTP Response Header', risk: 'low', confidence: 'High', url: 'http://ubuntu-arena/', cwe: 200, wasc: 13, desc: 'Server 응답 헤더에서 Apache/2.4.52 버전 정보가 노출되어 있습니다.' },
+    { name: 'X-Content-Type-Options Header Missing', risk: 'low', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 693, wasc: 15, desc: 'X-Content-Type-Options: nosniff 헤더가 없어 MIME 스니핑 공격이 가능합니다.' },
+    { name: 'Cookie No HttpOnly Flag', risk: 'low', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 1004, wasc: 13, desc: 'Set-Cookie에 HttpOnly 플래그가 없어 JavaScript로 쿠키에 접근할 수 있습니다.' },
+    { name: 'Information Disclosure - Debug Error Messages', risk: 'info', confidence: 'Medium', url: 'http://ubuntu-arena/error', cwe: 200, wasc: 13, desc: '디버그 에러 메시지가 노출되어 내부 구조 정보가 유출됩니다.' },
+  ];
+  const pathAlerts = {
+    web_vuln: [
+      { name: 'Application Error Disclosure', risk: 'high', confidence: 'Medium', url: 'http://ubuntu-arena/.env', cwe: 200, wasc: 13, desc: '환경 설정 파일(.env)이 외부에 노출되어 DB 비밀번호 등 민감 정보가 유출됩니다.' },
+      { name: 'Directory Browsing (Systemic)', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/icons/', cwe: 548, wasc: 48, desc: '디렉터리 인덱싱이 활성화되어 파일 목록이 노출됩니다.' },
+    ],
+    dir_enum: [
+      { name: 'Backup File Disclosure', risk: 'high', confidence: 'Medium', url: 'http://ubuntu-arena/backup/credentials.txt', cwe: 530, wasc: 34, desc: '백업 디렉터리에 자격증명 파일이 노출되어 있습니다.' },
+      { name: 'Hidden File Found', risk: 'med', confidence: 'High', url: 'http://ubuntu-arena/.git/config', cwe: 538, wasc: 13, desc: 'Git 설정 파일이 웹 루트에 노출되어 소스 코드 유출이 가능합니다.' },
+    ],
+    sqli_login: [
+      { name: 'SQL Injection', risk: 'high', confidence: 'High', url: 'http://ubuntu-arena/login', cwe: 89, wasc: 19, desc: '로그인 폼의 username 파라미터에 SQL Injection 취약점이 존재합니다.' },
+    ],
+    sqli_union: [
+      { name: 'SQL Injection (UNION)', risk: 'high', confidence: 'High', url: 'http://ubuntu-arena/search?q=', cwe: 89, wasc: 19, desc: '검색 파라미터에 UNION 기반 SQL Injection 취약점이 존재합니다.' },
+    ],
+    cookie_hijack: [
+      { name: 'Cookie without SameSite Attribute', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 1275, wasc: 13, desc: 'SameSite 속성 없이 쿠키가 설정되어 CSRF 공격에 취약합니다.' },
+      { name: 'Absence of Anti-CSRF Tokens', risk: 'low', confidence: 'Low', url: 'http://ubuntu-arena/login', cwe: 352, wasc: 9, desc: 'CSRF 토큰이 없어 크로스사이트 요청 위조가 가능합니다.' },
+    ],
+    web_login_enum: [
+      { name: 'Weak Authentication Method', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 287, wasc: 1, desc: '사용자 열거가 가능한 인증 메커니즘이 발견되었습니다.' },
+    ],
+  };
+  const extra = pathAlerts[M.attackPath] || [];
+  const allAlerts = [...extra, ...baseAlerts];
+  const spiderPages = ['/', '/login', '/about', '/icons/', '/robots.txt', '/sitemap.xml'];
+  if (M.attackPath === 'web_vuln') spiderPages.push('/.env', '/config');
+  if (M.attackPath === 'dir_enum') spiderPages.push('/backup/', '/backup/credentials.txt', '/.git/');
+
+  let step = 0; const totalSteps = spiderPages.length + allAlerts.length;
+  function tick() {
+    if (!M || !M.zapScanning) return;
+    if (step < spiderPages.length) {
+      const pg = spiderPages[step];
+      M.zapSites.push(pg);
+      M.zapHistory.push({ method: 'GET', url: 'http://ubuntu-arena' + pg, code: pg.includes('error') ? 404 : 200, rtt: Math.floor(Math.random() * 80) + 5, alert: '' });
+      addSharkPacket('HTTP', '10.66.0.9', M.targetIP, `GET ${pg} HTTP/1.1`);
+      byId('zapPval').textContent = `Spider... ${pg}`;
+    } else {
+      const ai = step - spiderPages.length;
+      if (ai === 0) { byId('zapPval').textContent = 'Active Scan...'; tprint('[ZAP] Active Scan 시작...', 'g'); }
+      if (ai < allAlerts.length) {
+        M.zapAlerts.push(allAlerts[ai]);
+        const a = allAlerts[ai];
+        M.zapHistory.push({ method: 'GET', url: a.url, code: 200, rtt: Math.floor(Math.random() * 120) + 10, alert: a.risk });
+      }
+    }
+    step++;
+    const pct = Math.min(100, Math.round(step / totalSteps * 100));
+    byId('zapFill').style.width = pct + '%';
+    renderZap();
+    if (step >= totalSteps) {
+      M.zapScanning = false; M.zapDone = true;
+      byId('zapAttack').disabled = false; byId('zapStop').disabled = true;
+      byId('zapPval').textContent = 'Complete';
+      tprint(`[ZAP] 스캔 완료 — ${M.zapAlerts.length}개 취약점 발견` + edu('\n\n💡 Alerts 탭에서 발견된 취약점을 확인하세요.\n   High(빨강)가 가장 위험한 취약점이에요.\n   각 항목의 CWE/WASC ID로 상세 정보를 찾을 수 있어요.'), 'g');
+      flashDock('openZap');
+      return;
+    }
+    setTimeout(tick, 300 + Math.random() * 400);
+  }
+  setTimeout(tick, 500);
+}
+
+function renderZap() {
+  if (!M) return;
+  const tree = byId('zapTree');
+  if (M.zapSites.length) {
+    tree.innerHTML = `<div class="zt-node zt-ctx">▼ Contexts</div><div class="zt-node" style="padding-left:14px">📋 Default Context</div><div class="zt-node zt-ctx" style="margin-top:4px">▼ Sites</div>` +
+      M.zapSites.map(s => `<div class="zt-node zt-site" style="padding-left:14px">📄 ${esc(s)}</div>`).join('');
+  } else {
+    tree.innerHTML = '<span class="zt-empty">스캔 후 사이트 트리가 표시됩니다</span>';
+  }
+  const counts = { high: 0, med: 0, low: 0, info: 0 };
+  (M.zapAlerts || []).forEach(a => counts[a.risk]++);
+  byId('zsHigh').textContent = counts.high;
+  byId('zsMed').textContent = counts.med;
+  byId('zsLow').textContent = counts.low;
+  byId('zsInfo').textContent = counts.info;
+  const riskLabel = { high: 'High', med: 'Medium', low: 'Low', info: 'Informational' };
+  byId('zapAlist').innerHTML = (M.zapAlerts || []).map((a, i) =>
+    `<div class="zap-arow" data-ai="${i}"><div class="zap-aflag ${a.risk}"></div><div class="zap-aname">${esc(a.name)}</div><div class="zap-acount">${riskLabel[a.risk]}</div></div>`
+  ).join('') || '<div style="padding:12px;color:#999;font-size:12px">스캔을 실행하면 취약점이 여기에 표시됩니다</div>';
+  const hbody = byId('zapHBody');
+  const alertCls = r => r === 'high' ? 'style="color:#e8553f;font-weight:700"' : r === 'med' ? 'style="color:#f2a033"' : r === 'low' ? 'style="color:#e8d13f"' : '';
+  hbody.innerHTML = (M.zapHistory || []).map((h, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(h.method)}</td><td>${esc(h.url)}</td><td>${h.code}</td><td>${h.rtt}ms</td><td ${alertCls(h.alert)}>${h.alert ? '⚠' : ''}</td></tr>`
+  ).join('') || '<tr><td colspan="6" style="color:#999;text-align:center;padding:12px">기록 없음</td></tr>';
+}
+byId('zapAlist').addEventListener('click', e => {
+  const row = e.target.closest('.zap-arow'); if (!row || !M) return;
+  byId('zapAlist').querySelectorAll('.zap-arow').forEach(r => r.classList.remove('sel'));
+  row.classList.add('sel');
+  const ai = +row.dataset.ai, a = (M.zapAlerts || [])[ai];
+  if (a) {
+    const riskLabel = { high: 'High', med: 'Medium', low: 'Low', info: 'Informational' };
+    const riskColor = { high: '#e8553f', med: '#f2a033', low: '#e8d13f', info: '#4fb3e8' };
+    byId('zapAdetail').innerHTML =
+      `<b>${esc(a.name)}</b>\n` +
+      `URL:         ${esc(a.url)}\n` +
+      `Risk:        <span style="color:${riskColor[a.risk]};font-weight:700">${riskLabel[a.risk]}</span>\n` +
+      `Confidence:  ${a.confidence}\n` +
+      `CWE ID:      ${a.cwe}\n` +
+      `WASC ID:     ${a.wasc}\n\n` +
+      `<b>Description:</b>\n${esc(a.desc)}`;
+  }
+});
+
+/* ── ZAP Tools 메뉴 ── */
+byId('zapToolsMenu').addEventListener('click', e => { e.stopPropagation(); byId('zapToolsDrop').classList.toggle('open'); });
+document.addEventListener('click', () => { const d = document.getElementById('zapToolsDrop'); if (d) d.classList.remove('open'); });
+function zapSwitchTab(zt) {
+  byId('zapTabs').querySelectorAll('.ztab').forEach(b => b.classList.toggle('on', b.dataset.zt === zt));
+  byId('zapScan').hidden = zt !== 'scan'; byId('zapAlerts').hidden = zt !== 'alerts'; byId('zapHistory').hidden = zt !== 'history'; byId('zapSpider').hidden = zt !== 'spider'; byId('zapAscan').hidden = zt !== 'ascan';
+}
+byId('zapToolsDrop').addEventListener('click', e => {
+  const opt = e.target.closest('.zm-opt'); if (!opt || !M) return;
+  e.stopPropagation(); byId('zapToolsDrop').classList.remove('open');
+  if (opt.dataset.tool === 'spider') { byId('zapSpiderTab').hidden = false; zapSwitchTab('spider'); }
+  else if (opt.dataset.tool === 'activescan') { byId('zapAscanTab').hidden = false; zapSwitchTab('ascan'); }
+});
+
+/* ── ZAP Spider (Tools → Spider) ── */
+function zapValidateUrl(val) {
+  const u = val.trim() || 'http://ubuntu-arena';
+  if (M && (u === 'http://ubuntu-arena' || u === 'http://' + M.targetIP || u === 'ubuntu-arena' || u === M.targetIP)) return true;
+  tprint(`[ZAP] ${u}: 대상에 연결할 수 없습니다`, 'e'); return false;
+}
+byId('zapSpiderStart').addEventListener('click', () => { if (!M || M.zapSpiderRunning) return; zapSpider(); });
+byId('zapSpiderStop').addEventListener('click', () => { if (!M || !M.zapSpiderRunning) return; M.zapSpiderRunning = false; byId('zapSpiderStart').disabled = false; byId('zapSpiderStop').disabled = true; byId('zapSpPval').textContent = 'Stopped'; tprint('[ZAP Spider] 중단됨', 'w'); });
+function zapSpider() {
+  if (!M || !zapValidateUrl(byId('zapSpiderUrl').value)) return;
+  M.zapSpiderRunning = true; M.zapSpiderDone = false;
+  M.zapSites = []; M.zapHistory = [];
+  byId('zapSpiderStart').disabled = true; byId('zapSpiderStop').disabled = false;
+  byId('zapSpFill').style.width = '0%'; byId('zapSpPval').textContent = 'Crawling...';
+  byId('zapSpBody').innerHTML = '';
+  tprint('[ZAP Spider] Spidering http://ubuntu-arena ...', 'g');
+  const pages = ['/', '/login', '/about', '/icons/', '/robots.txt', '/sitemap.xml', '/index.html', '/css/', '/js/'];
+  if (M.attackPath === 'web_vuln') pages.push('/.env', '/config', '/error');
+  if (M.attackPath === 'dir_enum') pages.push('/backup/', '/backup/credentials.txt', '/.git/', '/.git/config');
+  if (M.attackPath === 'sqli_login' || M.attackPath === 'sqli_union') pages.push('/search', '/admin', '/dashboard');
+  if (M.attackPath === 'cookie_hijack') pages.push('/profile', '/settings', '/api/session');
+  if (M.attackPath === 'web_login_enum') pages.push('/register', '/forgot-password', '/api/users');
+  let step = 0;
+  function tick() {
+    if (!M || !M.zapSpiderRunning) return;
+    if (step < pages.length) {
+      const pg = pages[step], code = pg.includes('error') ? 404 : 200;
+      M.zapSites.push(pg);
+      M.zapHistory.push({ method: 'GET', url: 'http://ubuntu-arena' + pg, code, rtt: Math.floor(Math.random() * 80) + 5, alert: '' });
+      addSharkPacket('HTTP', '10.66.0.9', M.targetIP, `GET ${pg} HTTP/1.1`);
+      byId('zapSpBody').innerHTML += `<tr><td>http://ubuntu-arena${esc(pg)}</td><td>GET</td><td>${code}</td><td>${code === 200 ? 'OK' : 'Not Found'}</td></tr>`;
+      byId('zapSpPval').textContent = `Crawling... ${pg}`;
+      byId('zapSpFill').style.width = Math.round((step + 1) / pages.length * 100) + '%';
+    }
+    step++; renderZap();
+    if (step >= pages.length) {
+      M.zapSpiderRunning = false; M.zapSpiderDone = true;
+      byId('zapSpiderStart').disabled = false; byId('zapSpiderStop').disabled = true; byId('zapSpPval').textContent = 'Complete';
+      tprint(`[ZAP Spider] 완료 — ${M.zapSites.length}개 URL 발견` + edu('\n\n💡 Spider가 사이트를 크롤링해서 URL을 수집했어요.\n   Sites 트리에서 발견된 페이지를 확인하세요.\n   이제 Tools → Active Scan으로 취약점 스캔을 시작할 수 있어요.'), 'g');
+      flashDock('openZap'); return;
+    }
+    setTimeout(tick, 200 + Math.random() * 300);
+  }
+  setTimeout(tick, 400);
+}
+
+/* ── ZAP Active Scan (Tools → Active Scan) ── */
+byId('zapAscanStart').addEventListener('click', () => { if (!M || M.zapAscanRunning) return; zapActiveScan(); });
+byId('zapAscanStop').addEventListener('click', () => { if (!M || !M.zapAscanRunning) return; M.zapAscanRunning = false; byId('zapAscanStart').disabled = false; byId('zapAscanStop').disabled = true; byId('zapAsPval').textContent = 'Stopped'; tprint('[ZAP Active Scan] 중단됨', 'w'); });
+function zapActiveScan() {
+  if (!M || !zapValidateUrl(byId('zapAscanUrl').value)) return;
+  if (!M.zapSites || M.zapSites.length === 0) {
+    M.zapSites = ['/', '/login', '/about', '/icons/', '/robots.txt'];
+    if (M.attackPath === 'web_vuln') M.zapSites.push('/.env', '/config');
+    if (M.attackPath === 'dir_enum') M.zapSites.push('/backup/', '/.git/');
+    if (M.attackPath === 'sqli_login' || M.attackPath === 'sqli_union') M.zapSites.push('/search', '/admin');
+  }
+  M.zapAscanRunning = true; M.zapAscanDone = false; M.zapAlerts = [];
+  byId('zapAscanStart').disabled = true; byId('zapAscanStop').disabled = false;
+  byId('zapAsFill').style.width = '0%'; byId('zapAsPval').textContent = 'Scanning...';
+  byId('zapAsBody').innerHTML = '';
+  tprint('[ZAP Active Scan] Scanning http://ubuntu-arena ...', 'g');
+  const baseAlerts = [
+    { name: 'X-Frame-Options Header Not Set', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 1021, wasc: 15, desc: 'X-Frame-Options 헤더가 설정되지 않아 클릭재킹(Clickjacking) 공격에 취약합니다.' },
+    { name: 'Missing Anti-clickjacking Header', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 1021, wasc: 15, desc: '클릭재킹 방지 헤더가 누락되어 iframe을 통한 UI 조작이 가능합니다.' },
+    { name: 'Server Leaks Version via Server HTTP Response Header', risk: 'low', confidence: 'High', url: 'http://ubuntu-arena/', cwe: 200, wasc: 13, desc: 'Server 응답 헤더에서 Apache/2.4.52 버전 정보가 노출되어 있습니다.' },
+    { name: 'X-Content-Type-Options Header Missing', risk: 'low', confidence: 'Medium', url: 'http://ubuntu-arena/', cwe: 693, wasc: 15, desc: 'X-Content-Type-Options: nosniff 헤더가 없어 MIME 스니핑 공격이 가능합니다.' },
+    { name: 'Cookie No HttpOnly Flag', risk: 'low', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 1004, wasc: 13, desc: 'Set-Cookie에 HttpOnly 플래그가 없어 JavaScript로 쿠키에 접근할 수 있습니다.' },
+    { name: 'Information Disclosure - Debug Error Messages', risk: 'info', confidence: 'Medium', url: 'http://ubuntu-arena/error', cwe: 200, wasc: 13, desc: '디버그 에러 메시지가 노출되어 내부 구조 정보가 유출됩니다.' },
+  ];
+  const pathAlerts = {
+    web_vuln: [{ name: 'Application Error Disclosure', risk: 'high', confidence: 'Medium', url: 'http://ubuntu-arena/.env', cwe: 200, wasc: 13, desc: '환경 설정 파일(.env)이 외부에 노출되어 DB 비밀번호 등 민감 정보가 유출됩니다.' }, { name: 'Directory Browsing (Systemic)', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/icons/', cwe: 548, wasc: 48, desc: '디렉터리 인덱싱이 활성화되어 파일 목록이 노출됩니다.' }],
+    dir_enum: [{ name: 'Backup File Disclosure', risk: 'high', confidence: 'Medium', url: 'http://ubuntu-arena/backup/credentials.txt', cwe: 530, wasc: 34, desc: '백업 디렉터리에 자격증명 파일이 노출되어 있습니다.' }, { name: 'Hidden File Found', risk: 'med', confidence: 'High', url: 'http://ubuntu-arena/.git/config', cwe: 538, wasc: 13, desc: 'Git 설정 파일이 웹 루트에 노출되어 소스 코드 유출이 가능합니다.' }],
+    sqli_login: [{ name: 'SQL Injection', risk: 'high', confidence: 'High', url: 'http://ubuntu-arena/login', cwe: 89, wasc: 19, desc: '로그인 폼의 username 파라미터에 SQL Injection 취약점이 존재합니다.' }],
+    sqli_union: [{ name: 'SQL Injection (UNION)', risk: 'high', confidence: 'High', url: 'http://ubuntu-arena/search?q=', cwe: 89, wasc: 19, desc: '검색 파라미터에 UNION 기반 SQL Injection 취약점이 존재합니다.' }],
+    cookie_hijack: [{ name: 'Cookie without SameSite Attribute', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 1275, wasc: 13, desc: 'SameSite 속성 없이 쿠키가 설정되어 CSRF 공격에 취약합니다.' }, { name: 'Absence of Anti-CSRF Tokens', risk: 'low', confidence: 'Low', url: 'http://ubuntu-arena/login', cwe: 352, wasc: 9, desc: 'CSRF 토큰이 없어 크로스사이트 요청 위조가 가능합니다.' }],
+    web_login_enum: [{ name: 'Weak Authentication Method', risk: 'med', confidence: 'Medium', url: 'http://ubuntu-arena/login', cwe: 287, wasc: 1, desc: '사용자 열거가 가능한 인증 메커니즘이 발견되었습니다.' }],
+  };
+  const extra = pathAlerts[M.attackPath] || [];
+  const allAlerts = [...extra, ...baseAlerts];
+  const attacks = ['SQL Injection', 'Cross Site Scripting (Reflected)', 'Path Traversal', 'Remote File Inclusion', 'Server Side Include', 'Parameter Tampering', 'CRLF Injection', 'External Redirect'];
+  const scanUrls = M.zapSites.slice();
+  const totalSteps = scanUrls.length + allAlerts.length;
+  let step = 0;
+  function tick() {
+    if (!M || !M.zapAscanRunning) return;
+    if (step < scanUrls.length) {
+      const url = scanUrls[step], atk = attacks[step % attacks.length];
+      byId('zapAsBody').innerHTML += `<tr><td>http://ubuntu-arena${esc(url)}</td><td>${atk}</td><td style="color:var(--ok)">Complete</td><td>-</td></tr>`;
+      byId('zapAsPval').textContent = `Scanning http://ubuntu-arena${url}...`;
+      M.zapHistory.push({ method: 'GET', url: 'http://ubuntu-arena' + url, code: 200, rtt: Math.floor(Math.random() * 120) + 10, alert: '' });
+      addSharkPacket('HTTP', '10.66.0.9', M.targetIP, `GET ${url}?test=${atk.replace(/\s/g, '').substring(0, 6)} HTTP/1.1`);
+    } else {
+      const ai = step - scanUrls.length;
+      if (ai < allAlerts.length) {
+        const a = allAlerts[ai];
+        M.zapAlerts.push(a);
+        M.zapHistory.push({ method: 'GET', url: a.url, code: 200, rtt: Math.floor(Math.random() * 120) + 10, alert: a.risk });
+        byId('zapAsBody').innerHTML += `<tr><td>${esc(a.url)}</td><td>-</td><td style="color:#e8553f;font-weight:700">Found</td><td><span class="zap-aflag ${a.risk}" style="display:inline-block;width:8px;height:8px;vertical-align:middle;margin-right:4px"></span>${esc(a.name.length > 35 ? a.name.substring(0, 32) + '...' : a.name)}</td></tr>`;
+      }
+    }
+    step++;
+    byId('zapAsFill').style.width = Math.min(100, Math.round(step / totalSteps * 100)) + '%';
+    renderZap();
+    if (step >= totalSteps) {
+      M.zapAscanRunning = false; M.zapAscanDone = true;
+      byId('zapAscanStart').disabled = false; byId('zapAscanStop').disabled = true; byId('zapAsPval').textContent = 'Complete';
+      tprint(`[ZAP Active Scan] 완료 — ${M.zapAlerts.length}개 취약점 발견` + edu('\n\n💡 Active Scan이 각 URL에 공격 패턴을 보내 취약점을 찾았어요.\n   Alerts 탭에서 발견된 취약점의 상세 정보를 확인하세요.\n   High(빨강)가 가장 위험한 취약점이에요.\n   각 항목의 CWE/WASC ID로 상세 정보를 찾을 수 있어요.'), 'g');
+      flashDock('openZap'); return;
+    }
+    setTimeout(tick, 250 + Math.random() * 350);
+  }
+  setTimeout(tick, 400);
+}
 
 /* ───────── 전리품 ───────── */
 function renderTrophy() {
