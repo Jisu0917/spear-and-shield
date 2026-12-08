@@ -90,6 +90,14 @@ const CODEX = {
   burpsuite: { nm: 'BurpSuite (HTTP 프록시)', c: 'PortSwigger사의 웹 보안 테스트 도구. 브라우저와 서버 사이에 프록시로 끼어들어 HTTP 요청·응답을 가로채고 수정할 수 있다. Intercept 탭에서 요청을 멈추고, Repeater로 반복 전송, Decoder로 인코딩 변환. 쿠키·헤더·파라미터를 실시간 조작해 인증 우회·권한 상승을 테스트한다. 방어: HTTPS 강제, 서버 측 세션 검증, Secure/HttpOnly 쿠키.' },
   cookietamper: { nm: '쿠키 변조 (Cookie Tampering)', c: 'HTTP 쿠키는 클라이언트에 저장되므로 프록시나 개발자 도구로 쉽게 수정할 수 있다. role=user를 role=admin으로 바꾸면 서버가 검증하지 않을 경우 권한이 상승한다. JWT 서명 없는 쿠키, 평문 role 필드가 대표적 취약점. 방어: 서버 측 세션 저장, 쿠키 서명(HMAC), HttpOnly+Secure 플래그, 역할은 DB에서 조회.' },
   httpintercept: { nm: 'HTTP 가로채기 (Interception)', c: '프록시 도구(BurpSuite, mitmproxy)가 클라이언트와 서버 사이에서 HTTP 트래픽을 가로채는 기법. TLS가 없으면 평문 쿠키·자격증명이 그대로 보인다. HSTS가 없으면 SSL Stripping으로 HTTPS도 우회 가능. 방어: HSTS, Certificate Pinning, 프록시 탐지.' },
+  ssrf: { nm: 'SSRF (Server-Side Request Forgery)', c: '서버가 사용자 입력 URL을 검증 없이 요청하면 내부 네트워크(127.0.0.1, 169.254.169.254 등)에 접근할 수 있다. 클라우드 메타데이터·내부 관리 패널·DB가 노출된다. 방어: URL 화이트리스트, 내부 IP 대역 차단, DNS 리바인딩 방지.' },
+  lfi: { nm: 'LFI (Local File Inclusion)', c: '웹 앱이 파일 경로를 사용자 입력에서 받아 include/require하면 ../../etc/passwd 같은 경로 순회로 서버 파일을 읽을 수 있다. 로그 포이즈닝(access.log에 PHP 주입)으로 RCE까지 가능. 방어: 파일 경로 화이트리스트, realpath() 검증, open_basedir.' },
+  jwtweakness: { nm: 'JWT 조작 (Weak Secret)', c: 'JWT 서명에 약한 비밀키(secret, password123 등)를 쓰면 brute-force로 키를 알아내 토큰을 위조할 수 있다. alg:none 공격은 서명 검증 자체를 건너뛴다. 방어: 강한 비밀키(256비트+), RS256 비대칭 서명, alg 헤더 검증.' },
+  dnstransfer: { nm: 'DNS Zone Transfer (AXFR)', c: 'DNS 서버가 zone transfer를 제한하지 않으면 dig axfr로 전체 도메인 레코드를 덤프할 수 있다. 내부 호스트명, 숨겨진 서비스, 관리자 패널이 드러난다. 방어: zone transfer를 세컨더리 DNS에만 허용, TSIG 인증.' },
+  capabuse: { nm: 'Linux Capabilities 악용', c: 'setuid 대신 세분화된 capabilities(cap_setuid, cap_dac_override 등)가 바이너리에 설정되어 있으면 root 없이도 특정 권한 작업이 가능하다. python3에 cap_setuid가 걸리면 os.setuid(0)으로 root가 된다. 방어: 불필요한 capability 제거, getcap 정기 감사.' },
+  pathhijack: { nm: 'PATH 하이재킹', c: 'root cron이나 SUID 프로그램이 절대 경로 없이 명령을 호출하면(예: service restart), PATH 앞에 쓰기 가능한 디렉터리가 있을 때 같은 이름의 악성 스크립트를 심어 root로 실행시킬 수 있다. 방어: 스크립트에 절대 경로 사용, PATH 고정, secure_path.' },
+  passwdwrite: { nm: '/etc/passwd 쓰기 가능', c: '/etc/passwd가 세계 쓰기 가능(o+w)이면 UID 0인 사용자를 추가해 root 접근을 얻을 수 있다. openssl passwd로 해시를 만들어 넣으면 su로 전환 가능. 방어: /etc/passwd 권한 644(소유자 root), 무결성 모니터링, chattr +i.' },
+  kernelexploit: { nm: '커널 익스플로잇', c: '취약한 커널 버전에서 DirtyPipe(CVE-2022-0847), DirtyCow(CVE-2016-5195) 같은 로컬 권한 상승 취약점을 악용해 root를 얻는다. 커널 취약점은 모든 프로세스에 영향을 미치므로 가장 강력하다. 방어: 커널 최신 패치, 라이브패치(livepatch) 적용, seccomp 필터링.' },
   tshark: { nm: 'tshark (터미널 Wireshark)', c: 'Wireshark의 CLI 버전. GUI 없이 터미널에서 패킷을 캡처·분석한다. 디스플레이 필터(-Y)로 http.cookie, ftp.response.arg 등 특정 프로토콜 필드를 정밀 추출할 수 있다. pcap 파일도 읽을 수 있어(-r) tcpdump 캡처 → tshark 분석 워크플로에 적합. 방어: 평문 프로토콜 폐기, TLS 전환.' },
   wireshark: { nm: 'Wireshark (패킷 분석기)', c: '세계에서 가장 많이 쓰이는 오픈소스 네트워크 프로토콜 분석기. Gerald Combs가 1998년 Ethereal로 시작. L2~L7 패킷을 캡처·디코딩하며, 디스플레이 필터(ip.addr, tcp.flags, http.request.method)로 수천 개의 프로토콜을 정밀 분석한다. 수동(passive) 도구라 IDS에 탐지되지 않는다. 방어: 평문 프로토콜 폐기, TLS 전환, 네트워크 세그멘테이션.' },
   owaspzap: { nm: 'OWASP ZAP (웹 취약점 스캐너)', c: 'OWASP에서 관리하던 오픈소스 웹 애플리케이션 보안 스캐너(현재 Checkmarx). Spider로 사이트를 크롤링하고, Active Scan으로 XSS·SQLi·CSRF·보안 헤더 누락 등 알려진 취약점을 자동 탐지한다. 패시브 스캔은 프록시 통과 트래픽에서 취약점을 감지하고, 능동 스캔은 직접 공격 패턴을 전송한다. Alerts에 High/Medium/Low/Info 등급으로 결과를 분류하며 CWE·WASC ID로 표준화된 취약점 정보를 제공한다. 방어: 보안 헤더 설정(CSP, HSTS, X-Frame-Options), 입력값 검증, WAF 도입, 정기적 취약점 스캔.' },
@@ -134,6 +142,14 @@ const ATTACK = {
   webenum:    { id: 'T1087.001', nm: '웹 응답 차이 열거',          ds: '로그인 실패 메시지 차이("사용자 없음" vs "비밀번호 틀림")로 유효 계정을 식별한다. 방어: 에러 메시지 통일, 속도 제한.' },
   cookiehijack:{ id: 'T1557',    nm: '쿠키 가로채기 (MitM)',       ds: 'HTTP 프록시(BurpSuite)로 요청을 가로채 Set-Cookie를 변조, role=admin으로 권한을 상승한다. 방어: Secure/HttpOnly 쿠키, HTTPS 전환, 세션 무결성 검증.' },
   cookiesteal: { id: 'T1539',    nm: '웹 세션 쿠키 탈취',          ds: '프록시·XSS·스니핑으로 세션 쿠키를 훔쳐 피해자의 인증 세션을 재사용한다. 방어: HttpOnly, SameSite, 짧은 만료, IP 바인딩.' },
+  ssrfaccess:  { id: 'T1190',    nm: 'SSRF 내부 접근',              ds: '서버가 사용자 URL을 검증 없이 요청하여 내부 네트워크·메타데이터에 접근한다. 방어: URL 화이트리스트, 내부 IP 차단.' },
+  lfiread:     { id: 'T1005',    nm: 'LFI 파일 읽기',               ds: '경로 순회(../../)로 서버의 /etc/passwd·로그·설정 파일을 읽는다. 방어: 입력 검증, open_basedir.' },
+  jwtforge:    { id: 'T1134.001', nm: 'JWT 토큰 위조',              ds: '약한 서명 키를 크랙하거나 alg:none 공격으로 관리자 토큰을 위조한다. 방어: 강한 비밀키, RS256.' },
+  dnsrecon:    { id: 'T1596.001', nm: 'DNS Zone Transfer',          ds: 'AXFR 쿼리로 전체 DNS 레코드를 덤프해 내부 호스트를 열거한다. 방어: zone transfer 제한, TSIG 인증.' },
+  capexploit:  { id: 'T1548.001', nm: 'Capability 악용',            ds: 'cap_setuid 등이 설정된 바이너리로 UID를 root로 변경한다. 방어: 불필요한 capability 제거, getcap 감사.' },
+  pathhijack:  { id: 'T1574.007', nm: 'PATH 하이재킹',              ds: 'root 프로세스가 상대 경로로 호출하는 명령을 가로채 root 코드를 실행한다. 방어: 절대 경로 사용, secure_path.' },
+  passwdmod:   { id: 'T1136.001', nm: '/etc/passwd 조작',           ds: '쓰기 가능한 passwd에 UID 0 사용자를 추가해 root를 얻는다. 방어: 파일 권한 644, chattr +i.' },
+  kernelpwn:   { id: 'T1068',    nm: '커널 취약점 악용',            ds: 'DirtyPipe/DirtyCow 같은 로컬 권한 상승 CVE로 커널 수준에서 root를 획득한다. 방어: 커널 최신 패치, seccomp.' },
 };
 const KC_EXT = {
   web_recon: { nm: '🌐 사용자 열거', steps: ['nmap → SMTP(25), finger(79), HTTP(80) 발견', 'SMTP VRFY / WP REST API / finger → 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'enum', 'initacc'], def: ['SMTP VRFY 비활성화 (disable_vrfy_command=yes)', 'WP REST API 사용자 엔드포인트 접근 제한', 'finger 서비스 비활성화 (79/tcp 차단)', '불필요 포트 방화벽 차단'] },
@@ -150,6 +166,10 @@ const KC_EXT = {
   ldap_enum: { nm: '📒 LDAP 사용자 열거', steps: ['nmap → LDAP(389/tcp) 발견', 'ldapsearch -x → Anonymous Bind으로 사용자 열거', '유효 계정 확보 → SSH 로그인'], atk: ['recon', 'ldapenum', 'initacc'], def: ['LDAP Anonymous Bind 비활성화', 'LDAP ACL — 인증된 사용자만 검색 허용', '389/tcp 방화벽으로 내부망만 허용', 'LDAP 접근 로그 모니터링'] },
   web_login_enum: { nm: '🔍 웹 로그인 열거', steps: ['nmap → 웹(80) 발견', '로그인 폼에 존재/비존재 사용자 시도', '에러 메시지 차이로 유효 계정 식별', 'hydra → SSH 로그인'], atk: ['recon', 'webenum', 'valid'], def: ['로그인 에러 메시지 통일 ("인증 실패")', '로그인 시도 속도 제한 (rate-limit)', 'CAPTCHA 적용', '로그인 실패 로그 모니터링'] },
   cookie_hijack: { nm: '🍪 쿠키 변조 (BurpSuite)', steps: ['nmap → 웹(80)+프록시(8080) 발견', 'curl → 로그인 폼 확인', 'burpsuite → 프록시 가로채기 시작', 'intercept on → 로그인 요청 가로채기', 'Set-Cookie에서 role=user 확인', 'cookie set role=admin → 쿠키 변조', 'forward → 관리자 패널 접근', 'SSH 자격증명 획득 → SSH 접속'], atk: ['recon', 'cookiehijack', 'cookiesteal', 'valid'], def: ['Secure + HttpOnly 쿠키 플래그 설정', '서버 측 세션 저장 (역할을 쿠키에 넣지 않기)', 'HTTPS(TLS) 강제 + HSTS 적용', '쿠키 서명(HMAC) 또는 JWT 검증', '세션 무결성 검증 (IP·User-Agent 바인딩)'] },
+  ssrf_pivot: { nm: '🔗 SSRF 내부 피벗', steps: ['nmap → 웹(80) 발견', 'curl → URL 미리보기/이미지 로더 기능 확인', 'SSRF: url=http://127.0.0.1:8080/admin 으로 내부 패널 접근', '내부 관리자 패널에서 SSH 자격증명 획득 → SSH 접속'], atk: ['recon', 'ssrfaccess', 'valid'], def: ['사용자 입력 URL 화이트리스트 (도메인·스킴 제한)', '내부 IP 대역(127.0.0.0/8, 10.0.0.0/8, 169.254.0.0/16) 요청 차단', 'DNS 리바인딩 방지 (resolve 후 IP 재검증)', 'SSRF 필터 우회 테스트 (URL 인코딩, IPv6, 리다이렉트)'] },
+  lfi_rce: { nm: '📄 LFI → 파일 읽기', steps: ['nmap → 웹(80) 발견', 'curl → ?page=about 파라미터 확인', 'LFI: ?page=../../etc/passwd → 사용자 목록 확인', '?page=../../home/<user>/.ssh_pass → 비밀번호 파일 → SSH 접속'], atk: ['recon', 'lfiread', 'valid'], def: ['파일 경로 화이트리스트 (허용된 파일명만)', 'realpath() 검증으로 경로 순회 차단', 'open_basedir 설정 (웹 루트 밖 접근 차단)', 'PHP wrapper(php://filter) 비활성화'] },
+  jwt_forge: { nm: '🔑 JWT 토큰 위조', steps: ['nmap → 웹(80) 발견', 'curl → 로그인 → JWT 토큰 획득', 'JWT 디코드 → 약한 비밀키 크랙 (john/hashcat)', '관리자 JWT 위조 → /admin 접근 → SSH 자격증명'], atk: ['recon', 'jwtforge', 'valid'], def: ['JWT 비밀키 256비트 이상 (brute-force 불가)', 'RS256 비대칭 서명 사용', 'alg 헤더 서버 측 고정 (alg:none 차단)', 'JWT 만료 시간 최소화, Refresh Token 회전'] },
+  dns_zone: { nm: '🌍 DNS Zone Transfer', steps: ['nmap → DNS(53) 발견', 'dig axfr @ubuntu-arena → 전체 도메인 레코드 덤프', '숨겨진 호스트(admin-panel.internal) 발견', 'curl http://admin-panel → SSH 자격증명 획득 → SSH 접속'], atk: ['recon', 'dnsrecon', 'valid'], def: ['zone transfer를 세컨더리 DNS에만 허용', 'TSIG 인증 적용', 'allow-transfer { none; } 기본 설정', 'DNS 쿼리 로그 모니터링'] },
 };
 const KC_FLAW = {
   all:    { nm: '(ALL) sudo', steps: ['sudo -l → NOPASSWD: ALL 발견', 'sudo cat /root/flag.txt'], atk: ['sudo'], def: ['최소 권한 원칙 — 필요한 명령만 허용', 'NOPASSWD 제거, 비밀번호 재인증 요구', 'sudoers 파일 주기적 감사', '권한 변경 알림 설정'] },
@@ -161,8 +181,12 @@ const KC_FLAW = {
   docker: { nm: '🐳 Docker 탈출', steps: ['id → docker 그룹 확인', 'docker run -v /root:/mnt alpine cat /mnt/flag.txt'], atk: ['docker'], def: ['docker 그룹 최소 인원만 허용', 'rootless Docker 모드 사용', '컨테이너 볼륨 마운트 정책 제한', 'Docker 소켓 접근 모니터링'] },
   solaris: { nm: '☀️ Solaris CDE (극상)', steps: ['Desktop에서 exp.tar.Z 확인', 'gunzip exp.tar.Z → tar -xvf exp.tar', 'su.so.2 라이브러리 준비', 'AT=1 ./exp.x → dtappgather 취약점 → root 쉘'], atk: ['solarislpe'], def: ['CDE 서비스 완전 비활성화', 'dtappgather SUID 비트 제거', 'Oracle/Solaris 최신 패치 적용', '안티포렌식 대비 — 중앙 로그 + 무결성 모니터링'] },
   mysql_udf: { nm: '🗄️ MySQL UDF 권한 상승', steps: ['cat /etc/mysql/app.cnf → DB root 비밀번호 발견', 'mysql -u root -p → DBA 접속', 'SHOW GRANTS → ALL PRIVILEGES 확인', 'CREATE FUNCTION sys_exec → UDF 생성', "SELECT sys_exec('chmod 777 /root/flag.txt')", 'cat /root/flag.txt → 플래그 획득'], atk: ['mysqludf'], def: ['MySQL 계정 최소 권한 (DBA 금지)', 'plugin_dir 쓰기 권한 제거', 'DB 접속 계정 설정 파일 권한 0600', '비밀번호를 설정 파일에 평문 저장 금지 — vault 사용', 'UDF 생성·삭제 감사 로그'] },
+  cap_abuse: { nm: '🧢 Capability 악용 (cap_setuid)', steps: ['getcap -r / 2>/dev/null → python3에 cap_setuid 발견', 'python3 -c "import os;os.setuid(0);os.system(\'/bin/bash\')" → root 쉘', 'cat /root/flag.txt → 플래그 획득'], atk: ['capexploit'], def: ['불필요한 capability 즉시 제거 (setcap -r)', 'getcap -r / 정기 감사 스크립트', '인터프리터(python3, perl, ruby)에 절대 capability 부여 금지', 'AppArmor/SELinux 프로필로 setuid 호출 차단'] },
+  path_hijack: { nm: '🛤️ PATH 하이재킹', steps: ['cat /etc/crontab → root cron 스크립트 확인', 'cat /opt/cleanup.sh → "service restart" (절대경로 없음) 발견', 'echo "cp /root/flag.txt /tmp/flag.txt && chmod 777 /tmp/flag.txt" > /tmp/service && chmod +x /tmp/service', 'export PATH=/tmp:$PATH → cron 실행 대기 → cat /tmp/flag.txt'], atk: ['pathhijack'], def: ['스크립트에서 절대 경로 사용 (/usr/sbin/service)', 'cron에 secure_path 설정 (PATH 고정)', 'cron 스크립트 소유자 root, 권한 0700', 'PATH 환경변수에 쓰기 가능 디렉터리 포함 금지'] },
+  passwd_write: { nm: '📝 /etc/passwd 쓰기', steps: ['ls -la /etc/passwd → -rw-rw-rw- (세계 쓰기 가능!) 발견', 'openssl passwd -1 pass123 → 해시 생성', 'echo "pwned:$hash:0:0::/root:/bin/bash" >> /etc/passwd', 'su pwned → root 쉘 → cat /root/flag.txt'], atk: ['passwdmod'], def: ['/etc/passwd 권한 644 (소유자만 쓰기)', 'chattr +i /etc/passwd (불변 속성)', '파일 무결성 모니터링 (AIDE/Tripwire)', 'passwd 변경 시 알림 설정'] },
+  kernel: { nm: '💣 커널 익스플로잇 (DirtyPipe)', steps: ['uname -r → 취약한 커널 버전 확인', 'searchsploit dirty → CVE-2022-0847 PoC 확인', 'gcc exploit.c -o exploit → 컴파일', './exploit /etc/passwd → root 행 덮어쓰기 → su root'], atk: ['kernelpwn'], def: ['커널 최신 패치 즉시 적용', '라이브패치(livepatch) 서비스 활용', 'gcc/make 등 컴파일 도구 프로덕션 서버에서 제거', 'seccomp 필터로 위험한 시스콜 차단'] },
 };
-const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred', sniff: 'netsniff', memdump: 'memdump', keyfile: 'keytheft', token: 'tokensteal' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe', mysql_udf: 'mysqludf' };
+const SPOT_TECH = { memo: 'cred', conf: 'cred', hist: 'histcred', script: 'scriptcred', sniff: 'netsniff', memdump: 'memdump', keyfile: 'keytheft', token: 'tokensteal' }, FLAW_TECH = { all: 'sudo', cat: 'sudo', perm: 'perm', suid: 'suid', cron: 'cron', cronrw: 'cronpersist', docker: 'docker', solaris: 'solarislpe', mysql_udf: 'mysqludf', cap_abuse: 'capexploit', path_hijack: 'pathhijack', passwd_write: 'passwdmod', kernel: 'kernelpwn' };
 function techLabel(k) { return ATTACK[k] ? `${ATTACK[k].id} · ${ATTACK[k].nm}` : k; }
 function techChoices(correct, salt) { // 정답 + 그럴듯한 오답 2개(사건마다 고정)
   const r = seedRng('tech:' + salt), shuf = a => a.map(x => [r(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
@@ -689,15 +713,19 @@ const FLAWS = {
   docker: { nm: 'Docker 탈출',       codex: 'docker', win: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt', sudo: [],            rootRead: false },
   solaris: { nm: 'Solaris CDE 익스플로잇', codex: 'solarisexploit', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
   mysql_udf: { nm: 'MySQL UDF 권한 상승', codex: 'udf', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
+  cap_abuse: { nm: 'Capability 악용', codex: 'capabuse', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
+  path_hijack: { nm: 'PATH 하이재킹', codex: 'pathhijack', win: 'cat /tmp/flag.txt', sudo: [], rootRead: false },
+  passwd_write: { nm: '/etc/passwd 쓰기', codex: 'passwdwrite', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
+  kernel: { nm: '커널 익스플로잇', codex: 'kernelexploit', win: 'cat /root/flag.txt', sudo: [], rootRead: false },
 };
 // 사건의 핵심 선택 — 같은 seed면 양 진영이 똑같은 서버를 공유한다
 
 // 외부 단계(정찰 → 발견 → 초기 침투) 데이터 생성 — 공격 경로 12종, 난이도별 분기
-const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest', 'ldap_enum', 'web_login_enum', 'cookie_hijack'];
+const EXT_PATHS = ['web_recon', 'brute_force', 'web_vuln', 'dir_enum', 'snmp_enum', 'x11_spy', 'nfs_mount', 'ftp_upload', 'sqli_login', 'sqli_union', 'nosql_noauth', 'db_pentest', 'ldap_enum', 'web_login_enum', 'cookie_hijack', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone'];
 const EXT_PATHS_BY_DIFF = {
   easy:   ['web_recon', 'brute_force', 'web_login_enum'],
   normal: ['web_vuln', 'dir_enum', 'nfs_mount', 'ftp_upload', 'sqli_login', 'nosql_noauth', 'ldap_enum', 'cookie_hijack'],
-  hard:   ['snmp_enum', 'x11_spy', 'sqli_union', 'db_pentest'],
+  hard:   ['snmp_enum', 'x11_spy', 'sqli_union', 'db_pentest', 'ssrf_pivot', 'lfi_rce', 'jwt_forge', 'dns_zone'],
 };
 function genExtPhase(c) {
   const { th, org, foot, tgt, pick, seed, pw: _ } = c, rng = seedRng('ext:' + seed);
@@ -808,6 +836,39 @@ function genExtPhase(c) {
       passwd: 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:116:122:MySQL Server,,,:/var/lib/mysql:/bin/false\n' + sshUser + ':x:1008:1008::/home/' + sshUser + ':/bin/bash\nsupport:x:1010:1010::/home/support:/bin/bash',
     };
   }
+  // ── 신규 경로: SSRF, LFI, JWT 위조, DNS Zone Transfer ──
+  let ssrfData = null, lfiData = null, jwtData = null, dnsData = null;
+  if (attackPath === 'ssrf_pivot') {
+    const previewPage = `<html><body><h1>${org} 미리보기 서비스</h1><form action="/preview" method="GET"><input name="url" placeholder="URL을 입력하세요" style="width:300px"><button>미리보기</button></form><p>외부 URL의 내용을 미리 봅니다.</p></body></html>`;
+    webPages['http://ubuntu-arena/preview'] = webPages['http://' + ip + '/preview'] = { body: previewPage, reveals: false };
+    const internalAdmin = `<html><body><h1>${org} 내부 관리 패널</h1><h2>서버 관리</h2><pre>── SSH 접속 정보 ──\n사용자: ${sshUser}\n비밀번호: ${sshPw}\n호스트: ubuntu-arena (${ip})\n──────────────────</pre><p>※ 내부 네트워크에서만 접근 가능합니다.</p></body></html>`;
+    webPages['http://127.0.0.1:8080/admin'] = webPages['http://localhost:8080/admin'] = { body: internalAdmin, reveals: true };
+    ssrfData = { internalUrl: 'http://127.0.0.1:8080/admin' };
+  } else if (attackPath === 'lfi_rce') {
+    const templatePage = `<html><body><h1>${org} 홈페이지</h1><nav><a href="/?page=about">회사소개</a> | <a href="/?page=contact">연락처</a> | <a href="/?page=news">소식</a></nav><p>페이지를 선택하세요.</p></body></html>`;
+    webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: templatePage, reveals: false };
+    const passFile = sshUser + ':x:1008:1008::/home/' + sshUser + ':/bin/bash';
+    lfiData = { passFile, pwFile: '/home/' + sshUser + '/.ssh_pass', pwContent: sshPw };
+  } else if (attackPath === 'jwt_forge') {
+    const loginPage = `<html><body><h1>${org} API 포털</h1><form action="/api/login" method="POST"><input name="user" placeholder="사용자"><input name="pass" type="password" placeholder="비밀번호"><button>로그인</button></form><p>API 인증 토큰을 발급받으세요.</p></body></html>`;
+    webPages['http://ubuntu-arena/api/login'] = webPages['http://' + ip + '/api/login'] = { body: loginPage, reveals: false };
+    const weakSecret = (['secret', 'password', 'key123', '123456', 'admin'])[Math.floor(rng() * 5)];
+    const adminPanel = `<html><body><h1>${org} 관리자 API</h1><pre>── 서버 접속 정보 ──\n사용자: ${sshUser}\n비밀번호: ${sshPw}\n──────────────────</pre></body></html>`;
+    webPages['http://ubuntu-arena/api/admin'] = webPages['http://' + ip + '/api/admin'] = { body: adminPanel, reveals: true };
+    jwtData = { weakSecret, userPayload: { sub: 'guest', role: 'user', iat: Math.floor(Date.now() / 1000) } };
+  } else if (attackPath === 'dns_zone') {
+    const domain = org.toLowerCase().replace(/\s/g, '') + '.local';
+    const hiddenHost = 'admin-panel.' + domain;
+    const adminPage = `<html><body><h1>${org} 관리 시스템</h1><pre>── 접속 정보 ──\n사용자: ${sshUser}\n비밀번호: ${sshPw}\n──────────────</pre></body></html>`;
+    webPages['http://' + hiddenHost] = webPages['http://' + hiddenHost + '/'] = { body: adminPage, reveals: true };
+    dnsData = { domain, records: [
+      { name: 'ubuntu-arena.' + domain, type: 'A', value: ip },
+      { name: hiddenHost, type: 'A', value: '10.66.' + (1 + Math.floor(rng() * 254)) + '.200' },
+      { name: 'mail.' + domain, type: 'MX', value: '10 mail.' + domain },
+      { name: 'ns1.' + domain, type: 'NS', value: 'ns1.' + domain },
+      { name: 'db-internal.' + domain, type: 'A', value: '10.66.' + (1 + Math.floor(rng() * 254)) + '.50' },
+    ] };
+  }
   // ── 토끼굴(rabbit hole): 미끼 서비스 ──
   let rabbitHoles = null;
   if (rng() > .5) {
@@ -835,14 +896,17 @@ function genExtPhase(c) {
   if (attackPath === 'web_recon') { ports.push({ port: 25, state: 'open', svc: 'smtp' }); ports.push({ port: 79, state: 'open', svc: 'finger' }); }
   if (attackPath === 'ldap_enum') { ports.push({ port: 389, state: 'open', svc: 'ldap' }); }
   if (attackPath === 'cookie_hijack') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' }); }
+  if (attackPath === 'ssrf_pivot') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'filtered', svc: 'http-proxy' }); }
+  if (attackPath === 'dns_zone') { ports.push({ port: 53, state: 'open', svc: 'domain' }); }
+  if (attackPath === 'jwt_forge') { if (!ports.some(p => p.port === 8080)) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' }); }
   if (rabbitHoles) rabbitHoles.forEach(rh => ports.push({ port: rh.port, state: 'open', svc: rh.svc }));
   const seen = new Set(); const uniqPorts = ports.filter(p => seen.has(p.port) ? false : (seen.add(p.port), true));
   uniqPorts.sort((a, b) => a.port - b.port);
   const hashSalt = '$6$' + Math.random().toString(36).slice(2, 10);
   const crackedHash = hashSalt + '$' + Array.from({ length: 64 }, () => 'abcdef0123456789'[Math.floor(rng() * 16)]).join('');
   const hashFile = 'shadow_' + sshUser + '.txt';
-  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조' };
-  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요' };
+  const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조', ssrf_pivot: 'SSRF 내부 피벗', lfi_rce: 'LFI 파일 읽기', jwt_forge: 'JWT 토큰 위조', dns_zone: 'DNS Zone Transfer' };
+  const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요', ssrf_pivot: '웹 앱의 URL 미리보기 기능을 이용해 SSRF로 내부 관리 패널에 접근하세요', lfi_rce: '웹 페이지의 ?page= 파라미터에 경로 순회(../../)를 시도해 서버 파일을 읽으세요', jwt_forge: 'JWT 토큰을 디코드하고 약한 비밀키를 크랙해 관리자 토큰을 위조하세요', dns_zone: 'DNS zone transfer(dig axfr)로 숨겨진 내부 호스트를 열거하세요' };
   const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
@@ -874,15 +938,24 @@ function genExtPhase(c) {
     ? [{ d: '🔎 로그인 폼이 있어요. 존재하지 않는 사용자와 존재하는 사용자로 각각 로그인해 에러 메시지 차이를 확인하세요.' }, { d: '"aaa" 같은 사용자로 시도하면 "사용자가 존재하지 않습니다", 실제 사용자로 시도하면 "비밀번호가 틀렸습니다"라고 나와요.' }, { d: '이 명령으로 존재하지 않는 사용자를 먼저 테스트해요.', cmd: 'curl -d "user=aaa&pass=test" http://ubuntu-arena/login' }]
     : attackPath === 'cookie_hijack'
     ? [{ d: '🔎 웹 로그인 폼을 확인하세요. curl http://ubuntu-arena/login 으로 폼을 확인한 뒤, BurpSuite로 프록시를 설정하세요.' }, { d: 'burpsuite를 실행하고 intercept on 으로 가로채기를 켠 뒤, 로그인 요청을 보내면 쿠키를 볼 수 있어요.' }, { d: '이 명령으로 프록시를 시작해요.', cmd: 'burpsuite' }]
+    : attackPath === 'ssrf_pivot'
+    ? [{ d: '🔎 웹 앱에 URL 미리보기/프록시 기능이 있어요. curl http://ubuntu-arena/preview?url= 파라미터를 확인해 보세요.' }, { d: 'url 파라미터에 내부 주소(http://127.0.0.1:8080/admin)를 넣어 SSRF로 내부 관리 패널에 접근할 수 있어요.' }, { d: '이 명령으로 SSRF를 시도해요.', cmd: 'curl "http://ubuntu-arena/preview?url=http://127.0.0.1:8080/admin"' }]
+    : attackPath === 'lfi_rce'
+    ? [{ d: '🔎 웹 페이지에 ?page= 파라미터가 있어요. 경로 순회(../../)를 시도해 서버 파일을 읽어 보세요.' }, { d: 'curl "http://ubuntu-arena/view?page=../../etc/passwd" 로 /etc/passwd를 읽을 수 있어요. SSH 키나 설정 파일도 시도해 보세요.' }, { d: '이 명령으로 LFI를 시도해요.', cmd: 'curl "http://ubuntu-arena/view?page=../../etc/passwd"' }]
+    : attackPath === 'jwt_forge'
+    ? [{ d: '🔎 로그인 후 JWT 토큰이 발급돼요. curl로 로그인하고 응답의 토큰을 확인해 보세요.' }, { d: 'JWT를 base64 디코드하면 헤더와 페이로드가 보여요. 약한 비밀키(secret, password 등)로 서명을 위조해 role:admin 토큰을 만드세요.' }, { d: '이 명령으로 로그인해 JWT를 받으세요.', cmd: 'curl -d "user=guest&pass=guest" http://ubuntu-arena:8080/api/login' }]
+    : attackPath === 'dns_zone'
+    ? [{ d: '🔎 DNS(53/tcp) 포트가 열려 있어요. dig axfr로 zone transfer를 시도해 숨겨진 호스트를 찾으세요.' }, { d: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') + ' 결과에 내부 관리 호스트가 나와요.' }, { d: '이 명령으로 DNS zone transfer를 시도해요.', cmd: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
   const h2 = [{ d: '🔎 접속 정보를 알았으니 SSH로 서버에 들어가 보세요.' }, { d: 'ssh ' + sshUser + '@ubuntu-arena 로 접속하고 비밀번호(' + sshPw + ')를 넣어요.' }, { d: '이 명령으로 SSH 접속해요. (비번: ' + sshPw + ')', cmd: 'ssh ' + sshUser + '@ubuntu-arena' }];
-  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'], ldap_enum: ['recon', 'ldapenum', 'initacc'], web_login_enum: ['recon', 'webenum', 'valid'], cookie_hijack: ['recon', 'cookiehijack', 'cookiesteal', 'valid'] };
-  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack' };
-  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'] };
-  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널' };
+  const pathChain = { web_recon: ['recon', 'enum', 'initacc'], brute_force: ['recon', 'bruteforce', 'initacc'], web_vuln: ['recon', 'webdisco', 'initacc'], dir_enum: ['recon', 'webdisco', 'initacc'], snmp_enum: ['recon', 'snmpenum', 'initacc'], x11_spy: ['recon', 'x11spy', 'initacc'], nfs_mount: ['recon', 'nfsdisco', 'initacc'], ftp_upload: ['recon', 'ftpupload', 'initacc'], sqli_login: ['recon', 'sqlinject', 'valid'], sqli_union: ['recon', 'sqlinject', 'dbdump'], nosql_noauth: ['recon', 'nosqlaccess', 'dbdump'], db_pentest: ['recon', 'dbdump', 'valid'], ldap_enum: ['recon', 'ldapenum', 'initacc'], web_login_enum: ['recon', 'webenum', 'valid'], cookie_hijack: ['recon', 'cookiehijack', 'cookiesteal', 'valid'], ssrf_pivot: ['recon', 'ssrfaccess', 'pivot', 'initacc'], lfi_rce: ['recon', 'lfiread', 'filesteal', 'initacc'], jwt_forge: ['recon', 'jwtforge', 'tokenforged', 'valid'], dns_zone: ['recon', 'dnsrecon', 'enum', 'initacc'] };
+  const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack', ssrf_pivot: 'ssrfaccess', lfi_rce: 'lfiread', jwt_forge: 'jwtforge', dns_zone: 'dnsrecon' };
+  const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'] };
+  const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널', ssrf_pivot: 'SSRF → 내부 피벗 → 관리 패널', lfi_rce: 'LFI 경로순회 → 파일 탈취 → SSH 키', jwt_forge: 'JWT 디코드 → 비밀키 크랙 → 토큰 위조', dns_zone: 'dig axfr → 숨겨진 호스트 열거' };
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
     sqliData, nosqlData, smtpUsers, dbPentest: dbData, ldapData, webLoginData, cookieData,
+    ssrfData, lfiData, jwtData, dnsData,
     hints: { 0: h0, 1: h1, 2: h2 },
     codexes: pathCodex[attackPath],
     chain: pathChain[attackPath],
@@ -916,7 +989,7 @@ function genCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, other, pw, dpw, hpUser, home, memoFile, confPath, scriptPath } = c;
   const cfg = opt && opt.cfg, OPEN = {}, DEC = {}, FL = cfg ? cfg.flaws : [c.flawK]; // 자리 상태: 열림(실제 비번)·미끼(가짜 비번)·막음(없음)
   (cfg ? cfg.open : [c.spotK]).forEach(k => OPEN[k] = 1); if (cfg) (cfg.decoy || []).forEach(k => DEC[k] = 1);
-  const spotK = ['memo', 'conf', 'script', 'hist', 'sniff', 'memdump', 'keyfile', 'token'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'cronrw', 'docker', 'solaris', 'mysql_udf'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
+  const spotK = ['memo', 'conf', 'script', 'hist', 'sniff', 'memdump', 'keyfile', 'token'].find(k => OPEN[k]), flawK = ['all', 'cat', 'perm', 'suid', 'cron', 'cronrw', 'docker', 'solaris', 'mysql_udf', 'cap_abuse', 'path_hijack', 'passwd_write', 'kernel'].find(k => FL.includes(k)), flaw = FLAWS[flawK]; // 힌트가 안내할 대표 경로
   const fakePw = k => { const r = seedRng('decoy:' + seed + ':' + k), p = a => a[Math.floor(r() * a.length)]; const a = p(th.words), b = p(th.words.filter(x => x !== a)); return `${a}_${b}${10 + Math.floor(r() * 89)}`; }; // 자리별 가짜 비번(결정적)
   const secret = k => OPEN[k] ? pw : DEC[k] ? fakePw(k) : null, decoyPws = Object.keys(DEC).map(fakePw); // 그 자리에 보일 비번(진짜/가짜/없음)
   const sM = secret('memo'), sC = secret('conf'), sH = secret('hist'), sS = secret('script');
@@ -969,6 +1042,21 @@ function genCase(seed, opt) {
     }
     if (_mysqlPw) {
       etcKids.mysql = D({ 'app.cnf': F('root', 'all', `[client]\nuser = root\npassword = ${_mysqlPw}\nhost = 127.0.0.1\nport = 3306\n\n# ${org} 애플리케이션 DB 접속 설정\n# TODO: vault로 비밀번호 이관 필요`) });
+    }
+    if (FL.includes('cap_abuse')) {
+      c.capData = { binary: '/usr/bin/python3', cap: 'cap_setuid' };
+    }
+    if (FL.includes('path_hijack')) {
+      const cleanPath = `/opt/${th.dir}/cleanup.sh`;
+      optKids[th.dir].children['cleanup.sh'] = F('root', ['root'], `#!/bin/sh\n# ${org} 정리 스크립트 — root cron이 매분 실행\nservice restart\nfind /tmp -name "*.bak" -mtime +7 -delete`);
+      varKids.spool = D({ cron: D({ crontabs: D({ root: F('root', 'all', `# root crontab\n* * * * * ${cleanPath}`) }) }) });
+    }
+    if (FL.includes('passwd_write')) {
+      etcKids.passwd = F('root', 'all', `root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n${foot.u}:x:1000:1000:${foot.u}:/home/${foot.u}:/bin/bash\n${tgt.u}:x:1001:1001:${tgt.u}:/home/${tgt.u}:/bin/bash`);
+      etcKids.passwd.writable = true;
+    }
+    if (FL.includes('kernel')) {
+      c.kernelData = { version: '5.8.0-63-generic', cve: 'CVE-2022-0847', name: 'DirtyPipe' };
     }
     if (OPEN['sniff'] || DEC['sniff']) {
       const sPw = OPEN['sniff'] ? pw : fakePw('sniff');
@@ -1024,6 +1112,10 @@ function genCase(seed, opt) {
     docker: [{ d: `🔎 sudo도 SUID도 없어요. 하지만 groups 를 쳐보면 docker 그룹에 속해 있지 않나요? docker로 호스트 파일을 볼 수 있어요.` }, { d: 'docker 그룹이면 docker run -v /root:/mnt alpine cat /mnt/flag.txt 로 호스트의 /root를 마운트해 읽을 수 있어요.' }, { d: '이 명령으로 보석(flag)을 열어요.', cmd: 'docker run -v /root:/mnt alpine cat /mnt/flag.txt' }],
     solaris: [{ d: `🔎 SSH로 접속했어요! 홈의 Desktop 폴더에 FTP로 올려둔 압축 파일이 있어요. 압축을 풀고 익스플로잇을 실행해 보세요.` }, { d: 'cd ~/Desktop → gunzip exp.tar.Z → tar -xvf exp.tar → mv su.so.2.1011x su.so.2 → AT=1 ./exp.x 순서로 Solaris CDE 취약점(CVE-2017-3622)을 이용하면 root 권한을 얻어요.' }, { d: '이 명령으로 Desktop으로 이동하세요.', cmd: 'cd ~/Desktop', cmd2: 'cat /root/flag.txt' }],
     mysql_udf: [{ d: '🔎 sudo도 SUID도 없어요. 하지만 MySQL 서버가 돌고 있어요. /etc/mysql/ 아래 설정 파일에 DB root 비밀번호가 평문으로 적혀 있지 않은지 확인해 보세요.' }, { d: 'cat /etc/mysql/app.cnf → MySQL root 비밀번호 발견! mysql -u root -p 로 DBA 접속 후 UDF(sys_exec)를 생성해 OS 명령을 실행할 수 있어요.' }, { d: '이 명령으로 MySQL 설정 파일을 확인하세요.', cmd: 'cat /etc/mysql/app.cnf', cmd2: 'cat /root/flag.txt' }],
+    cap_abuse: [{ d: '🔎 sudo도 SUID도 없어요. Linux Capability가 설정된 바이너리가 없는지 getcap -r / 2>/dev/null 으로 조사해 보세요.' }, { d: 'python3에 cap_setuid capability가 설정되어 있어요! python3로 setuid(0)을 호출하면 root 셸을 얻을 수 있어요.' }, { d: '이 명령으로 root 셸을 획득하세요.', cmd: 'python3 -c "import os;os.setuid(0);os.system(\'/bin/bash\')"', cmd2: 'cat /root/flag.txt' }],
+    path_hijack: [{ d: '🔎 sudo도 SUID도 없어요. root cron이 실행하는 스크립트가 절대 경로 없이 명령을 호출하지 않는지 조사해 보세요. cat /etc/crontab 과 스크립트 내용을 확인하세요.' }, { d: 'root cron 스크립트에서 "service restart"를 절대 경로 없이 호출해요. PATH를 조작해 같은 이름의 악성 스크립트를 실행시킬 수 있어요.' }, { d: '이 명령으로 가짜 service 스크립트를 만드세요.', cmd: 'echo "cp /root/flag.txt /tmp/flag.txt && chmod 777 /tmp/flag.txt" > /tmp/service && chmod +x /tmp/service', cmd2: 'cat /tmp/flag.txt' }],
+    passwd_write: [{ d: '🔎 sudo도 SUID도 없어요. 파일 권한이 느슨한 곳이 없는지 ls -la /etc/passwd 로 확인해 보세요.' }, { d: '/etc/passwd가 세계 쓰기 가능(-rw-rw-rw-)이에요! openssl passwd로 해시를 만들어 UID 0 사용자를 추가하면 root가 돼요.' }, { d: '이 명령으로 비밀번호 해시를 생성하세요.', cmd: 'openssl passwd -1 -salt xyz pass123', cmd2: 'cat /root/flag.txt' }],
+    kernel: [{ d: '🔎 sudo도 SUID도 없어요. 커널 버전이 취약하지 않은지 uname -r 로 확인하고 searchsploit 으로 CVE를 검색해 보세요.' }, { d: '커널 버전이 DirtyPipe(CVE-2022-0847) 취약 범위에요! exploit를 컴파일하고 실행하면 /etc/passwd를 덮어쓸 수 있어요.' }, { d: '이 명령으로 커널 버전을 확인하세요.', cmd: 'uname -r', cmd2: 'cat /root/flag.txt' }],
   }[flawK];
   const codexes = [SPOT_TECH[spotK] || 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
@@ -1051,7 +1143,7 @@ function genCase(seed, opt) {
     id: 'rx', random: true, daily: c.daily, challenge: !!cfg, code: opt && opt.code, seed, caseNo: c.caseNo, org, side: 'red', lvl: 2, lvlName: cfg ? '도전장' : c.daily ? '오늘의 사건' : '무한 작전', title: `${th.ic} ${org}`,
     brief: cfg ? `【도전장 ${fmtCode(opt.code)}】 누군가 직접 꾸민 ${org} ${th.svc}예요. ${foot.who}의 계정(${foot.u})으로 들어왔어요. 막아 둔 곳과 미끼를 피해, 열려 있는 틈으로 /root/flag.txt(보석)를 여세요.`
       : `【${c.daily ? '오늘의 사건 ' : '사건 #'}${c.caseNo}】 ${org} ${th.svc} 모의침투예요. 공격 머신(kali)에서 정찰부터 시작해, 서버에 침투하고, root 권한을 탈취해 /root/flag.txt(보석)를 여세요.`,
-    extPhase: ext, pivotData, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints,
+    extPhase: ext, pivotData, start: { user: foot.u, pwd: home }, users, fsExtra, hints: allHints, capData: c.capData, kernelData: c.kernelData,
     codexes: fullCodexes, chain: fullChain, rootTech: FLAW_TECH[flawK], teach: flaw.codex === 'perm' ? CODEX.perm.c : CODEX[codexes[0]].c, route: cfg ? `열려 있던 틈 — ${Object.keys(OPEN).map(k => SPOTS[k]).join('·')} / ${FL.map(k => FLAWS[k].nm).join('·')}${decoyPws.length ? ` · 미끼 ${decoyPws.length}곳` : ''}` : `정찰 → ${ext ? ext.routeLabel + ' → ' + ext.sshUser + '@ssh' + (pivotData ? ' → ' + c.pivotHost : '') : foot.u} → ${flawK === 'solaris' ? flaw.nm : SPOTS[spotK] + ' → ' + (spotK === 'keyfile' ? 'ssh -i' : 'su') + ' ' + tgt.u + ' → ' + flaw.nm}`, sol: { pw, dpw, hpUser, spot: spotK, flaw: flawK, win: flaw.win, decoyPws, sshPw: ext && ext.sshPw, sshUser: ext && ext.sshUser, pivotData, mysqlPw: _mysqlPw },
   };
 }
@@ -1206,8 +1298,8 @@ function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed
 function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
-  const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]' };
-  const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)' };
+  const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
+  const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)', cap_abuse: '🧢 Capability 악용 [어려움]', path_hijack: '🛤️ PATH 하이재킹 [어려움]', passwd_write: '📝 /etc/passwd 쓰기 [어려움]', kernel: '💣 커널 익스플로잇 [어려움]' };
   byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
   byId('psFlaw').innerHTML = Object.entries(FLAW_LABELS).map(([k, v]) => `<button type="button" data-fk="${k}">${v}</button>`).join('');
   const toggle = (container, attr, val) => {
@@ -1475,7 +1567,7 @@ function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeou
 function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
 function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
 function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
-function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'winMsf', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; byId('dragonBg').classList.remove('on'); setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized')); }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1535,11 +1627,11 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { if (M.def && M.def.extPhase && Array.isArray(M.def.extPhase.goals)) return M.def.extPhase.goals; const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; const sol = M.def && M.def.sol && M.def.sol.flaw === 'solaris'; if (sol) return ['정찰', g1, '초기 침투', '익스플로잇 실행']; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap', 'skipfish'];
-const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod', 'tcpdump', 'tshark', 'wireshark'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap', 'skipfish', 'jwt-crack', 'jwt_tool', 'base64'];
+const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod', 'tcpdump', 'tshark', 'wireshark', 'getcap', 'openssl'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'skipfish http://ubuntu-arena/', 'help'];
-const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'tshark -r capture.pcap', 'linpeas', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'skipfish http://ubuntu-arena/', 'msfconsole', 'dig axfr @ubuntu-arena ', 'jwt-crack ', 'help'];
+const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'tshark -r capture.pcap', 'linpeas', 'getcap -r /', 'openssl passwd -1 -salt ', 'uname -r', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
   const pd = m.pivotData, pi = m.pivotInfo;
@@ -1664,6 +1756,7 @@ function startRed(m) {
     M.httpHistory = []; M.sharkPackets = [];
     M.zapAlerts = []; M.zapHistory = []; M.zapSites = []; M.zapScanning = false; M.zapDone = false; M.zapSpiderRunning = false; M.zapSpiderDone = false; M.zapAscanRunning = false; M.zapAscanDone = false;
     M.sfScanning = false; M.sfDone = false; M.sfReport = null;
+    M.msfMode = false; M.msfModule = null; M.msfOpts = {}; M.msfSessions = []; M.msfHist = []; M.msfHi = 0;
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
@@ -1676,6 +1769,8 @@ function startRed(m) {
     byId('openShark').hidden = false;
     byId('openZap').hidden = false;
     byId('openSkip').hidden = false;
+    byId('openMsf').hidden = false;
+    byId('dragonBg').classList.add('on');
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
     byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
     setPrompt();
@@ -1908,9 +2003,10 @@ const CMD_HELP = {
   dirb:     'dirb <URL> [wordlist]\n  웹 서버 디렉터리 브루트포스 스캐너\n  예: dirb http://ubuntu-arena/',
   nikto:    'nikto -h <대상>\n  웹 서버 취약점 스캐너\n  예: nikto -h ubuntu-arena',
   skipfish: 'skipfish -o <출력디렉터리> <URL>\n  Google 웹 애플리케이션 보안 스캐너\n  -o     결과 HTML 보고서 출력 디렉터리\n  -W     사용자 사전 파일\n  예: skipfish -o skipfish_res http://ubuntu-arena/',
+  msfconsole: 'msfconsole\n  Metasploit Framework 콘솔 실행\n  use <모듈>  — 익스플로잇/페이로드 모듈 선택\n  search <키워드> — 모듈 검색\n  set <옵션> <값> — 옵션 설정\n  exploit / run — 모듈 실행\n  sessions — 활성 세션 목록',
   gobuster: 'gobuster dir -u <URL> -w <wordlist>\n  디렉터리/파일 브루트포스 도구\n  예: gobuster dir -u http://ubuntu-arena/ -w /usr/share/wordlists/common.txt',
   whois:    'whois <도메인/IP>\n  도메인 등록 정보 조회\n  예: whois ubuntu-arena',
-  dig:      'dig <도메인>\n  DNS 레코드 조회\n  예: dig ubuntu-arena',
+  dig:      'dig [axfr] [@네임서버] <도메인>\n  DNS 레코드 조회 / Zone Transfer\n  axfr     전체 Zone 전송 요청\n  @ns      대상 네임서버 지정\n  예: dig ubuntu-arena\n      dig axfr @ns1.target.local target.local',
   hydra:    'hydra -l <user> -P <wordlist> <프로토콜>://<대상>\n  네트워크 로그인 브루트포스\n  -l <user>    사용자명\n  -P <file>    비밀번호 목록\n  예: hydra -l admin -P /usr/share/wordlists/rockyou.txt ssh://ubuntu-arena',
   ssh:      'ssh <user>@<host>\n  Secure Shell 원격 접속\n  예: ssh ops@ubuntu-arena',
   ping:     'ping [-c <횟수>] <대상>\n  ICMP 에코 요청으로 호스트 생존 확인\n  예: ping ubuntu-arena',
@@ -1998,6 +2094,11 @@ const CMD_HELP = {
   cookie:   'cookie <show|set <key>=<value>>\n  쿠키 조회 및 변조\n  show               현재 쿠키 표시\n  set <key>=<value>  쿠키 값 변조\n  예: cookie show\n      cookie set role=admin',
   forward:  'forward\n  가로챈 요청을 (변조된 쿠키와 함께) 서버로 전달\n  예: forward',
   zap:      'zap\n  OWASP ZAP 웹 취약점 스캐너 GUI 열기\n  Quick Start에서 URL을 입력하고 Attack 버튼으로 자동 스캔\n  예: zap',
+  'jwt-crack':'jwt-crack <토큰>\n  JWT 시크릿 키 브루트포스\n  HS256 서명 키를 딕셔너리 공격으로 복구\n  예: jwt-crack eyJhbGciOiJIUzI1NiJ9...',
+  'jwt_tool': 'jwt_tool <토큰>\n  JWT 분석·변조 도구 (jwt-crack 별칭)\n  예: jwt_tool eyJhbGciOiJIUzI1NiJ9...',
+  getcap:    'getcap [-r] <경로>\n  파일의 Linux Capabilities 조회\n  -r     재귀 검색\n  예: getcap -r /\n      getcap /usr/bin/python3',
+  openssl:   'openssl passwd [-1] [-salt <솔트>] <비밀번호>\n  비밀번호 해시 생성 (MD5-crypt 등)\n  -1       MD5 해시 알고리즘\n  -salt    솔트 값 지정\n  예: openssl passwd -1 -salt xyz pass123',
+  uname:     'uname [-a|-r]\n  시스템/커널 정보 출력\n  -a     전체 시스템 정보\n  -r     커널 버전만 출력\n  예: uname -r',
 };
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
@@ -2184,12 +2285,30 @@ function execExt(cmd) {
       out(`nmap: NSE 스크립트 '${scriptM[1]}' — 훈련 환경 지원 스크립트:\n  x11-access  — X11 서버 인증 확인 (nmap --script=x11-access -p 6000 ubuntu-arena)`, 'e');
       return;
     }
-    const hdr = `Starting Nmap scan of ${t} (${M.targetIP})` + edu(' [Active Scan — 대상에 패킷을 전송합니다]') + `\nPORT      STATE     SERVICE`;
-    const rows = M.targetPorts.map(p => `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`);
+    const hasSV = /-(sV|A)/.test(arg);
+    const SVC_VER = {
+      21:'vsftpd 3.0.3',22:'OpenSSH 8.9p1 Ubuntu 3ubuntu0.1',
+      23:'Linux telnetd',25:'Postfix smtpd',53:'ISC BIND 9.18.12',
+      79:'Linux fingerd',80:'Apache httpd 2.4.52 ((Ubuntu))',
+      111:'rpcbind 2-4',161:'SNMPv2c',389:'OpenLDAP 2.5.13',
+      443:'Apache httpd 2.4.52 (ssl)',445:'Samba smbd 4.15.13',
+      2049:'NFS 3-4',3306:'MySQL 8.0.32',5432:'PostgreSQL 14.7',
+      6000:'X11 (access: granted)',6379:'Redis key-value store 7.0.8',
+      8080:'Apache Tomcat 9.0.71',8443:'Apache httpd 2.4.52 (ssl-alt)',
+      27017:'MongoDB 6.0.4'
+    };
+    const hdr = `Starting Nmap` + (hasSV ? ' version detection' : '') + ` scan of ${t} (${M.targetIP})` + edu(' [Active Scan — 대상에 패킷을 전송합니다]') + `\nPORT      STATE     SERVICE` + (hasSV ? '     VERSION' : '');
+    const rows = M.targetPorts.map(p => {
+      let line = `${String(p.port).padEnd(5)}/${('tcp').padEnd(4)} ${p.state.padEnd(9)} ${p.svc}`;
+      if (hasSV) line += `${' '.repeat(Math.max(1, 10 - p.svc.length))}${SVC_VER[p.port] || p.svc}`;
+      return line;
+    });
     const portCat = pp => pp <= 1023 ? 'Well-known' : pp <= 49151 ? 'Registered' : 'Dynamic';
     let footer = `\nNmap done: 1 IP address (1 host up) scanned`;
+    if (hasSV) footer = `\nService detection performed.` + footer;
     if (M.diff.key === 'hard') footer = `\n\n⚠ IDS/IPS 감지: Snort alert — 포트 스캔 탐지됨 (trace +2)` + footer;
     footer += edu('\n\n💡 포트 분류:\n   Well-known (0~1023): 표준 서비스 (SSH 22, HTTP 80, FTP 21 등). root 권한 필요.\n   Registered (1024~49151): 등록된 애플리케이션 포트 (MySQL 3306, NFS 2049 등).\n   Dynamic (49152~65535): 임시/사설 포트. 클라이언트가 자동 할당.\n   현재 열린 포트: ' + M.targetPorts.filter(p => p.state === 'open').map(p => p.port + '(' + portCat(p.port) + ')').join(', '));
+    if (hasSV) footer += edu('\n\n💡 -sV: 서비스 버전 탐지. 배너 그래빙으로 소프트웨어·버전을 식별합니다.\n   searchsploit <서비스 버전>으로 알려진 취약점(CVE)을 검색하세요.');
     out(hdr + '\n' + rows.join('\n') + footer, 'g');
     if (M.diff.key === 'hard') noise(2);
     M.nmapDone = true; redGoal(0);
@@ -2223,6 +2342,74 @@ function execExt(cmd) {
       out(`[Proxy → Intercept] 요청이 가로채졌습니다!\n\n${'─'.repeat(50)}\n${hasData ? 'POST' : 'GET'} /login HTTP/1.1\nHost: ubuntu-arena\nCookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\n📋 가로챈 쿠키:\n  session=${cd.sessionId}\n  role=user\n  user=${cd.validUser}` + edu('\n\n💡 프록시가 로그인 요청을 가로챘어요!\n   Set-Cookie에서 role=user 쿠키가 보입니다.\n   BurpSuite 창에서 쿠키 값을 직접 수정하거나,\n   cookie set role=admin 으로 변조한 뒤,\n   forward 로 변조된 요청을 전달하세요!'), 'g');
       renderBurp(); flashDock('openBurp');
       return;
+    }
+    if (M.attackPath === 'ssrf_pivot' && M.ssrfData && url.includes('preview') && url.includes('url=')) {
+      const innerUrl = decodeURIComponent((url.match(/[?&]url=([^&]+)/) || [])[1] || '');
+      if (/127\.0\.0\.1|localhost|0\.0\.0\.0|::1|internal|10\.\d|192\.168/.test(innerUrl) && /admin|8080/.test(innerUrl)) {
+        const sd = M.ssrfData;
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>Admin Panel (Internal)</h1>\n<pre>── 내부 관리 패널 ──\n사용자 목록:\n  admin  / ${M.sshPw}\n  ${M.sshUser} / ${M.sshPw}\nSSH 접속 정보: ${M.sshUser}@ubuntu-arena\n</pre>` + edu(`\n\n💡 SSRF (Server-Side Request Forgery)\n   서버가 사용자가 지정한 URL을 대신 요청하는 기능을 악용해\n   내부 네트워크(127.0.0.1, 10.x.x.x 등)에 접근할 수 있어요.\n   대책: URL 화이트리스트, 내부 IP 차단, DNS 리바인딩 방지.`), 'g');
+        M.ssrfDone = true;
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>URL Preview</h1>\n<p>Fetching: ${innerUrl}</p>\n<pre>[외부 URL 프리뷰 결과]</pre>` + edu('\n\n💡 이 기능은 서버가 URL을 대신 요청해요.\n   내부 주소(http://127.0.0.1:8080/admin)를 넣어 SSRF를 시도해 보세요!'), 'w');
+      return;
+    }
+    if (M.attackPath === 'lfi_rce' && M.lfiData && (url.includes('page=') || url.includes('file='))) {
+      const fileParam = (url.match(/[?&](?:page|file)=([^&]+)/) || [])[1] || '';
+      const decoded = decodeURIComponent(fileParam);
+      if (/\.\.\//.test(decoded) || /\.\.%2f/i.test(fileParam)) {
+        const targetFile = decoded.replace(/^(\.\.\/)+/, '/');
+        if (/etc\/passwd/.test(targetFile)) {
+          out(`HTTP/1.1 200 OK\nContent-Type: text/plain\n\nroot:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n${M.sshUser}:x:1000:1000:${M.sshUser}:/home/${M.sshUser}:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin` + edu(`\n\n💡 LFI (Local File Inclusion)\n   ?page=../../etc/passwd로 서버의 /etc/passwd 파일을 읽었어요.\n   이제 홈 디렉터리의 SSH 키(.ssh/id_rsa)나 비밀번호 파일을 찾아 보세요.\n   시도: ?page=../../home/${M.sshUser}/.ssh_pass`), 'g');
+          return;
+        }
+        if (/\.ssh_pass|\.ssh\/|\.password|\.cred/.test(targetFile)) {
+          out(`HTTP/1.1 200 OK\nContent-Type: text/plain\n\n# SSH credentials\nuser: ${M.sshUser}\npass: ${M.sshPw}` + edu(`\n\n💡 LFI로 비밀번호 파일을 찾았어요!\n   ssh ${M.sshUser}@ubuntu-arena 로 접속하세요.\n   대책: realpath() 검증, open_basedir, 화이트리스트 방식의 파일 로딩.`), 'g');
+          M.lfiDone = true;
+          if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+          return;
+        }
+        out(`HTTP/1.1 200 OK\nContent-Type: text/plain\n\n[파일 내용: ${targetFile}]\n# 흥미로운 내용이 없어요. /etc/passwd나 홈 디렉터리를 노려 보세요.`, 'w');
+        return;
+      }
+      const ld = M.lfiData;
+      out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>${decoded || 'about'}</h1>\n<p>Welcome to the template page.</p>` + edu('\n\n💡 ?page= 파라미터가 서버 파일을 로드해요.\n   경로 순회를 시도하세요: ?page=../../etc/passwd'), 'w');
+      return;
+    }
+    if (M.attackPath === 'jwt_forge' && M.jwtData && (url.includes('/api/login') || url.includes('/api/admin'))) {
+      const jd = M.jwtData;
+      const hasAuth = rawArg.match(/-H\s+["']Authorization:\s*Bearer\s+([^"']+)["']/i);
+      if (url.includes('/api/login') && hasData) {
+        const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).replace(/=/g, '');
+        const payload = btoa(JSON.stringify({ sub: 'guest', role: 'user', iat: Math.floor(Date.now() / 1000) })).replace(/=/g, '');
+        const fakeSign = btoa(String.fromCharCode(...Array.from({ length: 32 }, () => Math.floor(Math.random() * 256)))).replace(/[+/=]/g, 'x').slice(0, 43);
+        const token = `${header}.${payload}.${fakeSign}`;
+        M.jwtToken = token;
+        out(`HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\n  "status": "ok",\n  "token": "${token}"\n}` + edu(`\n\n💡 JWT(JSON Web Token)를 받았어요!\n   base64 디코드: echo '${payload}' | base64 -d\n   페이로드에 role:user가 있어요.\n   약한 비밀키(${jd.secret})를 추측해 role:admin으로 위조하세요!\n   jwt-crack ${token} 또는 john으로 비밀키를 크랙하세요.`), 'g');
+        return;
+      }
+      if (url.includes('/api/admin') && hasAuth) {
+        const tokenParts = hasAuth[1].split('.');
+        if (tokenParts.length === 3) {
+          try {
+            const payloadStr = atob(tokenParts[1] + '==');
+            const payloadObj = JSON.parse(payloadStr);
+            if (payloadObj.role === 'admin') {
+              out(`HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\n  "status": "admin_access",\n  "ssh_credentials": {\n    "user": "${M.sshUser}",\n    "password": "${M.sshPw}"\n  },\n  "message": "관리자 패널 접근 성공"\n}` + edu(`\n\n💡 JWT 위조 성공!\n   role:admin 토큰으로 관리자 API에 접근했어요.\n   대책: 강력한 비밀키(256bit+), RS256 비대칭 서명, alg 헤더 고정.`), 'g');
+              M.jwtForged = true;
+              if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+              return;
+            }
+          } catch (e) {}
+        }
+        out(`HTTP/1.1 403 Forbidden\n\n{"error": "insufficient_role", "message": "admin 권한이 필요합니다"}` + edu('\n\n💡 토큰의 role이 admin이 아니에요. JWT를 위조해 role:admin으로 바꾸세요!'), 'w');
+        return;
+      }
+      if (url.includes('/api/admin') && !hasAuth) {
+        out(`HTTP/1.1 401 Unauthorized\n\n{"error": "missing_token", "message": "Authorization: Bearer <token> 헤더가 필요합니다"}`, 'w');
+        return;
+      }
     }
     if (hasData && M.webLoginData && M.attackPath === 'web_login_enum' && url.includes('/login')) {
       const postBody = hasData[1];
@@ -2286,7 +2473,34 @@ function execExt(cmd) {
   }
   else if (c === 'dig') {
     const t = arg.trim();
-    if (!t) return out('dig: 사용법 — dig <대상>', 'e');
+    if (!t) return out('dig: 사용법 — dig <대상> 또는 dig axfr @<서버> <도메인>', 'e');
+    if (/axfr/i.test(t) && M.attackPath === 'dns_zone' && M.dnsData) {
+      const dd = M.dnsData;
+      const serverMatch = t.match(/@(\S+)/);
+      const domainMatch = t.replace(/@\S+/, '').replace(/axfr/i, '').trim();
+      const domain = domainMatch || dd.domain;
+      const records = dd.records || [
+        { name: domain, type: 'SOA', value: `ns1.${domain}. admin.${domain}. 2024010101 3600 900 604800 86400` },
+        { name: domain, type: 'NS', value: `ns1.${domain}.` },
+        { name: domain, type: 'NS', value: `ns2.${domain}.` },
+        { name: domain, type: 'A', value: M.targetIP },
+        { name: `www.${domain}`, type: 'A', value: M.targetIP },
+        { name: `mail.${domain}`, type: 'MX', value: `10 mail.${domain}.` },
+        { name: dd.hiddenHost, type: 'A', value: '10.0.0.50' },
+        { name: `db.${domain}`, type: 'A', value: '10.0.0.51' },
+        { name: `vpn.${domain}`, type: 'A', value: '10.0.0.52' },
+      ];
+      let result = `; <<>> DiG 9.18.18 <<>> axfr @${serverMatch ? serverMatch[1] : 'ubuntu-arena'} ${domain}\n;; QUESTION SECTION:\n;${domain}.\t\tIN\tAXFR\n\n;; ANSWER SECTION:`;
+      records.forEach(r => {
+        result += `\n${r.name}.\t\t300\tIN\t${r.type}\t${r.value}`;
+      });
+      result += `\n\n;; Query time: 24 msec\n;; XFR size: ${records.length} records`;
+      result += edu(`\n\n💡 DNS Zone Transfer 성공!\n   AXFR 요청으로 전체 도메인 레코드를 덤프했어요.\n   숨겨진 호스트: ${dd.hiddenHost}\n   curl http://${dd.hiddenHost}/ 로 접근해 보세요.\n   대책: allow-transfer { none; }, TSIG 인증 적용.`);
+      out(result, 'g');
+      M.dnsDone = true;
+      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      return;
+    }
     out(`;; ANSWER SECTION:\n${t}.          300  IN  A  ${M.targetIP}\n\n;; AUTHORITY SECTION:\n${t}.          3600 IN  NS  ns1.${t}.\n${t}.          3600 IN  NS  ns2.${t}.\n\n;; Query time: 12 msec\n;; SERVER: 10.66.0.1#53`, 'g');
   }
   else if (c === 'hydra') {
@@ -2630,6 +2844,10 @@ function execExt(cmd) {
     if (lq.includes('apache')) results += ' Apache 2.4.49 - Path Traversal (CVE-2021-41773)| exploits/linux/remote/50383.sh\n Apache 2.4.50 - RCE (CVE-2021-42013)           | exploits/linux/remote/50406.sh\n';
     else if (lq.includes('ssh') || lq.includes('openssh')) results += ' OpenSSH 7.2p2 - Username Enumeration           | exploits/linux/remote/40136.py\n OpenSSH < 7.7 - User Enumeration (CVE-2018-15473)| exploits/linux/remote/45233.py\n';
     else if (lq.includes('php')) results += ' PHP 8.1.0-dev - Backdoor RCE                   | exploits/php/webapps/49933.py\n PHP < 5.6.12 - CGI Argument Injection           | exploits/multiple/remote/18836.py\n';
+    else if (lq.includes('dirty') || lq.includes('0847') || lq.includes('dirtypipe')) results += ' Linux Kernel 5.8+ - DirtyPipe LPE (CVE-2022-0847)| exploits/linux/local/50808.c\n Linux Kernel 5.8+ - DirtyPipe /etc/passwd Overwrite| exploits/linux/local/50808-2.c\n';
+    else if (lq.includes('kernel') || lq.includes('5.8') || lq.includes('5.15') || lq.includes('privilege')) results += ' Linux Kernel 5.8+ - DirtyPipe (CVE-2022-0847)  | exploits/linux/local/50808.c\n Linux Kernel < 5.11 - Netfilter LPE             | exploits/linux/local/50135.c\n Linux Kernel 5.x - OverlayFS LPE (CVE-2021-3493)| exploits/linux/local/49688.c\n';
+    else if (lq.includes('vsftpd')) results += ' vsftpd 2.3.4 - Backdoor Command Execution       | exploits/unix/remote/17491.rb\n vsftpd 3.0.3 - Remote Denial of Service         | exploits/linux/dos/49719.py\n';
+    else if (lq.includes('samba') || lq.includes('smb')) results += ' Samba 3.5.0-4.4.14 - is_known_pipename() RCE   | exploits/linux/remote/42084.rb\n Samba < 4.7.12 - Heap Memory Info Leak           | exploits/linux/remote/48006.py\n';
     else results += ' (검색 결과 없음 — 다른 키워드를 시도해 보세요)\n';
     results += '----------------------------------------------- ---------------------------------';
     out(results, results.includes('검색 결과 없음') ? 'w' : 'g');
@@ -2960,6 +3178,49 @@ function execExt(cmd) {
     openWin('winSkip');
     if (!M.sfScanning && !M.sfDone) sfStartScan();
   }
+  else if (c === 'msfconsole') {
+    out('Metasploit Framework 콘솔을 엽니다...' + edu('\n\n💡 Metasploit = 세계에서 가장 많이 쓰이는 모의침투 프레임워크\n   exploit 모듈 + payload 조합으로 취약점을 실제 공격합니다.\n   🗡️ 공격: search, use, set, exploit 명령으로 공격 수행\n   🛡️ 방어: 패치 적용, IDS/IPS, 최소 권한 원칙'), 'g');
+    openWin('winMsf'); msfInit();
+  }
+  else if (c === 'jwt-crack' || c === 'jwt_tool') {
+    if (!arg) return out(`${c}: 사용법 — ${c} <JWT토큰>`, 'e');
+    if (M.jwtData) {
+      const jd = M.jwtData;
+      const parts = arg.trim().split('.');
+      if (parts.length !== 3) return out(`${c}: 유효한 JWT 형식이 아닙니다 (header.payload.signature)`, 'e');
+      out(`[*] JWT Cracker v1.0\n[*] Algorithm: HS256\n[*] Testing common secrets...\n[+] Trying: secret        ... FAIL\n[+] Trying: password       ... FAIL\n[+] Trying: ${jd.secret}  ... SUCCESS!\n\n[+] Secret found: ${jd.secret}\n\n[*] Decoded header:  {"alg":"HS256","typ":"JWT"}\n[*] Decoded payload: ${atob(parts[1] + '==')}\n\n[+] 비밀키를 알았으니 role:admin 으로 JWT를 위조하세요!` + edu(`\n\n💡 JWT 비밀키 크래킹!\n   약한 비밀키(${jd.secret})를 사전 공격으로 찾았어요.\n   위조 방법: 페이로드의 role을 "admin"으로 바꾸고\n   찾은 비밀키로 다시 서명해 /api/admin에 보내세요.\n   대책: 256비트+ 랜덤 키, RS256 비대칭 서명 사용.`), 'g');
+      M.jwtSecretCracked = true;
+    } else {
+      out(`[*] JWT Cracker v1.0\n[-] JWT 토큰이 이 시나리오에서는 사용되지 않습니다.`, 'w');
+    }
+  }
+  else if (c === 'getcap') {
+    if (!M.pivot) return out('getcap: 명령을 찾을 수 없습니다. 외부 단계에서는 사용할 수 없어요.', 'e');
+    const target = arg.replace(/-r\s*/, '').trim() || '/';
+    if (M.def.flawKey === 'cap_abuse') {
+      const capBin = M.def.capData ? M.def.capData.binary : '/usr/bin/python3';
+      const capName = M.def.capData ? M.def.capData.cap : 'cap_setuid';
+      out(`${capBin} = ${capName}+ep` + edu(`\n\n💡 Linux Capabilities!\n   ${capBin} 에 ${capName} capability가 설정되어 있어요.\n   이 capability로 UID를 0(root)으로 변경할 수 있습니다.\n   ${capBin === '/usr/bin/python3' ? 'python3 -c "import os; os.setuid(0); os.system(\'/bin/bash\')"' : capBin + ' 을 이용해 root 셸을 획득하세요.'}`), 'g');
+    } else {
+      out(`${target}: 특별한 capability가 발견되지 않았습니다.`, 'w');
+    }
+  }
+  else if (c === 'openssl') {
+    if (!M.pivot) return out('openssl: 명령을 찾을 수 없습니다.', 'e');
+    if (arg.startsWith('passwd')) {
+      const passArg = arg.match(/-1\s+-salt\s+(\S+)\s+(\S+)/);
+      if (passArg) {
+        const salt = passArg[1], pw = passArg[2];
+        const fakeHash = '$1$' + salt + '$' + Array.from({ length: 22 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789./'.charAt(Math.floor(Math.random() * 64))).join('');
+        M._genHash = fakeHash;
+        out(fakeHash + edu(`\n\n💡 MD5 해시를 생성했어요!\n   이 해시를 /etc/passwd에 넣으면 root 비밀번호를 직접 설정할 수 있어요.\n   echo 'hacker:${fakeHash}:0:0::/root:/bin/bash' >> /etc/passwd\n   그리고 su hacker 로 root 셸을 획득하세요.`), 'g');
+      } else {
+        out('openssl: 사용법 — openssl passwd -1 -salt <salt> <password>', 'e');
+      }
+    } else {
+      out('openssl: 하위 명령을 적어주세요 (예: openssl passwd -1 -salt xyz pass123)', 'e');
+    }
+  }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
@@ -3052,7 +3313,7 @@ function exec(cmd) {
   else if (c === 'netstat' || c === 'ss') { out('State   Recv-Q  Send-Q  Local Address:Port  Peer Address:Port\nLISTEN  0       128     0.0.0.0:22           0.0.0.0:*\nLISTEN  0       128     0.0.0.0:80           0.0.0.0:*' + (M.mysqlPw ? '\nLISTEN  0       80      127.0.0.1:3306       0.0.0.0:*' : '') + '\nESTAB   0       0       10.0.0.5:22          10.0.0.1:48210'); }
   else if (c === 'env') { out('HOME=/home/' + M.user + '\nUSER=' + M.user + '\nSHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nTERM=xterm-256color\nLANG=ko_KR.UTF-8'); }
   else if (c === 'crontab') { if (rest[0] === '-l') { const sp = resolve('/var/spool/cron/crontabs/' + M.user); if (sp) out(sp.content); else { const rsp = resolve('/var/spool/cron/crontabs/root'); const ck = M.def.users[M.user] && M.def.users[M.user].cron; out((M.user === 'root' || ck) && rsp ? rsp.content : 'no crontab for ' + M.user); } } else out('crontab: 사용법 — crontab -l (현재 사용자의 cron 보기)', 'e'); }
-  else if (c === 'uname') out('Linux ' + (M.hostname || 'ubuntu-arena') + ' 5.15.0-91-generic #101-Ubuntu SMP x86_64 GNU/Linux');
+  else if (c === 'uname') { const kv = M.def && M.def.kernelData ? M.def.kernelData.version : '5.15.0-91-generic'; if (/-(r)/.test(arg)) out(kv); else out('Linux ' + (M.hostname || 'ubuntu-arena') + ' ' + kv + ' #101-Ubuntu SMP x86_64 GNU/Linux'); }
   else if (c === 'hostname') out(M.hostname || 'ubuntu-arena');
   else if (c === 'df') out('Filesystem     Size  Used Avail Use% Mounted on\n/dev/sda1       40G   12G   26G  32% /\ntmpfs          2.0G     0  2.0G   0% /tmp');
   else if (c === 'mount') out('/dev/sda1 on / type ext4 (rw,relatime)\ntmpfs on /tmp type tmpfs (rw,nosuid,nodev)' + (resolve('/var/run/docker.sock') ? '\n/var/run/docker.sock on /var/run/docker.sock type socket' : ''));
@@ -3061,7 +3322,15 @@ function exec(cmd) {
   else if (c === 'stat') { if (!arg) return out('stat: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`stat: ${arg}: 그런 파일이 없습니다`, 'e'); else out(`  File: ${p}\n  Size: ${(n.content || '').length}\tBlocks: 8\t ${n.t === 'd' ? 'directory' : 'regular file'}\nAccess: (${n.suid ? '4755' : n.writable ? '0777' : n.t === 'd' ? '0755' : '0644'}/${n.suid ? '-rwsr-xr-x' : n.writable ? '-rwxrwxrwx' : n.t === 'd' ? 'drwxr-xr-x' : '-rw-r--r--'})\n   Uid: (${n.own === 'root' ? '0/root' : '1000/' + (n.own || M.user)})\n   Gid: (${n.own === 'root' ? '0/root' : '1000/' + (n.own || M.user)})`); }
   else if (c === 'file') { if (!arg) return out('file: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`file: ${arg}: 그런 파일이 없습니다`, 'e'); else out(p + ': ' + (n.t === 'd' ? 'directory' : n.suid ? 'ELF 64-bit LSB executable, setuid' : n.content && n.content.startsWith('#!') ? 'Bourne-Again shell script, ASCII text executable' : 'ASCII text')); }
   else if (c === 'strings') { if (!arg) return out('strings: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`strings: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('strings: 허가 거부', 'e'); noise(4); } else { out(n.content.split('\n').filter(l => l.length >= 4).join('\n')); onRead(p, n); } }
-  else if (c === 'base64') { if (!arg) return out('base64: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`base64: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('base64: 허가 거부', 'e'); noise(4); } else { try { out(btoa(n.content)); } catch (_) { out(btoa(unescape(encodeURIComponent(n.content)))); } onRead(p, n); } }
+  else if (c === 'base64') {
+    if (arg.includes('-d') || arg.includes('--decode')) {
+      const input = arg.replace(/-d|--decode/g, '').trim().replace(/^['"]|['"]$/g, '');
+      if (!input) return out('base64: 디코드할 문자열을 적어주세요 (예: echo "..." | base64 -d)', 'e');
+      try { const decoded = atob(input.replace(/-/g, '+').replace(/_/g, '/') + '=='.slice(0, (4 - input.length % 4) % 4)); out(decoded); } catch (_) { out('base64: 유효하지 않은 base64 입력', 'e'); }
+      return;
+    }
+    if (!arg) return out('base64: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`base64: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('base64: 허가 거부', 'e'); noise(4); } else { try { out(btoa(n.content)); } catch (_) { out(btoa(unescape(encodeURIComponent(n.content)))); } onRead(p, n); }
+  }
   else if (c === 'getfacl') { if (!arg) return out('getfacl: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`getfacl: ${arg}: 그런 파일이 없습니다`, 'e'); else { const o = n.own || 'root'; out(`# file: ${p}\n# owner: ${o}\n# group: ${o}\nuser::rw-\ngroup::r--\nother::${n.read === 'all' ? 'r--' : '---'}`); } }
   else if (c === 'ssh') { if (!M.pivot || !M.def.pivotData) return out('ssh: 명령을 찾을 수 없습니다. help 를 보세요.', 'e'); const mt = arg.match(/^(\S+)@(\S+)/); if (!mt) return out('ssh: 사용법 — ssh <user>@<host>', 'e'); const su = mt[1], sh = mt[2], pd = M.def.pivotData; if (sh !== pd.host && sh !== pd.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e'); if (su !== M.def.start.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey,password)`, 'e'); askPw(`${su}@${sh}'s password: `, pw => { if (pw === pd.sshPw) { enterPivot(); } else { out('Permission denied, please try again.', 'e'); noise(5); } }); }
   else if (c === 'docker') { if (!M.def.users[M.user] || !M.def.users[M.user].docker) { out('docker: 허가 거부 — docker 그룹에 속해 있지 않습니다', 'e'); noise(3); } else if (rest[0] === 'ps') out('CONTAINER ID  IMAGE   COMMAND  STATUS\n(실행 중인 컨테이너 없음)'); else if (rest[0] === 'images') out('REPOSITORY  TAG     IMAGE ID      SIZE\nalpine      latest  a24bb4013296  5.57MB'); else if (rest[0] === 'run' && arg.includes('-v') && arg.includes('/root')) { const catM = arg.match(/cat\s+([^\s]+)/); if (catM) { const mp = arg.match(/-v\s+(\S+):(\S+)/); if (mp) { const hostPath = mp[1], contPath = mp[2], target = (catM[1] || '').replace(contPath, hostPath); const n = resolve(target); if (n && n.t === 'f') { out(n.content); onRead(target, n, true); } else out(`cat: ${catM[1]}: No such file or directory`, 'e'); } else out('docker: 잘못된 볼륨 마운트 형식', 'e'); } else out('docker: run 에 실행할 명령을 적어주세요', 'e'); } else out('docker: 사용법 — docker ps · docker images · docker run -v <호스트경로>:<컨테이너경로> <이미지> <명령>', 'e'); }
@@ -3653,8 +3922,9 @@ function buildAAR() {
     tshark: { tag: 'T1040', title: 'Packet Analysis', desc: 'tshark로 패킷을 분석했어요. 디스플레이 필터(-Y)로 특정 프로토콜만 골라볼 수 있습니다.' },
     burpsuite: { tag: 'T1557', title: 'HTTP Proxy Intercept', desc: 'BurpSuite로 HTTP 요청을 가로채 쿠키를 변조했어요. 세션 쿠키 조작으로 권한 상승이 가능합니다.' },
     skipfish: { tag: 'T1595.002', title: 'Web App Vulnerability Scan', desc: 'Skipfish로 웹 앱을 능동 크롤링하며 OWASP Top 10 취약점을 탐지했어요. HTML 보고서로 결과를 확인할 수 있습니다.' },
+    msfconsole: { tag: 'T1203', title: 'Exploitation Framework', desc: 'Metasploit으로 취약점 익스플로잇을 실행했어요. exploit+payload 조합으로 원격 코드 실행이 가능합니다.' },
   };
-  const order = ['nmap','masscan','nikto','gobuster','skipfish','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','tshark','burpsuite','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
+  const order = ['nmap','masscan','nikto','gobuster','skipfish','msfconsole','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','tshark','burpsuite','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
   const steps = order.filter(c => used.has(c) && AAR_DB[c]).map(c => AAR_DB[c]);
   if (!steps.length) return '';
   return steps.map(s => `<div class="aar-step"><b>${esc(s.title)}</b><span class="att">${s.tag}</span><p>${esc(s.desc)}</p></div>`).join('');
@@ -3671,7 +3941,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'winMsf', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock(); byId('dragonBg').classList.remove('on'); document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized'));
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -3725,7 +3995,7 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); byId('openSkip').classList.toggle('on', !byId('winSkip').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); byId('openSkip').classList.toggle('on', !byId('winSkip').hidden); byId('openMsf').classList.toggle('on', !byId('winMsf').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
@@ -3734,6 +4004,15 @@ byId('openBurp').addEventListener('click', () => { const w = byId('winBurp'); SF
 byId('openShark').addEventListener('click', () => { const w = byId('winShark'); SFX.blip(); if (w.hidden) { openWin('winShark'); renderShark(); } else { w.hidden = true; syncDock(); } });
 byId('openZap').addEventListener('click', () => { const w = byId('winZap'); SFX.blip(); if (w.hidden) { openWin('winZap'); renderZap(); } else { w.hidden = true; syncDock(); } });
 byId('openSkip').addEventListener('click', () => { const w = byId('winSkip'); SFX.blip(); if (w.hidden) { openWin('winSkip'); } else { w.hidden = true; syncDock(); } });
+byId('openMsf').addEventListener('click', () => { const w = byId('winMsf'); SFX.blip(); if (w.hidden) { openWin('winMsf'); msfInit(); } else { w.hidden = true; syncDock(); } });
+
+/* ── 최대화 버튼 ── */
+document.querySelectorAll('.wmax').forEach(btn => btn.addEventListener('click', () => {
+  const wid = btn.dataset.max; if (!wid) return;
+  const w = byId(wid); w.classList.toggle('maximized');
+  btn.textContent = w.classList.contains('maximized') ? '❐' : '□';
+  SFX.blip();
+}));
 
 /* ── BurpSuite GUI ── */
 byId('burpTabs').addEventListener('click', e => {
@@ -4365,6 +4644,265 @@ function sfRenderReport() {
   docBody.innerHTML = r.docTypes.map(d => `<div class="sf-doc-row"><div class="sf-doc-icon">📂</div><span class="sf-doc-name"><b>${esc(d.name)}</b></span><span class="sf-doc-count">(${d.count})</span></div>`).join('');
   const issueBody = byId('sfIssueBody');
   issueBody.innerHTML = r.issues.map(i => `<div class="sf-issue-row"><div class="sf-issue-dot sf-sev-${i.sev}"></div><span class="sf-issue-name">${esc(i.name)}</span><span class="sf-issue-count">(${i.count})</span></div>`).join('');
+}
+
+/* ── Metasploit GUI ── */
+const MSF_BANNERS = [
+`<span class="msf-r">      .                          .
+ .                                        .
+                 .                .
+      .
+ .          =[ <span class="msf-w">metasploit v6.4.14-dev</span>                     ]
++ -- --=[ <span class="msf-w">2443 exploits - 1272 auxiliary - 436 post</span>       ]
++ -- --=[ <span class="msf-w">1,473 payloads - 49 encoders - 11 nops</span>        ]
++ -- --=[ <span class="msf-w">9 evasion</span>                                       ]</span>`,
+`<span class="msf-c">                                   ____________
+ [%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%| $a]        |
+ [%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%| $a]  <span class="msf-w">msf</span>  |
+ [%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%| $a]        |
+ [%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%|______<span class="msf-r">%%</span>____|
+      6.4.14-dev</span>`
+];
+
+function msfInit() {
+  if (!M) return;
+  const banner = byId('msfBanner');
+  if (!banner.innerHTML) {
+    banner.innerHTML = MSF_BANNERS[Math.floor(Math.random() * MSF_BANNERS.length)];
+  }
+  byId('msfPrompt').textContent = M.msfModule ? `msf6 ${M.msfModule} >` : 'msf6 >';
+  byId('msfIn').focus();
+}
+
+const MSF_MODULES = {
+  web_vuln: [
+    { name: 'exploit/multi/http/apache_mod_cgi_bash_env_exec', desc: 'Apache mod_cgi Bash Environment Variable Code Injection (Shellshock)', rank: 'excellent', opts: { RHOSTS: '', RPORT: '80', TARGETURI: '/cgi-bin/status' } },
+    { name: 'exploit/unix/webapp/php_cgi_arg_injection', desc: 'PHP CGI Argument Injection', rank: 'excellent', opts: { RHOSTS: '', RPORT: '80' } },
+  ],
+  sqli_login: [
+    { name: 'auxiliary/scanner/http/sql_injection', desc: 'HTTP SQL Injection Scanner', rank: 'normal', opts: { RHOSTS: '', RPORT: '80', TARGETURI: '/login' } },
+    { name: 'exploit/multi/http/php_cgi_arg_injection', desc: 'PHP CGI Argument Injection', rank: 'excellent', opts: { RHOSTS: '', RPORT: '80' } },
+  ],
+  sqli_union: [
+    { name: 'auxiliary/scanner/http/sql_injection', desc: 'HTTP SQL Injection Scanner', rank: 'normal', opts: { RHOSTS: '', RPORT: '80', TARGETURI: '/search' } },
+  ],
+  cookie_hijack: [
+    { name: 'auxiliary/scanner/http/cookie_detect', desc: 'HTTP Cookie Detection', rank: 'normal', opts: { RHOSTS: '', RPORT: '80' } },
+    { name: 'exploit/multi/http/struts2_code_exec_showcase', desc: 'Apache Struts 2 Code Execution', rank: 'excellent', opts: { RHOSTS: '', RPORT: '8080' } },
+  ],
+  brute_force: [
+    { name: 'auxiliary/scanner/ssh/ssh_login', desc: 'SSH Login Check Scanner', rank: 'normal', opts: { RHOSTS: '', RPORT: '22', USERNAME: 'admin', PASS_FILE: '/usr/share/wordlists/rockyou.txt' } },
+  ],
+  web_login_enum: [
+    { name: 'auxiliary/scanner/http/http_login', desc: 'HTTP Login Utility', rank: 'normal', opts: { RHOSTS: '', RPORT: '80', AUTH_URI: '/login' } },
+  ],
+};
+MSF_MODULES.dir_enum = MSF_MODULES.web_vuln;
+MSF_MODULES.web_recon = MSF_MODULES.web_vuln;
+MSF_MODULES.ssrf_pivot = [
+  { name: 'auxiliary/scanner/http/ssrf_detector', desc: 'HTTP SSRF Detection Scanner', rank: 'normal', opts: { RHOSTS: '', RPORT: '80', TARGETURI: '/preview' } },
+  { name: 'exploit/multi/http/ssrf_proxy_pivot', desc: 'SSRF Proxy Pivot to Internal Services', rank: 'excellent', opts: { RHOSTS: '', RPORT: '80', INTERNAL_HOST: '127.0.0.1', INTERNAL_PORT: '8080' } },
+];
+MSF_MODULES.lfi_rce = [
+  { name: 'auxiliary/scanner/http/file_inclusion', desc: 'HTTP Local/Remote File Inclusion Scanner', rank: 'normal', opts: { RHOSTS: '', RPORT: '80', TARGETURI: '/view?page=' } },
+  { name: 'exploit/multi/http/lfi_to_rce', desc: 'LFI to RCE via Log Poisoning', rank: 'great', opts: { RHOSTS: '', RPORT: '80', FILEPATH: '/etc/passwd' } },
+];
+MSF_MODULES.jwt_forge = [
+  { name: 'auxiliary/scanner/http/jwt_bruteforce', desc: 'JWT HMAC Secret Key Brute-force', rank: 'normal', opts: { RHOSTS: '', RPORT: '8080', TARGETURI: '/api/login', WORDLIST: '/usr/share/wordlists/jwt-secrets.txt' } },
+  { name: 'exploit/multi/http/jwt_none_attack', desc: 'JWT Algorithm None Attack', rank: 'excellent', opts: { RHOSTS: '', RPORT: '8080' } },
+];
+MSF_MODULES.dns_zone = [
+  { name: 'auxiliary/gather/dns_zone_transfer', desc: 'DNS Zone Transfer Enumeration', rank: 'normal', opts: { RHOSTS: '', RPORT: '53', DOMAIN: '' } },
+  { name: 'auxiliary/gather/dns_bruteforce', desc: 'DNS Subdomain Brute-force', rank: 'normal', opts: { RHOSTS: '', RPORT: '53', DOMAIN: '', WORDLIST: '/usr/share/wordlists/dns-subdomains.txt' } },
+];
+const MSF_DEFAULT = [
+  { name: 'exploit/multi/handler', desc: 'Generic Payload Handler', rank: 'excellent', opts: { LHOST: '0.0.0.0', LPORT: '4444' } },
+  { name: 'auxiliary/scanner/portscan/tcp', desc: 'TCP Port Scanner', rank: 'normal', opts: { RHOSTS: '', PORTS: '1-1024', THREADS: '10' } },
+];
+
+function msfOut(html, cls) {
+  const o = byId('msfOut');
+  const d = document.createElement('div');
+  d.className = cls || '';
+  d.innerHTML = html;
+  o.appendChild(d);
+  o.scrollTop = o.scrollHeight;
+}
+
+byId('msfForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = byId('msfIn');
+  const raw = inp.value.trim(); inp.value = '';
+  if (!M || !raw) return;
+  const prompt = byId('msfPrompt').textContent;
+  msfOut(`<span class="mo-b">${esc(prompt)}</span> ${esc(raw)}`);
+  M.msfHist.push(raw); M.msfHi = M.msfHist.length;
+  msfExec(raw);
+});
+byId('msfIn').addEventListener('keydown', e => {
+  if (!M) return;
+  if (e.key === 'ArrowUp') { e.preventDefault(); if (M.msfHi > 0) { M.msfHi--; byId('msfIn').value = M.msfHist[M.msfHi] || ''; } }
+  if (e.key === 'ArrowDown') { e.preventDefault(); if (M.msfHi < M.msfHist.length) { M.msfHi++; byId('msfIn').value = M.msfHist[M.msfHi] || ''; } }
+});
+
+function msfExec(raw) {
+  const parts = raw.split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const arg = parts.slice(1).join(' ');
+
+  if (cmd === 'help' || cmd === '?') {
+    msfOut(`<span class="mo-c">Core Commands</span>
+<span class="mo-w">=========</span>
+  search    Search for modules
+  use       Select a module by name
+  back      Move back from current context
+  set       Set a context-specific variable
+  show      Show options or modules
+  exploit   Launch an exploit (alias: run)
+  sessions  List active sessions
+  info      Display info about a module
+  exit      Exit the console`);
+    return;
+  }
+
+  if (cmd === 'exit' || cmd === 'quit') {
+    byId('winMsf').hidden = true; syncDock();
+    return;
+  }
+
+  if (cmd === 'back') {
+    M.msfModule = null; M.msfOpts = {};
+    byId('msfPrompt').textContent = 'msf6 >';
+    return;
+  }
+
+  if (cmd === 'search') {
+    const q = arg.toLowerCase();
+    const ap = M.attackPath || 'web_recon';
+    const pool = [...(MSF_MODULES[ap] || []), ...MSF_DEFAULT];
+    const hits = pool.filter(m => m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q));
+    if (!hits.length) { msfOut(`<span class="mo-w">No results for "${esc(arg)}"</span>`); return; }
+    let tbl = '<table class="mo-tbl"><tr><th>#</th><th>Name</th><th>Disclosure Date</th><th>Rank</th><th>Description</th></tr>';
+    hits.forEach((m, i) => {
+      const yr = 2020 + Math.floor(Math.random() * 5);
+      tbl += `<tr><td>${i}</td><td><span class="mo-r">${esc(m.name)}</span></td><td>${yr}-${String(1 + Math.floor(Math.random() * 12)).padStart(2, '0')}-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}</td><td><span class="${m.rank === 'excellent' ? 'mo-g' : 'mo-y'}">${m.rank}</span></td><td>${esc(m.desc)}</td></tr>`;
+    });
+    tbl += '</table>';
+    msfOut(`\nMatching Modules\n================\n${tbl}\n<span class="mo-g">${hits.length} results</span>`);
+    return;
+  }
+
+  if (cmd === 'use') {
+    const ap = M.attackPath || 'web_recon';
+    const pool = [...(MSF_MODULES[ap] || []), ...MSF_DEFAULT];
+    const idx = parseInt(arg);
+    const mod = !isNaN(idx) ? pool[idx] : pool.find(m => m.name === arg || m.name.endsWith(arg));
+    if (!mod) { msfOut(`<span class="mo-r">[-] Failed to load module: ${esc(arg)}</span>`); return; }
+    M.msfModule = mod.name;
+    M.msfOpts = Object.assign({}, mod.opts);
+    if (M.msfOpts.RHOSTS !== undefined) M.msfOpts.RHOSTS = M.targetIP;
+    byId('msfPrompt').textContent = `msf6 ${mod.name.split('/').pop()}(${mod.name}) >`;
+    msfOut(`<span class="mo-g">[*] Using ${esc(mod.name)}</span>`);
+    return;
+  }
+
+  if (cmd === 'set') {
+    const k = (parts[1] || '').toUpperCase();
+    const v = parts.slice(2).join(' ');
+    if (!k || !v) { msfOut('<span class="mo-r">Usage: set <option> <value></span>'); return; }
+    M.msfOpts[k] = v;
+    msfOut(`${esc(k)} => ${esc(v)}`);
+    return;
+  }
+
+  if (cmd === 'show' || cmd === 'options') {
+    if (!M.msfModule) {
+      const ap = M.attackPath || 'web_recon';
+      const pool = [...(MSF_MODULES[ap] || []), ...MSF_DEFAULT];
+      let tbl = '<table class="mo-tbl"><tr><th>#</th><th>Name</th><th>Rank</th><th>Description</th></tr>';
+      pool.forEach((m, i) => tbl += `<tr><td>${i}</td><td><span class="mo-r">${esc(m.name)}</span></td><td>${m.rank}</td><td>${esc(m.desc)}</td></tr>`);
+      tbl += '</table>';
+      msfOut(tbl);
+      return;
+    }
+    let tbl = '<table class="mo-tbl"><tr><th>Name</th><th>Current Setting</th><th>Required</th><th>Description</th></tr>';
+    for (const [k, v] of Object.entries(M.msfOpts)) {
+      tbl += `<tr><td>${esc(k)}</td><td>${esc(v)}</td><td>yes</td><td>${esc(k)} option</td></tr>`;
+    }
+    tbl += '</table>';
+    msfOut(`\nModule options (${esc(M.msfModule)}):\n\n${tbl}`);
+    return;
+  }
+
+  if (cmd === 'info') {
+    if (!M.msfModule) { msfOut('<span class="mo-r">No module selected</span>'); return; }
+    const ap = M.attackPath || 'web_recon';
+    const pool = [...(MSF_MODULES[ap] || []), ...MSF_DEFAULT];
+    const mod = pool.find(m => m.name === M.msfModule);
+    msfOut(`\n  Name: ${esc(mod ? mod.desc : M.msfModule)}\n  Module: ${esc(M.msfModule)}\n  Rank: ${mod ? mod.rank : 'normal'}\n\nDescription:\n  This module attempts to exploit the target service.`);
+    return;
+  }
+
+  if (cmd === 'exploit' || cmd === 'run') {
+    if (!M.msfModule) { msfOut('<span class="mo-r">No module selected. Use "use" first.</span>'); return; }
+    const rhost = M.msfOpts.RHOSTS || M.targetIP;
+    msfOut(`<span class="mo-y">[*] Started reverse TCP handler on 0.0.0.0:${M.msfOpts.LPORT || '4444'}</span>`);
+    addSharkPacket('TCP', 'attacker', rhost, `SYN → ${rhost}:${M.msfOpts.RPORT || '4444'} (Metasploit)`);
+
+    let step = 0;
+    const id = setInterval(() => {
+      if (!M) { clearInterval(id); return; }
+      step++;
+      if (step === 1) msfOut(`<span class="mo-y">[*] ${esc(rhost)}:${M.msfOpts.RPORT || '80'} - Sending exploit...</span>`);
+      if (step === 2) {
+        addSharkPacket('HTTP', 'attacker', rhost, `POST / HTTP/1.1 (Metasploit payload delivery)`);
+        msfOut(`<span class="mo-y">[*] ${esc(rhost)}:${M.msfOpts.RPORT || '80'} - Sending payload...</span>`);
+      }
+      if (step === 3) {
+        addSharkPacket('TCP', rhost, 'attacker', `SYN-ACK ← ${rhost} (reverse shell)`);
+        msfOut(`<span class="mo-y">[*] Sending stage (${150 + Math.floor(Math.random() * 300)} bytes) to ${esc(rhost)}</span>`);
+      }
+      if (step === 4) {
+        clearInterval(id);
+        const sessId = M.msfSessions.length + 1;
+        M.msfSessions.push({ id: sessId, type: M.msfModule.includes('auxiliary') ? 'shell' : 'meterpreter', host: rhost, via: M.msfModule });
+        if (M.msfModule.includes('auxiliary')) {
+          msfOut(`<span class="mo-g">[+] ${esc(rhost)} - Scan complete.</span>`);
+          if (M.msfModule.includes('ssh_login')) {
+            msfOut(`<span class="mo-g">[+] ${esc(rhost)}:22 - Success: 'admin:password123'</span>`);
+          } else if (M.msfModule.includes('sql_injection')) {
+            msfOut(`<span class="mo-g">[+] ${esc(rhost)} - SQL injection found at parameter 'id'</span>`);
+          } else if (M.msfModule.includes('portscan')) {
+            (M.targetPorts || []).filter(p => p.state === 'open').forEach(p => msfOut(`<span class="mo-g">[+] ${esc(rhost)}:${p.port} - TCP OPEN</span>`));
+          } else {
+            msfOut(`<span class="mo-g">[+] Auxiliary module completed</span>`);
+          }
+        } else {
+          msfOut(`<span class="mo-g">[*] Meterpreter session ${sessId} opened (attacker:4444 → ${esc(rhost)}:${M.msfOpts.RPORT || '80'})</span>`);
+        }
+        tprint(`[Metasploit] ${M.msfModule} → ${rhost} 실행 완료` + edu('\n\n💡 Metasploit exploit이 대상에 전달되었습니다.\n   실제 환경에서는 반드시 사전 허가를 받아야 합니다.'), 'g');
+        flashDock('openMsf');
+        addSharkPacket('TCP', 'attacker', rhost, `Metasploit exploit complete - session ${sessId}`);
+      }
+    }, 600 + Math.random() * 300);
+    return;
+  }
+
+  if (cmd === 'sessions') {
+    if (!M.msfSessions.length) { msfOut('<span class="mo-w">No active sessions.</span>'); return; }
+    let tbl = '<table class="mo-tbl"><tr><th>Id</th><th>Type</th><th>Connection</th><th>Via</th></tr>';
+    M.msfSessions.forEach(s => tbl += `<tr><td>${s.id}</td><td><span class="mo-g">${s.type}</span></td><td>attacker:4444 → ${esc(s.host)}</td><td>${esc(s.via)}</td></tr>`);
+    tbl += '</table>';
+    msfOut(`\nActive sessions\n===============\n${tbl}`);
+    return;
+  }
+
+  if (cmd === 'banner') {
+    byId('msfBanner').innerHTML = MSF_BANNERS[Math.floor(Math.random() * MSF_BANNERS.length)];
+    return;
+  }
+
+  msfOut(`<span class="mo-r">[-] Unknown command: ${esc(raw)}. Type "help" for available commands.</span>`);
 }
 
 /* ───────── 전리품 ───────── */
