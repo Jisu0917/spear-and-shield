@@ -54,6 +54,7 @@
   <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
   <button class="tool" id="openBurp" type="button" hidden><span>🔥</span>BurpSuite</button>
   <button class="tool" id="openShark" type="button" hidden><span>🦈</span>Wireshark</button>
+  <button class="tool" id="openBrowser" type="button" hidden><span>🦊</span>브라우저</button>
   <button class="tool" id="openZap" type="button" hidden><span>⚡</span>ZAP</button>
   <button class="tool" id="openSkip" type="button" hidden><span>🐟</span>Skipfish</button>
   <button class="tool" id="openMsf" type="button" hidden><span>💀</span>Metasploit</button>
@@ -224,6 +225,21 @@
   <div class="msf-banner" id="msfBanner"></div>
   <div class="msf-out" id="msfOut"></div>
   <form class="msf-form" id="msfForm"><span class="msf-prompt" id="msfPrompt">msf6 &gt;</span><input class="msf-in" id="msfIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="msfconsole 입력"></form>
+</section>
+
+<!-- 가상 브라우저 (Firefox ESR 스타일) -->
+<section class="win browser" id="winBrowser" hidden aria-label="웹 브라우저">
+  <header><span>🦊 Firefox ESR</span><button class="wmax" data-max="winBrowser" type="button" aria-label="최대화">□</button><button class="x" data-close="winBrowser" type="button" aria-label="닫기">✕</button></header>
+  <div class="br-tabs"><div class="br-tab on"><span class="br-tabfav">🌐</span><span class="br-tabttl" id="brTabTitle">새 탭</span><span class="br-tabx">✕</span></div><div class="br-newtab">+</div></div>
+  <div class="br-toolbar">
+    <button class="br-nav" id="brBack" type="button" title="뒤로" aria-label="뒤로">◀</button>
+    <button class="br-nav" id="brFwd" type="button" title="앞으로" aria-label="앞으로">▶</button>
+    <button class="br-nav" id="brReload" type="button" title="새로고침" aria-label="새로고침">⟳</button>
+    <div class="br-addr"><span class="br-scheme" id="brScheme" title="이 연결은 암호화되지 않았습니다">⚠</span><input class="br-url" id="brUrl" placeholder="주소를 입력하거나 검색" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="주소창"></div>
+    <button class="br-src-toggle" id="brSrcToggle" type="button" title="페이지 소스 보기 (Ctrl+U)">&lt;/&gt; 소스</button>
+  </div>
+  <div class="br-view" id="brView"></div>
+  <div class="br-statusbar" id="brStatus"></div>
 </section>
 
 <!-- 드래곤 배경 애니메이션 -->
