@@ -954,6 +954,38 @@ function genExtPhase(c) {
     if (rng() > .6) rh.push({ port: 9090, svc: 'zeus-admin', trap: 'fake-panel' });
     if (rh.length) rabbitHoles = rh;
   }
+  // ── 미끼 취약점(decoy): 그럴듯하지만 막다른 길 — 난이도별로 섞어 '진짜 경로 식별(열거)'을 요구 ──
+  // 쉬움은 genExtPhase 자체를 호출하지 않으므로(ext=null) 자동으로 0개. 보통 1개, 어려움 2개.
+  const decoyCount = { normal: 1, hard: 2 }[diffKey] || 0;
+  let decoys = null;
+  if (decoyCount > 0) {
+    const pool = ['decoy_portal', 'decoy_backup', 'decoy_git', 'decoy_phpinfo'].slice().sort(() => rng() - 0.5);
+    decoys = [];
+    pool.slice(0, decoyCount).forEach(dk => {
+      if (dk === 'decoy_portal') {
+        webPages['http://ubuntu-arena/portal/login'] = webPages['http://ubuntu-arena/portal'] = webPages['http://ubuntu-arena/portal/'] =
+          { body: `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>협력사 포털 — ${corp}</title></head>\n<body>\n<header><h1>협력사 포털 로그인</h1></header>\n${brNav}\n<main>\n<form action="/portal/login" method="POST">\n<input name="user" placeholder="협력사 ID">\n<input name="pass" type="password" placeholder="비밀번호">\n<button>로그인</button>\n</form>\n<!-- 2023 보안점검: 로그인 쿼리 prepared statement 적용 완료 -->\n</main>\n</body></html>`, reveals: false };
+        decoys.push({ type: 'decoy_portal', path: '/portal/login', niktoNote: '로그인 폼이 발견되었습니다 (POST)', why: '입력이 파라미터화되어 SQLi 불가(2023 패치)' });
+      } else if (dk === 'decoy_backup') {
+        webPages['http://ubuntu-arena/backup/old_config.bak'] =
+          { body: `### 이 백업은 2023년 폐기되었습니다 — 열람 금지 ###\n# 모든 자격증명은 HashiCorp Vault 로 이관되었습니다.\n# DB_HOST=(redacted)\n# DB_USER=(redacted)\n# DB_PASS=(redacted)\n# SSH_KEY=(redacted — vault read secret/ssh)\n`, reveals: false };
+        decoys.push({ type: 'decoy_backup', path: '/backup/old_config.bak', niktoNote: '백업 파일이 노출되어 있습니다', why: '민감값 전부 redacted — Vault 이관된 폐기 파일' });
+      } else if (dk === 'decoy_git') {
+        webPages['http://ubuntu-arena/.git/config'] =
+          { body: `[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote "origin"]\n\turl = git@git-internal.${corpMail}:web/legacy-site.git\n[branch "main"]\n\tremote = origin\n# legacy-site 저장소는 2022년 아카이브됨 (현재 접근 불가)`, reveals: false };
+        decoys.push({ type: 'decoy_git', path: '/.git/config', niktoNote: '.git 디렉터리가 노출되어 있습니다', why: '노출된 .git이나 아카이브된 레거시 저장소 — 자격증명 없음' });
+      } else if (dk === 'decoy_phpinfo') {
+        webPages['http://ubuntu-arena/phpinfo.php'] =
+          { body: `<!doctype html><html><head><title>phpinfo()</title></head><body>\n<h1>PHP Version 7.4.33</h1>\n<table border="1">\n<tr><td>System</td><td>Linux ubuntu-arena 5.15.0</td></tr>\n<tr><td>Server API</td><td>FPM/FastCGI</td></tr>\n<tr><td>disable_functions</td><td>exec,system,shell_exec,passthru,popen,proc_open</td></tr>\n<tr><td>open_basedir</td><td>/var/www:/tmp</td></tr>\n</table>\n<!-- 정보 노출이지만 위험 함수 비활성화 + open_basedir 적용됨 -->\n</body></html>`, reveals: false };
+        decoys.push({ type: 'decoy_phpinfo', path: '/phpinfo.php', niktoNote: 'phpinfo.php 가 노출되어 있습니다 (정보 노출)', why: '위험 함수 비활성화·open_basedir로 악용 불가' });
+      }
+    });
+    // 어려움: 진짜 단서(landing)와 '다른 페이지'에 미끼 단서를 심어 교차검증을 강제
+    if (diffKey === 'hard' && decoys.length) {
+      const dc = { decoy_portal: '<!-- TODO: 협력사 포털(/portal/login) SQL Injection 재점검 필요 -->', decoy_backup: '<!-- NOTE: /backup/ 에 구성 백업이 남아있음 — 자격증명 유출 우려 -->', decoy_git: '<!-- FIXME: /.git/ 가 웹에 노출됨 — 소스·자격증명 유출 위험 -->', decoy_phpinfo: '<!-- TODO: phpinfo.php 제거 필요 — 서버 정보 노출 -->' }[decoys[0].type] || '<!-- TODO: 레거시 엔드포인트 보안 점검 -->';
+      const ab = webPages['http://ubuntu-arena/about.php']; if (ab) ab.body = ab.body.replace(/<\/main>/i, dc + '\n</main>');
+    }
+  }
   const ports = [{ port: 22, state: 'open', svc: 'ssh' }, { port: 80, state: 'open', svc: 'http' }];
   if (rng() > .5) ports.push({ port: 3306, state: 'open', svc: 'mysql' });
   if (rng() > .6) ports.push({ port: 8080, state: 'open', svc: 'http-proxy' });
@@ -1039,7 +1071,7 @@ function genExtPhase(c) {
   // 도메인 별칭: 모든 ubuntu-arena 페이지를 www.ubuntu-arena.com / ubuntu-arena.com 에서도 조회 가능하게
   { const extra = {}; for (const k in webPages) { const mm = k.match(/^http:\/\/ubuntu-arena(\/.*|)$/); if (mm) { extra['http://www.ubuntu-arena.com' + mm[1]] = webPages[k]; extra['http://ubuntu-arena.com' + mm[1]] = webPages[k]; } } Object.assign(webPages, extra); }
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
-    hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
+    hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles, decoys,
     sqliData, nosqlData, smtpUsers, dbPentest: dbData, ldapData, webLoginData, cookieData,
     ssrfData, lfiData, jwtData, dnsData, blindSqliData, webappScanData,
     hints: { 0: h0, 1: h1, 2: h2 },
@@ -1841,7 +1873,7 @@ function startRed(m) {
     M.attackPath = m.extPhase.attackPath || 'web_recon'; M.niktoFinds = m.extPhase.niktoFinds; M.gobusterFinds = m.extPhase.gobusterFinds; M.niktoDone = false; M.gobusterDone = false;
     M.hashFile = m.extPhase.hashFile; M.crackedHash = m.extPhase.crackedHash;
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
-    M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
+    M.rabbitHoles = m.extPhase.rabbitHoles; M.decoys = m.extPhase.decoys || null; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
     M.sqliData = m.extPhase.sqliData; M.nosqlData = m.extPhase.nosqlData; M.sqliDone = false; M.mongoMode = false; M.sqlmapStage = 0;
     M.blindSqliData = m.extPhase.blindSqliData || null; M.blindSqliStage = 0; M.blindDbVersionRevealed = false; M.blindExtract = { target: 'password', len: null, chars: [], done: false };
     M.webappScanData = m.extPhase.webappScanData || null; M.dirbDone = false; M.dirbFinds = [];
@@ -2438,6 +2470,11 @@ function execExt(cmd) {
     const hasData = rawArg.match(/-d\s+"([^"]+)"/) || rawArg.match(/-d\s+'([^']+)'/) || rawArg.match(/-d\s+(\S+)/);
     const url = rawArg.replace(/-d\s+"[^"]*"\s*/g, '').replace(/-d\s+'[^']*'\s*/g, '').replace(/-d\s+\S+\s*/g, '').replace(/-[XH]\s+\S+\s*/g, '').replace(/^['"]|['"]$/g, '').trim();
     if (!url) return out('curl: URL을 적어주세요 (예: curl http://ubuntu-arena/)', 'e');
+    // 미끼(decoy) 협력사 포털: SQLi를 시도해도 파라미터화되어 있어 막다른 길(목표 진행 없음)
+    if (M.decoys && M.decoys.some(d => d.type === 'decoy_portal') && url.includes('/portal/login') && hasData) {
+      out(`HTTP/1.1 401 Unauthorized\nContent-Type: text/html\n\n<h1>로그인 실패</h1><p>아이디 또는 비밀번호가 올바르지 않습니다.</p>` + edu("\n\n💡 이 포털은 Prepared Statement로 파라미터화되어 SQLi가 통하지 않아요(안전).\n   여기는 막다른 길입니다 — 다른 진입점을 찾으세요."), 'w');
+      return;
+    }
     if (hasData && M.sqliData && M.attackPath === 'sqli_login') {
       const postBody = hasData[1];
       const isSqli = /['"]?\s*(OR|or)\s+\d+=\d+/.test(postBody) || /['"]?\s*--/.test(postBody) || /union\s+select/i.test(postBody);
@@ -2738,7 +2775,8 @@ function execExt(cmd) {
     let lines = `- Nikto v2.5.0\n---------------------------------------------------------------------------\n+ Target IP:   ${M.targetIP}\n+ Target Port: 80\n+ Start Time:  ${new Date().toISOString().replace('T', ' ').slice(0, 19)}\n---------------------------------------------------------------------------\n+ Server: Apache/2.4.52 (Ubuntu)`;
     if (M.diff.key === 'hard') lines += '\n+ [WAF] ModSecurity 2.9 detected — 일부 요청이 차단될 수 있습니다';
     if (M.niktoFinds) M.niktoFinds.forEach(f => lines += '\n' + f);
-    else lines += '\n+ No critical vulnerabilities found';
+    if (M.decoys) M.decoys.forEach(d => { if (d.path && d.niktoNote) lines += '\n+ ' + d.path + ': ' + d.niktoNote; });
+    if (!M.niktoFinds && !(M.decoys && M.decoys.length)) lines += '\n+ No critical vulnerabilities found';
     lines += '\n---------------------------------------------------------------------------\n+ 1 host(s) tested';
     if (M.diff.key === 'hard') { lines += '\n⚠ 스캔이 IDS에 기록되었습니다 (trace +1)'; noise(1); }
     out(lines, 'g'); M.niktoDone = true;
