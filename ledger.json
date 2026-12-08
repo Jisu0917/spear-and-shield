@@ -84,8 +84,8 @@
    "normalized_value": 1815,
    "unit": "건",
    "first_fetched_at": "2026-12-07T22:48:37.074Z",
-   "last_fetched_at": "2026-12-07T22:48:37.074Z",
-   "update_count": 1,
+   "last_fetched_at": "2026-12-08T01:14:47.722Z",
+   "update_count": 2,
    "reading": {
     "signal_id": "cisa-kev-count",
     "normalized_value": 1815,
@@ -93,7 +93,7 @@
     "source_name": "CISA KEV 카탈로그 (cisa.gov)",
     "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "source_time": "2026-12-07T17:52:49.014Z",
-    "fetched_at": "2026-12-07T22:48:37.074Z",
+    "fetched_at": "2026-12-08T01:14:47.722Z",
     "record_timezone": "Asia/Seoul",
     "record_date": "2026-12-08"
    },
@@ -170,7 +170,7 @@
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
   "source_time": "2026-12-07T17:52:49.014Z",
-  "fetched_at": "2026-12-07T22:48:37.074Z",
+  "fetched_at": "2026-12-08T01:14:47.722Z",
   "record_timezone": "Asia/Seoul",
   "record_date": "2026-12-08"
  },
@@ -189,13 +189,13 @@
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-07T22:48:37.074Z",
+  "at": "2026-12-08T01:14:47.722Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 4,
+ "sequence": 5,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -223,6 +223,14 @@
   },
   {
    "at": "2026-12-07T22:48:37.074Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-08",
+   "value": 1815
+  },
+  {
+   "at": "2026-12-08T01:14:47.722Z",
    "outcome": "success",
    "error_code": "none",
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
