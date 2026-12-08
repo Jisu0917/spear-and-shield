@@ -90,6 +90,7 @@ const CODEX = {
   burpsuite: { nm: 'BurpSuite (HTTP 프록시)', c: 'PortSwigger사의 웹 보안 테스트 도구. 브라우저와 서버 사이에 프록시로 끼어들어 HTTP 요청·응답을 가로채고 수정할 수 있다. Intercept 탭에서 요청을 멈추고, Repeater로 반복 전송, Decoder로 인코딩 변환. 쿠키·헤더·파라미터를 실시간 조작해 인증 우회·권한 상승을 테스트한다. 방어: HTTPS 강제, 서버 측 세션 검증, Secure/HttpOnly 쿠키.' },
   cookietamper: { nm: '쿠키 변조 (Cookie Tampering)', c: 'HTTP 쿠키는 클라이언트에 저장되므로 프록시나 개발자 도구로 쉽게 수정할 수 있다. role=user를 role=admin으로 바꾸면 서버가 검증하지 않을 경우 권한이 상승한다. JWT 서명 없는 쿠키, 평문 role 필드가 대표적 취약점. 방어: 서버 측 세션 저장, 쿠키 서명(HMAC), HttpOnly+Secure 플래그, 역할은 DB에서 조회.' },
   brokenaccess: { nm: '권한 정책 우회 (Broken Access Control, OWASP A01)', c: '서버가 요청자의 권한을 제대로 검증하지 않아 낮은 권한 사용자가 관리자 기능이나 타인의 리소스에 접근하는 취약점으로, OWASP Top 10의 1위다. IDOR(식별자만 바꿔 남의 데이터 조회), 함수 수준 인가 누락(관리자 API를 일반 사용자가 호출), 기본 허용(default allow=true) 정책이 대표적이다. 방어: 기본 거부(deny by default) + 역할·소유권 검증, 서버 측 인가(OPA 등 정책 엔진으로 중앙화), 객체 참조마다 접근 제어, API 게이트웨이에서 역할 강제, 인가 결정 로그 모니터링.' },
+  credstuffing: { nm: '크리덴셜 스터핑 / 봇 플러드 (Credential Stuffing)', c: '다른 서비스에서 유출된 아이디·비밀번호 목록을 봇넷으로 로그인 폼에 대량 자동 대입하는 공격이다. 비밀번호 재사용 때문에 일부가 성공하며, 수많은 IP에서 분산 요청해 단순 IP 차단을 우회한다. 흔히 인터넷에 노출된 내부 관리 패널 스캔과 병행된다. 방어: 엣지 Rate limiting + 봇 관리(Cloudflare 등)로 폭주 억제, MFA(OTP) 강제 — 비밀번호만으로는 로그인 불가, 무차별 대입 보호(계정 잠금), 유출 비밀번호 차단, 그리고 내부 서비스는 공개 노출 대신 제로트러스트(Tailscale 등 tailnet + ACL)로 비공개화. 즉시 억제(Rate limit) → 근본 차단(MFA·제로트러스트)이 핵심.' },
   httpintercept: { nm: 'HTTP 가로채기 (Interception)', c: '프록시 도구(BurpSuite, mitmproxy)가 클라이언트와 서버 사이에서 HTTP 트래픽을 가로채는 기법. TLS가 없으면 평문 쿠키·자격증명이 그대로 보인다. HSTS가 없으면 SSL Stripping으로 HTTPS도 우회 가능. 방어: HSTS, Certificate Pinning, 프록시 탐지.' },
   ssrf: { nm: 'SSRF (Server-Side Request Forgery)', c: '서버가 사용자 입력 URL을 검증 없이 요청하면 내부 네트워크(127.0.0.1, 169.254.169.254 등)에 접근할 수 있다. 클라우드 메타데이터·내부 관리 패널·DB가 노출된다. 방어: URL 화이트리스트, 내부 IP 대역 차단, DNS 리바인딩 방지.' },
   lfi: { nm: 'LFI (Local File Inclusion)', c: '웹 앱이 파일 경로를 사용자 입력에서 받아 include/require하면 ../../etc/passwd 같은 경로 순회로 서버 파일을 읽을 수 있다. 로그 포이즈닝(access.log에 PHP 주입)으로 RCE까지 가능. 방어: 파일 경로 화이트리스트, realpath() 검증, open_basedir.' },
@@ -1426,7 +1427,7 @@ function genBlueCase(seed, opt) {
 
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
 function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, Object.assign({ daily }, opt || {})); ALL_MISSIONS[m.id] = m; startMission(m.id); }
-function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : kind === 'liveir3' ? genBlueIRCase(s, { type: 'bac' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : kind === 'liveir3' ? genBlueIRCase(s, { type: 'bac' }) : kind === 'liveir4' ? genBlueIRCase(s, { type: 'credstuff' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
   const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
@@ -1666,6 +1667,7 @@ function renderLobby() {
     + rnd('bside', bOpen, 'liveir', '🚨 라이브 IR: SQLi 탈취', '실시간 · NEW', '실제 SOC처럼 — 끊임없이 쌓이는 로그에서 침입을 식별하고, 데이터 탈취 전에 WAF·Vault·코드를 손으로 고쳐 봉쇄해요.')
     + rnd('bside', bOpen, 'liveir2', '🍪 라이브 IR: 세션 탈취', '실시간 · NEW', '탈취된 관리자 세션 쿠키 — Keycloak 세션 강제 만료·방화벽·쿠키 하드닝으로 계정 장악 전에 막아요.')
     + rnd('bside', bOpen, 'liveir3', '🔓 라이브 IR: 권한 우회', '실시간 · NEW', '권한 정책 우회(OWASP A01) — Keycloak 토큰 revoke·API 게이트웨이 인가·OPA 정책 수정으로 데이터 탈취 전에 막아요.')
+    + rnd('bside', bOpen, 'liveir4', '🤖 라이브 IR: 봇 스터핑', '실시간 · NEW', '크리덴셜 스터핑 + 노출 서비스 — Cloudflare Rate limit·Tailscale 제로트러스트·Keycloak MFA 강제로 봇넷을 막아요.')
     + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
     + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
@@ -4310,6 +4312,47 @@ const IR_INCIDENTS = {
     winMsg(ir) { return `접근 ${Math.round(ir.exfil)}%에서 막았어요 — 토큰 revoke·게이트웨이 인가·OPA 정책 수정으로 공격자를 완전히 차단했습니다.`; },
     loseMsg: '공격자가 관리자 권한으로 데이터를 대량 탈취했어요 — 어디서 늦었는지(즉시 토큰 revoke → 게이트웨이 인가 → OPA 정책 수정) 복기하고 다시 도전!',
   },
+  credstuff: {
+    title: '라이브 침해대응: 크리덴셜 스터핑 + 노출된 내부 서비스', meterBase: '계정 탈취·내부 침투 진행도', codex: 'credstuffing',
+    route: 'Cloudflare Rate limit → Tailscale 제로트러스트 → Keycloak MFA 강제',
+    containKeys: ['cf', 'ts', 'mfa'], triageNeeds: ['ip', 'endpoint', 'tech'],
+    consoles: [
+      { key: 'cf', icon: '☁️', title: 'Cloudflare', goal: 'Rate limit·봇 차단', sub: '로그인 엔드포인트 Rate limiting + 봇 관리(폭주 억제)' },
+      { key: 'ts', icon: '🔗', title: 'Tailscale', goal: '노출 서비스 비공개화', sub: '노출된 내부 패널을 tailnet + ACL로 비공개(근본)' },
+      { key: 'mfa', icon: '🔐', title: 'Keycloak MFA', goal: 'MFA 강제·계정 잠금', sub: 'OTP 강제 + 무차별 대입 보호(스터핑 근본 차단)' },
+    ],
+    rateByDiff: { easy: 1.7, normal: 3.0, hard: 4.8 },
+    build(seed, rng, core) {
+      const botIps = Array.from({ length: 4 }, () => '45.' + rint(10, 240) + '.' + rint(0, 255) + '.' + rint(2, 253));
+      const victim = (['admin', 'finance', 'hr-lead', 'ops'])[Math.floor(rng() * 4)];
+      const port = (['8443', '9000', '8080'])[Math.floor(rng() * 3)];
+      return { botIps, loginPath: '/api/login', victim, svcPort: port, svcPath: '/internal-admin',
+        svcHost: (M && M.hostname) || 'ubuntu-arena' };
+    },
+    brief(core, inc) { return `${core.org} 인증 서버에서 크리덴셜 스터핑 경보가 발생했습니다. 봇넷이 수많은 IP(${inc.botIps[0]} 등)에서 ${inc.loginPath} 에 유출 계정·비밀번호를 대량 자동 대입 중이며, 일부가 성공하고 있습니다. 동시에 인터넷에 노출된 내부 관리 패널(:${inc.svcPort}${inc.svcPath})을 외부에서 스캔하고 있습니다.\n\nSOC 분석가로서 ① 로그에서 봇 패턴과 노출 서비스를 식별하고 ② 계정이 탈취되기 전에 Cloudflare Rate limiting·Tailscale 제로트러스트·Keycloak MFA 강제를 손으로 처리해 봉쇄하세요. 진행도가 100%에 도달하면 패배합니다.`; },
+    teach: '크리덴셜 스터핑 + 노출 서비스 실시간 대응: (1) 식별 — 다수 IP에서 같은 로그인 엔드포인트로 오는 대량 401(일부 200), 외부에서 내부 관리 패널로 오는 스캔을 특정한다. (2) 봉쇄 — Cloudflare Rate limiting + 봇 관리로 엣지에서 폭주를 즉시 억제(시간 벌기), 노출된 내부 서비스는 Tailscale 제로트러스트(tailnet + ACL)로 공개 노출을 없애고, 근본 원인인 "비밀번호만으로 로그인" 을 Keycloak MFA 강제 + 무차별 대입 보호로 차단한다. 즉시 억제(Rate limit) → 노출 차단(Tailscale)·근본 차단(MFA) 순서가 핵심이다.',
+    phaseLabel: x => x >= 90 ? '🔴 내부 침투·데이터 접근' : x >= 55 ? '🟠 계정 탈취 성공' : x >= 25 ? '🟡 대량 로그인 시도' : '🟢 정찰·스캔',
+    rateFactor(ct) { let f = 1; if (ct.cf) f *= 0.5; if (ct.mfa) f *= 0.18; if (ct.ts) f *= 0.4; return f; },
+    initialAlert(inc) { return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: inc.botIps[0] }, { type: 'path', val: inc.loginPath }, { type: 'cmd', val: 'credential-stuffing' }], t: `rule 100801 · [CRITICAL] 분산 크리덴셜 스터핑 탐지 — 다수 IP(${inc.botIps[0]} 등) → ${inc.loginPath} 대량 401` }; },
+    triageFromIoc(i) { return i.type === 'ip' ? 'ip' : i.type === 'path' ? 'endpoint' : (i.type === 'cmd' && /stuff|cred|exposed/i.test(i.val)) ? 'tech' : null; },
+    triageToast(inc) { return '🔗 식별 완료 — 봇넷 다수 IP · ' + inc.loginPath + ' + 노출 패널 :' + inc.svcPort + inc.svcPath + ' · 크리덴셜 스터핑. 이제 봉쇄하세요'; },
+    nextLine(ir) {
+      const inc = ir.inc, bot = () => inc.botIps[rint(0, inc.botIps.length - 1)];
+      if (ir.contain.cf && Math.random() < 0.5) return { src: 'access', sev: 'low', k: 'normal', t: `cloudflare · rate_limit ${inc.loginPath} — ${bot()} 429 Too Many Requests (봇 챌린지)` };
+      if (ir.contain.mfa && Math.random() < 0.45) return { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · ${bot()} 로그인 — 비밀번호 일치하나 MFA(OTP) 미제출 → 거부` };
+      if (ir.contain.ts && Math.random() < 0.45) return { src: 'syslog', sev: 'low', k: 'normal', t: `${inc.svcHost}:${inc.svcPort}${inc.svcPath} — 공개 ingress 제거됨, tailnet 전용(ACL: admin) → 외부 스캔 연결 거부` };
+      if (Math.random() < 0.3) return IR_NOISE();
+      const ph = ir.phase;
+      if (ph <= 1) return { src: 'suricata', sev: 'high', k: 'attack', ioc: [{ type: 'ip', val: bot() }, { type: 'path', val: inc.loginPath }], t: `[**] ET POLICY distributed login brute/stuffing [**] ${bot()} → ${inc.loginPath} (UA: python-requests/2.31) 401` };
+      if (ph === 2) return Math.random() < 0.5
+        ? { src: 'access', sev: 'high', k: 'attack', ioc: [{ type: 'cmd', val: 'credential-stuffing' }, { type: 'path', val: inc.loginPath }], t: `${bot()} - - "POST ${inc.loginPath} HTTP/1.1" 200 — 스터핑 성공(재사용 비밀번호), 계정 ${inc.victim}` }
+        : { src: 'suricata', sev: 'high', k: 'attack', ioc: [{ type: 'path', val: inc.svcPort + inc.svcPath }, { type: 'cmd', val: 'exposed-service' }], t: `[**] ET SCAN external access to internal panel [**] ${bot()} → ${inc.svcHost}:${inc.svcPort}${inc.svcPath} (공개 노출)` };
+      if (ph === 3) return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: bot() }, { type: 'cmd', val: 'exposed-service' }], t: `rule 100802 · 노출 패널 인증 성공 — ${bot()} → ${inc.svcPath} (${['설정 열람', '사용자 추가', '백업 다운로드'][rint(0, 2)]})` };
+      return { src: 'suricata', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: bot() }], t: `[**] ET EXFIL internal data transfer [**] {TCP} ${inc.svcHost} → ${bot()} — ${rint(100, 499)}KB (internal records)` };
+    },
+    winMsg(ir) { return `진행 ${Math.round(ir.exfil)}%에서 막았어요 — Rate limiting·Tailscale 비공개화·MFA 강제로 봇넷과 노출 서비스를 완전히 차단했습니다.`; },
+    loseMsg: '봇넷이 계정을 탈취하고 노출된 내부 패널로 침투했어요 — 어디서 늦었는지(즉시 Rate limit → Tailscale 비공개화 → MFA 강제) 복기하고 다시 도전!',
+  },
 };
 function genBlueIRCase(seed, opt) {
   opt = opt || {};
@@ -4408,7 +4451,7 @@ function irConsoleShell(title, bodyHtml) {
   byId('sact').innerHTML = `<div class="ir-con"><div class="ir-conhead"><button type="button" class="ir-back">← 대시보드</button><b>${title}</b></div>${bodyHtml}</div>`;
   byId('sact').querySelector('.ir-back').addEventListener('click', () => irDashboard());
 }
-const IR_CONSOLES = { waf: irConWaf, vault: irConVault, code: irConCode, session: irConSession, fw: irConFw, cookie: irConCookie, token: irConToken, gateway: irConGateway, opa: irConOpa };
+const IR_CONSOLES = { waf: irConWaf, vault: irConVault, code: irConCode, session: irConSession, fw: irConFw, cookie: irConCookie, token: irConToken, gateway: irConGateway, opa: irConOpa, cf: irConCloudflare, ts: irConTailscale, mfa: irConMfa };
 function irWarn() { return (M.ir.strict && !irTriaged()) ? `<div class="ir-warn">⚠️ 아직 공격을 식별하지 않았어요. 로그의 🚨 라인을 눌러 출발지·대상·기법을 확인하면 조치를 정확히 겨냥할 수 있어요.</div>` : ''; }
 function irContain(key, toastMsg, logLine) {
   if (M.ir.contain[key]) return;
@@ -4626,6 +4669,66 @@ function irConOpa(inc) {
     else { ok = true; msg = '<span class="good">✅ 기본 거부 + 역할·소유권 검증 적용 — 권한 없는 요청이 정책 수준에서 차단됩니다. 배포 완료.</span>'; }
     byId('opaOut').innerHTML = msg;
     if (ok) irContain('opa', '📜 OPA 정책 패치 배포 — 인가가 근본적으로 복구됐어요', { src: 'syslog', sev: 'info', k: 'normal', t: `opa · 정책 리로드 — default deny 적용, ${inc.attacker}(role=user) → ${inc.adminPath} 403 denied` });
+  });
+}
+function irConCloudflare(inc) {
+  irConsoleShell('☁️ Cloudflare — Rate limiting + 봇 관리', irWarn() + `
+      <div class="ir-vhint">봇넷이 <b>${inc.loginPath}</b> 에 분산 대량 요청 중이에요. 로그인 엔드포인트에 <b>IP당 분당 요청 수</b>를 제한하고 봇 챌린지를 켜세요. 0이나 전체 차단은 정상 사용자까지 막아 오탐이 돼요.</div>
+      <label class="ir-f">대상 경로 <input id="cfPath" placeholder="예: ${inc.loginPath}" autocomplete="off" spellcheck="false"></label>
+      <label class="ir-f">임계값 (IP당 분당 요청) <input id="cfRate" type="number" placeholder="예: 10" autocomplete="off"></label>
+      <label class="ir-f">봇 관리 <select id="cfBot"><option value="challenge">Managed Challenge(켜기)</option><option value="off">Off</option></select></label>
+      <button type="button" class="ir-apply" id="cfApply">규칙 적용</button>
+      <div class="ir-out" id="cfOut"></div>`);
+  byId('cfApply').addEventListener('click', () => {
+    const path = byId('cfPath').value.trim(), rate = parseInt(byId('cfRate').value, 10), bot = byId('cfBot').value;
+    const rule = `{ "match": { "request": { "url_path": "${path || '/'}" } },\n  "rate_limit": { "requests_per_period": ${Number.isFinite(rate) ? rate : '?'}, "period": 60, "action": "${rate === 0 ? 'block_all' : 'managed_challenge'}" },\n  "bot_management": "${bot}" }`;
+    const coversLogin = /login|auth/.test(path);
+    let msg, ok = false;
+    if (path === '') msg = `<span class="warn">⚠️ 대상 경로를 지정하세요(예: ${inc.loginPath}).</span>`;
+    else if (!Number.isFinite(rate)) msg = `<span class="warn">⚠️ 임계값(IP당 분당 요청 수)을 숫자로 입력하세요(예: 10).</span>`;
+    else if (rate <= 0) { M.ir.fp++; msg = `<span class="bad">❌ 임계값 0/전체 차단 — 정상 로그인까지 막혀 오탐이 폭증합니다. 분당 5~20 정도로 좁히세요.</span>`; }
+    else if (!coversLogin) msg = `<span class="warn">⚠️ 공격은 ${inc.loginPath} 로 와요. 그 로그인 경로를 지정하세요.</span>`;
+    else if (rate >= 1000) msg = `<span class="warn">⚠️ 임계값이 너무 높아(${rate}/분) 봇 폭주를 전혀 억제하지 못해요. 분당 5~20 정도로 낮추세요.</span>`;
+    else if (bot !== 'challenge') msg = `<span class="warn">⚠️ 봇 관리가 꺼져 있어요. Managed Challenge를 켜 자동화 봇을 걸러내세요.</span>`;
+    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.loginPath} 가 IP당 분당 ${rate}회로 제한되고 봇 챌린지가 자동화 요청을 차단합니다. 폭주가 억제됐어요.</span>`; }
+    byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
+    if (ok) irContain('cf', '☁️ Cloudflare Rate limit·봇 차단 적용 — 폭주를 억제했어요', { src: 'access', sev: 'low', k: 'normal', t: `cloudflare · rate_limit ${inc.loginPath} 활성 — 봇 다수 429/challenge` });
+  });
+}
+function irConTailscale(inc) {
+  irConsoleShell('🔗 Tailscale — 제로트러스트 (노출 서비스 비공개화)', irWarn() + `
+      <div class="ir-vhint">내부 관리 패널 <b>:${inc.svcPort}${inc.svcPath}</b> 이 인터넷에 공개돼 있어요. <b>공개 ingress를 제거</b>하고 tailnet 전용으로 바꾼 뒤, <b>ACL</b>로 admin 그룹만 접근하게 하세요.</div>
+      <label class="ir-f">공개 노출(ingress) <select id="tsIngress"><option value="remove">제거(tailnet 전용)</option><option value="keep">유지(공개)</option></select></label>
+      <label class="ir-f">ACL 허용 대상 <select id="tsAcl"><option value="admin">group:admin 만</option><option value="any">any(모두)</option></select></label>
+      <button type="button" class="ir-apply" id="tsApply">적용</button>
+      <div class="ir-out" id="tsOut"></div>`);
+  byId('tsApply').addEventListener('click', () => {
+    const ingress = byId('tsIngress').value, acl = byId('tsAcl').value;
+    const rule = `# tailscale ACL\n"acls": [\n  { "action": "accept", "src": ["group:${acl === 'admin' ? 'admin' : 'autogroup:internet'}"], "dst": ["tag:internal-admin:${inc.svcPort}"] }\n],\n"ingress": ${ingress === 'remove' ? '"tailnet-only"' : '"public"'}`;
+    let msg, ok = false;
+    if (ingress !== 'remove') msg = `<span class="bad">❌ 공개 ingress를 유지하면 외부에서 계속 접근할 수 있어요 — tailnet 전용으로 제거하세요.</span>`;
+    else if (acl !== 'admin') msg = `<span class="warn">⚠️ ACL이 any면 tailnet 안의 누구나 접근해요. group:admin 으로 좁히세요.</span>`;
+    else { ok = true; msg = `<span class="good">✅ 적용됨 — :${inc.svcPort}${inc.svcPath} 공개 노출을 제거하고 tailnet(group:admin)만 접근하도록 했어요. 외부 스캔이 차단됩니다.</span>`; }
+    byId('tsOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
+    if (ok) irContain('ts', '🔗 Tailscale 비공개화 — 노출 서비스를 닫았어요', { src: 'syslog', sev: 'low', k: 'normal', t: `tailscale · ${inc.svcHost}:${inc.svcPort}${inc.svcPath} public ingress 제거 — tailnet 전용(ACL: admin)` });
+  });
+}
+function irConMfa(inc) {
+  irConsoleShell('🔐 Keycloak — MFA 강제 + 무차별 대입 보호', irWarn() + `
+      <div class="ir-vhint">스터핑의 근본 원인은 "비밀번호만으로 로그인" 이에요. <b>MFA(OTP)를 필수</b>로 걸고, <b>무차별 대입 보호(계정 잠금)</b>를 켜세요. 둘 다 적용해야 근본 차단됩니다.</div>
+      <label class="ir-f">MFA(OTP) <select id="mfaOtp"><option value="required">Required(필수)</option><option value="off">사용 안 함</option></select></label>
+      <label class="ir-f">무차별 대입 보호 <select id="mfaLock"><option value="on">On(N회 실패 시 계정 잠금)</option><option value="off">Off</option></select></label>
+      <button type="button" class="ir-apply" id="mfaApply">realm 정책 적용</button>
+      <div class="ir-out" id="mfaOut"></div>`);
+  byId('mfaApply').addEventListener('click', () => {
+    const otp = byId('mfaOtp').value, lock = byId('mfaLock').value;
+    const rule = `$ kcadm.sh update realms/corp -s 'bruteForceProtected=${lock === 'on'}' -s 'otpPolicyType=totp'\n$ kcadm.sh update authentication/required-actions/CONFIGURE_TOTP -s 'defaultAction=${otp === 'required'}'`;
+    let msg, ok = false;
+    if (otp !== 'required') msg = `<span class="bad">❌ MFA가 필수가 아니면 유출 비밀번호만으로 로그인돼요 — OTP를 Required로 강제하세요.</span>`;
+    else if (lock !== 'on') msg = `<span class="warn">⚠️ 무차별 대입 보호(계정 잠금)도 켜야 반복 시도를 늦춰요. On으로 바꾸세요.</span>`;
+    else { ok = true; msg = `<span class="good">✅ 적용됨 — MFA(OTP) 필수 + 계정 잠금 활성. 비밀번호가 맞아도 OTP 없이는 로그인 불가 — 스터핑이 근본 차단됩니다.</span>`; }
+    byId('mfaOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
+    if (ok) irContain('mfa', '🔐 MFA 강제·계정 잠금 적용 — 스터핑을 근본 차단했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · realm MFA required + bruteForceProtected — 비밀번호 일치해도 OTP 미제출 로그인 거부` });
   });
 }
 function irCheckWin() {
@@ -6105,6 +6208,9 @@ function boot() {
       token: (user) => { irOpenConsole('token'); const sel = user || M.ir.inc.attacker; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.u === sel); if (row) row.querySelector('.ir-revoke').click(); return M.ir.contain.token; },
       gateway: (cfg) => { cfg = cfg || {}; irOpenConsole('gateway'); byId('gwPath').value = cfg.path !== undefined ? cfg.path : M.ir.inc.adminPath.replace(/\/users$/, '/*'); byId('gwRole').value = cfg.role || 'admin'; byId('gwAction').value = cfg.action || 'enforce'; byId('gwApply').click(); return M.ir.contain.gateway; },
       opa: (text) => { irOpenConsole('opa'); if (text !== undefined) byId('opaEdit').value = text; byId('opaApply').click(); return M.ir.contain.opa; },
+      cloudflare: (cfg) => { cfg = cfg || {}; irOpenConsole('cf'); byId('cfPath').value = cfg.path !== undefined ? cfg.path : M.ir.inc.loginPath; byId('cfRate').value = cfg.threshold !== undefined ? cfg.threshold : 10; byId('cfBot').value = cfg.bot || 'challenge'; byId('cfApply').click(); return M.ir.contain.cf; },
+      tailscale: (cfg) => { cfg = cfg || {}; irOpenConsole('ts'); byId('tsIngress').value = cfg.ingress || 'remove'; byId('tsAcl').value = cfg.acl || 'admin'; byId('tsApply').click(); return M.ir.contain.ts; },
+      mfa: (cfg) => { cfg = cfg || {}; irOpenConsole('mfa'); byId('mfaOtp').value = cfg.otp || 'required'; byId('mfaLock').value = cfg.lockout || 'on'; byId('mfaApply').click(); return M.ir.contain.mfa; },
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length },
     }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
