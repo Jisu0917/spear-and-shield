@@ -1427,7 +1427,7 @@ function genBlueCase(seed, opt) {
 
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
 function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, Object.assign({ daily }, opt || {})); ALL_MISSIONS[m.id] = m; startMission(m.id); }
-function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : kind === 'liveir3' ? genBlueIRCase(s, { type: 'bac' }) : kind === 'liveir4' ? genBlueIRCase(s, { type: 'credstuff' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, { type: 'sqli' }) : kind === 'liveir2' ? genBlueIRCase(s, { type: 'cookie' }) : kind === 'liveir3' ? genBlueIRCase(s, { type: 'bac' }) : kind === 'liveir4' ? genBlueIRCase(s, { type: 'credstuff' }) : kind === 'liveir5' ? genBlueIRCase(s, { type: 'multivector' }) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
   const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
@@ -1668,6 +1668,7 @@ function renderLobby() {
     + rnd('bside', bOpen, 'liveir2', '🍪 라이브 IR: 세션 탈취', '실시간 · NEW', '탈취된 관리자 세션 쿠키 — Keycloak 세션 강제 만료·방화벽·쿠키 하드닝으로 계정 장악 전에 막아요.')
     + rnd('bside', bOpen, 'liveir3', '🔓 라이브 IR: 권한 우회', '실시간 · NEW', '권한 정책 우회(OWASP A01) — Keycloak 토큰 revoke·API 게이트웨이 인가·OPA 정책 수정으로 데이터 탈취 전에 막아요.')
     + rnd('bside', bOpen, 'liveir4', '🤖 라이브 IR: 봇 스터핑', '실시간 · NEW', '크리덴셜 스터핑 + 노출 서비스 — Cloudflare Rate limit·Tailscale 제로트러스트·Keycloak MFA 강제로 봇넷을 막아요.')
+    + rnd('bside', bOpen, 'liveir5', '⚔️ 라이브 IR: 동시 다발 (보스)', '실시간 · 최고난도', 'SQLi와 크리덴셜 스터핑이 동시에! 두 벡터를 병렬 트리아지하고 6개 콘솔을 모두 봉쇄해야 끝나요. 하나라도 열려 있으면 뚫려요.')
     + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
     + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
@@ -4358,6 +4359,42 @@ const IR_INCIDENTS = {
     loseMsg: '봇넷이 계정을 탈취하고 노출된 내부 패널로 침투했어요 — 어디서 늦었는지(즉시 Rate limit → Tailscale 비공개화 → MFA 강제) 복기하고 다시 도전!',
   },
 };
+// ── 멀티 벡터(동시 다발) 사고: 기존 두 사고(SQLi + 크리덴셜 스터핑)를 합성한 보스전 ──
+// 리터럴 밖에서 조립해야 IR_INCIDENTS.sqli/credstuff 를 참조할 수 있다(두 inc 필드는 충돌 없음).
+IR_INCIDENTS.multivector = (function () {
+  const A = IR_INCIDENTS.sqli, B = IR_INCIDENTS.credstuff;
+  return {
+    title: '라이브 침해대응: 동시 다발 공격 (멀티 벡터 · 보스)', meterBase: '침해 진행도', codex: 'blindsqli',
+    route: 'SQLi(WAF·Vault·코드) + 스터핑(Cloudflare·Tailscale·MFA) 두 벡터를 모두 봉쇄',
+    containKeys: A.containKeys.concat(B.containKeys),   // ['waf','vault','code','cf','ts','mfa']
+    rootKeys: A.rootKeys.concat(B.rootKeys),            // ['code','ts','mfa']
+    triageNeeds: ['sqli', 'cred'],                      // 두 벡터(웹 SQLi + 인증 스터핑/노출)를 모두 식별해야 완료
+    adaptLines: A.adaptLines.concat(B.adaptLines),
+    consoles: A.consoles.concat(B.consoles),
+    rateByDiff: { easy: 1.4, normal: 2.4, hard: 3.8 },  // 2배 작업량이라 단일보다 기본 속도는 약간 낮게(그래도 가장 어려움)
+    build(seed, rng, core) { return Object.assign({}, A.build(seed, rng, core), B.build(seed, rng, core)); },
+    brief(core, inc) { return `${core.org}가 동시 다발 공격을 받고 있습니다 — 두 벡터가 병렬로 진행 중입니다.\n\n① 웹 벡터: 공격자(${inc.atkIp})가 ${inc.endpoint}?${inc.param}= 에 Blind SQL Injection으로 users 테이블 자격증명을 추출 중입니다.\n② 인증 벡터: 봇넷(${inc.botIps[0]} 등)이 ${inc.loginPath} 에 크리덴셜 스터핑을 퍼붓고, 노출된 내부 패널(:${inc.svcPort}${inc.svcPath})도 스캔 중입니다.\n\nSOC 분석가로서 두 벡터를 병렬 트리아지하고, 각 벡터의 엣지·근본을 모두 손으로 봉쇄하세요. 하나라도 열려 있으면 침해 진행도가 계속 오릅니다. 100%에 도달하면 패배합니다.`; },
+    teach: '동시 다발(멀티 벡터) 공격 실시간 대응: 실무의 조율된 침해는 여러 벡터가 병렬로 진행된다. (1) 병렬 식별 — 각 벡터의 출발지·대상·기법을 모두 특정한다(하나만 봐선 안 된다). (2) 우선순위 봉쇄 — 피해가 큰 벡터부터 엣지로 시간을 벌되, 모든 벡터의 근본 원인(SQLi=Prepared Statement, 스터핑=MFA, 노출 서비스=Tailscale 비공개화)을 전부 막아야 침해가 끝난다. 한 벡터만 막으면 다른 벡터로 침해가 계속된다.',
+    phaseLabel: x => x >= 90 ? '🔴 양 벡터 데이터 탈취' : x >= 55 ? '🟠 자격증명 추출·계정 탈취' : x >= 25 ? '🟡 주입·스터핑 동시 진행' : '🟢 다중 정찰',
+    // 두 벡터의 rateFactor를 평균. 각 벡터는 자기 봉쇄로만 줄어들어, 둘 다 막아야 f가 최소가 된다.
+    rateFactor(ct) { return 0.5 * A.rateFactor(ct) + 0.5 * B.rateFactor(ct); },
+    initialAlert(inc) { return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'cmd', val: 'blind-sqli' }, { type: 'ip', val: inc.atkIp }], t: `rule 110001 · [CRITICAL] 동시 다발 공격 탐지 — 웹(${inc.atkIp} SQLi) + 인증(봇넷 스터핑 ${inc.botIps[0]}) 병렬 진행` }; },
+    // 두 벡터를 cmd 또는 경로 패턴으로 식별 — 초반(phase 1) 로그로도 식별 가능하게.
+    triageFromIoc(i) {
+      if (i.type === 'cmd' && /sqli/i.test(i.val)) return 'sqli';
+      if (i.type === 'cmd' && /stuff|cred|exposed/i.test(i.val)) return 'cred';
+      if (i.type === 'path') {
+        if (/gallery|\.php/i.test(i.val)) return 'sqli';
+        if (/login|internal-admin|:\d{3,5}/i.test(i.val)) return 'cred';
+      }
+      return null;
+    },
+    triageToast(inc) { return '🔗 두 벡터 식별 완료 — 웹(SQLi) + 인증(스터핑·노출 패널). 이제 6개 콘솔을 모두 봉쇄하세요'; },
+    nextLine(ir) { return (ir.tick % 2 === 0) ? A.nextLine(ir) : B.nextLine(ir); },
+    winMsg(ir) { return `침해 ${Math.round(ir.exfil)}%에서 막았어요 — 두 벡터(SQLi·스터핑)의 엣지·근본을 모두 봉쇄해 조율된 공격을 완전히 차단했습니다.`; },
+    loseMsg: '한 벡터를 막는 사이 다른 벡터가 뚫렸어요 — 동시 다발 공격은 모든 벡터의 근본 원인을 다 막아야 끝나요. 복기하고 다시 도전!',
+  };
+})();
 function genBlueIRCase(seed, opt) {
   opt = opt || {};
   const core = caseCore(seed, opt);
@@ -4820,7 +4857,7 @@ function defFromRef(ref) {
 }
 function runProgress() {
   if (M.def.side === 'red') { const g = redGoals(), i = Math.min(M.goal || 0, g.length - 1); return `목표 ${Math.min(M.goal || 0, g.length) + 1}/${g.length} · ${g[i]}`; }
-  if (M.def.mode === 'liveir') return `탈취 ${Math.round((M.ir && M.ir.exfil) || 0)}% · 봉쇄 ${['waf', 'vault', 'code'].filter(k => M.ir && M.ir.contain[k]).length}/3`;
+  if (M.def.mode === 'liveir') { const ck = (M.ir && irDef().containKeys) || []; return `진행 ${Math.round((M.ir && M.ir.exfil) || 0)}% · 봉쇄 ${M.ir ? ck.filter(k => M.ir.contain[k]).length : 0}/${ck.length}`; }
   const st = M.def.stages; return `단계 ${M.stageI + 1}/${st.length} · ${st[M.stageI].name}`;
 }
 function termSnapshot() { // 터미널은 HTML이 아닌 (클래스, 텍스트) 쌍으로 저장한다
