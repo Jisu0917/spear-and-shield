@@ -1119,7 +1119,7 @@ function genCase(seed, opt) {
   const dbIp = '10.66.50.34', bkIp = '10.66.50.9';
   const confBody = `[database]\nuser = ${tgt.u}\n` + (sC ? `# 공용 계정 비번(임시): ${sC}\n` : '# 비번은 금고(vault)에서 받아 쓰기 — 여기 적지 말 것\n') + 'host = ' + dbIp;
   const scriptBody = `#!/bin/sh\n# ${org} 야간 백업 — ${tgt.who} 작성\n` + (sS ? `PASS="${sS}"\nrsync -a -e "sshpass -p $PASS ssh" /srv/ ${tgt.u}@${bkIp}:/backup/\n` : 'rsync -a /srv/ /backup/   # 접속정보는 ~/.netrc 참고\n');
-  const _mysqlPw = FL.includes('mysql_udf') ? 'Mysql_r00t!' + seed.slice(0, 4) : null;
+  const _mysqlPw = FL.includes('mysql_udf') ? 'Mysql_r00t!' + String(seed).slice(0, 4) : null;
   const fsExtra = () => {
     const hard = cfg ? false : !(typeof M !== 'undefined' && M && M.diff && M.diff.guide); // 글로벌 허니팟은 무한/오늘의 사건 전용(도전장은 자리별 미끼)
     let _tgtSshDir = null, _srvEnv = null;
