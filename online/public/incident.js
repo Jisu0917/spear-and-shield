@@ -1474,7 +1474,7 @@ function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeou
 function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
 function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
 function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
-function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1627,6 +1627,8 @@ function enterInternal(m) {
   M.mysqlPw = (m.sol && m.sol.mysqlPw) || null; M.mysqlMode = false; M.udfLoaded = false;
   CMDS = CMDS_INT;
   byId('openFiles').hidden = false;
+  byId('openShark').hidden = false;
+  if (!M.sharkPackets) M.sharkPackets = [];
   byId('chips').innerHTML = (M.pivot ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT).map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@ubuntu-arena 에 들어왔어요.`, 'g');
   if (M.pivot) byId('tout').innerHTML += line('ubuntu-arena는 경유 서버예요. 내부 서버로 이동할 단서를 찾으세요. help 로 명령 확인.', 'g');
@@ -1658,6 +1660,7 @@ function startRed(m) {
     M.smtpUsers = m.extPhase.smtpUsers; M.smtpMode = false;
     M.ldapData = m.extPhase.ldapData || null; M.webLoginData = m.extPhase.webLoginData || null; M.webLoginEnumDone = false;
     M.cookieData = m.extPhase.cookieData || null; M.burpActive = false; M.interceptOn = false; M.interceptedReq = null; M.cookieJar = {}; M.adminAccessed = false;
+    M.httpHistory = []; M.sharkPackets = [];
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
@@ -1666,6 +1669,8 @@ function startRed(m) {
     else if (M.diff.key === 'normal') M.targetPorts.forEach(p => { if ([3306, 161].includes(p.port) && !(sqlPath && p.port === 3306)) p.state = 'filtered'; });
     CMDS = CMDS_EXT;
     byId('openFiles').hidden = true;
+    byId('openBurp').hidden = M.attackPath !== 'cookie_hijack';
+    byId('openShark').hidden = false;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
     byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
     setPrompt();
@@ -2206,7 +2211,10 @@ function execExt(cmd) {
       const cd = M.cookieData;
       M.interceptedReq = { url, method: hasData ? 'POST' : 'GET' };
       M.cookieJar = { session: cd.sessionId, role: 'user', user: cd.validUser };
-      out(`[Proxy → Intercept] 요청이 가로채졌습니다!\n\n${'─'.repeat(50)}\n${hasData ? 'POST' : 'GET'} /login HTTP/1.1\nHost: ubuntu-arena\nCookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\n📋 가로챈 쿠키:\n  session=${cd.sessionId}\n  role=user\n  user=${cd.validUser}` + edu('\n\n💡 프록시가 로그인 요청을 가로챘어요!\n   Set-Cookie에서 role=user 쿠키가 보입니다.\n   cookie show 로 쿠키를 확인하고,\n   cookie set role=admin 으로 변조한 뒤,\n   forward 로 변조된 요청을 전달하세요!'), 'g');
+      addHttpHistory(hasData ? 'POST' : 'GET', url, '—', 'intercepted');
+      addSharkPacket('HTTP', '10.66.0.9', M.targetIP, `${hasData ? 'POST' : 'GET'} /login  Cookie: session=${cd.sessionId}; role=user`);
+      out(`[Proxy → Intercept] 요청이 가로채졌습니다!\n\n${'─'.repeat(50)}\n${hasData ? 'POST' : 'GET'} /login HTTP/1.1\nHost: ubuntu-arena\nCookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${cd.sessionId}; role=user; user=${cd.validUser}\n${'─'.repeat(50)}\n\n📋 가로챈 쿠키:\n  session=${cd.sessionId}\n  role=user\n  user=${cd.validUser}` + edu('\n\n💡 프록시가 로그인 요청을 가로챘어요!\n   Set-Cookie에서 role=user 쿠키가 보입니다.\n   BurpSuite 창에서 쿠키 값을 직접 수정하거나,\n   cookie set role=admin 으로 변조한 뒤,\n   forward 로 변조된 요청을 전달하세요!'), 'g');
+      renderBurp(); flashDock('openBurp');
       return;
     }
     if (hasData && M.webLoginData && M.attackPath === 'web_login_enum' && url.includes('/login')) {
@@ -2749,6 +2757,10 @@ function execExt(cmd) {
     const im = arg.match(/-i\s+(\S+)/), iface = im ? im[1] : 'eth0';
     const ts = new Date().toTimeString().slice(0, 8);
     const sp = 50000 + Math.floor(Math.random() * 15000);
+    addSharkPacket('TCP', '10.66.0.9', M.targetIP, `${sp} → 22 [SYN]`);
+    addSharkPacket('TCP', M.targetIP, '10.66.0.9', `22 → ${sp} [SYN, ACK]`);
+    addSharkPacket('ARP', '10.66.0.1', M.targetIP, `Who has ${M.targetIP}?`);
+    addSharkPacket('ARP', M.targetIP, '10.66.0.1', `${M.targetIP} is-at 02:42:0a:42:01:64`);
     out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.123456 IP 10.66.0.9.${sp} > ${M.targetIP}.22: Flags [S], seq 0, win 64240, length 0\n${ts}.123789 IP ${M.targetIP}.22 > 10.66.0.9.${sp}: Flags [S.], seq 0, ack 1, win 65160, length 0\n${ts}.124012 ARP, Request who-has ${M.targetIP} tell 10.66.0.1, length 28\n${ts}.124234 ARP, Reply ${M.targetIP} is-at 02:42:0a:42:01:64, length 28\n4 packets captured  |  0 dropped by kernel` + edu('\n\n💡 tcpdump는 수동 정찰(Passive Recon)의 대표 도구예요.\n   🔇 패킷을 수신만 하므로 IDS에 탐지되지 않아요!\n   🗡️ 공격: 평문 프로토콜(telnet·rsh·ftp) 스니핑 → 비밀번호 노출\n   🛡️ 방어: 의심 트래픽 캡처 → 포렌식 분석\n   -w dump.pcap 으로 저장하면 Wireshark에서 상세 분석 가능합니다.'), 'g');
   }
   else if (c === 'tshark') {
@@ -2760,16 +2772,30 @@ function execExt(cmd) {
     if (pcapFile) {
       if (pcapFile === 'capture.pcap' || pcapFile === '/tmp/capture.pcap') {
         if (filter && filter.includes('http.cookie')) {
+          addSharkPacket('HTTP', '10.66.50.2', M.targetIP, 'POST /login  Cookie: session=abc123; role=user');
+          addSharkPacket('HTTP', M.targetIP, '10.66.50.2', '200 OK  Set-Cookie: session=abc123; role=user; HttpOnly=false');
           out(`tshark: reading from '${pcapFile}'...\n\n  1 ${ts}.100  10.66.50.2 → ${M.targetIP}  HTTP  POST /login\n    Cookie: session=abc123; role=user\n\n  2 ${ts}.200  ${M.targetIP} → 10.66.50.2  HTTP  200 OK\n    Set-Cookie: session=abc123; role=user; HttpOnly=false\n\n2 packets (1 displayed)` + edu('\n\n💡 tshark -Y "http.cookie" 필터로 쿠키가 포함된 패킷만 추출했어요.\n   HttpOnly=false → JavaScript에서 쿠키 접근 가능 (XSS 위험)\n   role=user → 쿠키에 역할 정보가 평문으로 저장됨 (변조 가능)\n   🛡️ 방어: HttpOnly+Secure 플래그, 역할은 서버 측 세션 저장'), 'g');
         } else if (filter && (filter.includes('ftp') || filter.includes('tcp.port == 21'))) {
+          addSharkPacket('FTP', '10.66.50.2', M.targetIP, `USER ${M.sshUser}`);
+          addSharkPacket('FTP', M.targetIP, '10.66.50.2', '331 Password required');
+          addSharkPacket('FTP', '10.66.50.2', M.targetIP, `PASS ${M.sshPw}`);
+          addSharkPacket('FTP', M.targetIP, '10.66.50.2', '230 Login successful');
           out(`tshark: reading from '${pcapFile}'...\n\n  1 ${ts}.100  10.66.50.2 → ${M.targetIP}  FTP  Request: USER ${M.sshUser}\n  2 ${ts}.150  ${M.targetIP} → 10.66.50.2  FTP  Response: 331 Password required\n  3 ${ts}.200  10.66.50.2 → ${M.targetIP}  FTP  Request: PASS ${M.sshPw}\n  4 ${ts}.250  ${M.targetIP} → 10.66.50.2  FTP  Response: 230 Login successful\n\n4 packets` + edu('\n\n💡 FTP는 평문 프로토콜이라 사용자명과 비밀번호가 그대로 노출돼요!\n   🛡️ 방어: SFTP(SSH FTP) 또는 FTPS(FTP over TLS)로 전환하세요.'), 'g');
         } else {
+          addSharkPacket('HTTP', '10.66.50.2', M.targetIP, `POST /login  user=${M.sshUser}&password=****`);
+          addSharkPacket('HTTP', M.targetIP, '10.66.50.2', '200 OK  Set-Cookie: session=abc123');
+          addSharkPacket('TCP', '10.66.50.2', M.targetIP, 'SYN [22/ssh]');
+          addSharkPacket('ARP', '10.66.0.1', M.targetIP, `Who has ${M.targetIP}?`);
           out(`tshark: reading from '${pcapFile}'...\n\n  1 ${ts}.100  10.66.50.2 → ${M.targetIP}  HTTP  POST /login  user=${M.sshUser}&password=●●●●\n  2 ${ts}.200  ${M.targetIP} → 10.66.50.2  HTTP  200 OK  Set-Cookie: session=abc123\n  3 ${ts}.300  10.66.50.2 → ${M.targetIP}  TCP   SYN  [22/ssh]\n  4 ${ts}.400  ARP  Who has ${M.targetIP}? Tell 10.66.0.1\n\n4 packets` + (filter ? '' : edu('\n\n💡 디스플레이 필터(-Y)로 특정 트래픽만 추출할 수 있어요:\n   -Y "http.cookie"          → 쿠키 포함 HTTP 패킷\n   -Y "http.request.method == POST"  → POST 요청만\n   -Y "ftp.response.arg"     → FTP 응답(비밀번호 포함 가능)\n   -Y "tcp.port == 22"       → SSH 트래픽\n   BurpSuite는 L7 프록시, tshark는 L2~L7 수동 분석 도구예요.')), 'g');
         }
       } else {
         out(`tshark: '${pcapFile}': No such file or directory`, 'e');
       }
     } else {
+      addSharkPacket('TCP', '10.66.0.9', M.targetIP, `${sp} → 80 [SYN]`);
+      addSharkPacket('TCP', M.targetIP, '10.66.0.9', `80 → ${sp} [SYN, ACK]`);
+      addSharkPacket('ARP', '10.66.0.9', '10.66.0.1', `Who has ${M.targetIP}?`);
+      addSharkPacket('DNS', '10.66.0.9', '10.66.0.1', 'Standard query A ubuntu-arena');
       const httpReq = `  1 ${ts}.100  10.66.0.9 → ${M.targetIP}  TCP  ${sp} → 80 [SYN]`;
       const httpRes = `  2 ${ts}.150  ${M.targetIP} → 10.66.0.9  TCP  80 → ${sp} [SYN, ACK]`;
       const arp = `  3 ${ts}.200  ARP  Who has ${M.targetIP}? Tell 10.66.0.1`;
@@ -2786,7 +2812,8 @@ function execExt(cmd) {
     }
   }
   else if (c === 'wireshark') {
-    out(`⚠ 훈련 터미널은 GUI를 지원하지 않습니다.\nCLI 버전인 tshark를 사용하세요:\n  tshark -i eth0                        — 실시간 캡처\n  tshark -i eth0 -Y "http.cookie"       — 쿠키 필터\n  tshark -r capture.pcap                — pcap 분석\n  tshark -r capture.pcap -Y "ftp"       — FTP 필터` + edu('\n\n💡 Wireshark = GUI 패킷 분석기, tshark = CLI 버전 (동일 엔진)\n   서버 환경에서는 GUI가 없으므로 tshark를 사용합니다.\n   디스플레이 필터 문법은 완전히 동일해요!'), 'w');
+    out(`Wireshark GUI를 열었습니다.` + edu('\n\n💡 Wireshark = GUI 패킷 분석기\n   디스플레이 필터로 특정 트래픽만 볼 수 있어요:\n   http.cookie / ftp / tcp.port == 22 / arp\n   tshark 명령으로도 동일한 분석이 가능합니다.'), 'g');
+    openWin('winShark'); renderShark();
   }
   // ── X11 공격 체인 ──
   else if (c === 'xwd') {
@@ -2869,9 +2896,10 @@ function execExt(cmd) {
   // ── BurpSuite 쿠키 변조 체인 ──
   else if (c === 'burpsuite') {
     if (M.attackPath !== 'cookie_hijack') return out('burpsuite: 이 경로에서는 BurpSuite가 필요하지 않습니다.', 'w');
-    if (M.burpActive) return out('BurpSuite가 이미 실행 중입니다.\nintercept on/off 로 가로채기를 제어하세요.', 'w');
+    if (M.burpActive) { openWin('winBurp'); renderBurp(); return out('BurpSuite가 이미 실행 중입니다. GUI 창을 열었어요.', 'w'); }
     M.burpActive = true;
-    out(`BurpSuite Community Edition v2024.8.1\n────────────────────────────────────\n[*] Proxy listener: 127.0.0.1:8080\n[*] Intercept is OFF\n\n프록시 가동 완료. 브라우저 트래픽이 BurpSuite를 거칩니다.\nintercept on  → 요청 가로채기 활성화\nintercept off → 요청 통과 모드` + edu('\n\n💡 BurpSuite는 HTTP 프록시 도구예요.\n   브라우저와 웹 서버 사이에 끼어들어 요청·응답을 가로채고 수정할 수 있어요.\n   🗡️ 공격: 쿠키·헤더·파라미터를 실시간으로 조작해 인증 우회·권한 상승\n   🛡️ 방어: HTTPS 강제, Secure+HttpOnly 쿠키, 서버 측 세션 검증'), 'g');
+    out(`BurpSuite Community Edition v2024.8.1\n────────────────────────────────────\n[*] Proxy listener: 127.0.0.1:8080\n[*] Intercept is OFF\n\n프록시 가동 완료. BurpSuite GUI 창이 열립니다.` + edu('\n\n💡 BurpSuite는 HTTP 프록시 도구예요.\n   브라우저와 웹 서버 사이에 끼어들어 요청·응답을 가로채고 수정할 수 있어요.\n   🗡️ 공격: 쿠키·헤더·파라미터를 실시간으로 조작해 인증 우회·권한 상승\n   🛡️ 방어: HTTPS 강제, Secure+HttpOnly 쿠키, 서버 측 세션 검증'), 'g');
+    openWin('winBurp'); renderBurp();
   }
   else if (c === 'intercept') {
     if (!M.burpActive) return out('intercept: BurpSuite가 실행되지 않았습니다. 먼저 burpsuite 를 실행하세요.', 'e');
@@ -2883,8 +2911,9 @@ function execExt(cmd) {
       M.interceptOn = false; M.interceptedReq = null;
       out('[Proxy] Intercept is OFF — 요청이 자동 통과됩니다.', 'g');
     } else {
-      out('intercept: 사용법 — intercept on 또는 intercept off', 'e');
+      return out('intercept: 사용법 — intercept on 또는 intercept off', 'e');
     }
+    renderBurp();
   }
   else if (c === 'cookie') {
     if (!M.burpActive) return out('cookie: BurpSuite가 실행되지 않았습니다. 먼저 burpsuite 를 실행하세요.', 'e');
@@ -2902,23 +2931,14 @@ function execExt(cmd) {
       M.cookieJar[key] = val;
       out(`[Cookie 변조] ${key}: ${oldVal || '(없음)'} → ${val}` + (key === 'role' && val === 'admin' ? edu('\n\n💡 role=admin으로 변조 완료!\n   이제 forward 명령으로 변조된 요청을 서버로 전달하세요.\n   서버가 쿠키를 신뢰하면 관리자 권한으로 접근할 수 있어요.\n   🛡️ 방어: 역할 정보는 쿠키가 아닌 서버 측 세션에 저장해야 합니다.') : ''), 'g');
     } else {
-      out('cookie: 사용법 — cookie show | cookie set <key>=<value>', 'e');
+      return out('cookie: 사용법 — cookie show | cookie set <key>=<value>', 'e');
     }
+    renderBurp();
   }
   else if (c === 'forward') {
     if (!M.burpActive) return out('forward: BurpSuite가 실행되지 않았습니다.', 'e');
     if (!M.interceptedReq) return out('[Forward] 가로챈 요청이 없습니다.\nintercept on 후 curl 로 로그인 요청을 보내세요.', 'w');
-    const hasAdmin = M.cookieJar.role === 'admin';
-    if (hasAdmin) {
-      const adminPage = M.targetWeb['http://ubuntu-arena/admin'] || M.targetWeb['http://' + M.targetIP + '/admin'];
-      M.adminAccessed = true;
-      M.interceptedReq = null;
-      out(`[Forward] 변조된 요청 전달 중...\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${M.cookieJar.session || 'abc'}; role=admin\nContent-Type: text/html\n\n${adminPage ? adminPage.body : '관리자 패널'}` + edu('\n\n💡 쿠키 변조 성공! role=admin 쿠키로 관리자 패널에 접근했어요.\n   서버가 쿠키의 role 값을 그대로 신뢰한 것이 취약점이에요.\n   🛡️ 방어 방법:\n   • Secure + HttpOnly 쿠키 플래그 설정\n   • 역할 정보는 서버 측 세션에 저장 (쿠키에 넣지 않기)\n   • 쿠키 서명(HMAC) 또는 JWT 검증\n   • HTTPS(TLS) 강제 + HSTS 적용'), 'g');
-      if (!M.enumDone) { M.enumDone = true; redGoal(1); }
-    } else {
-      out(`[Forward] 요청 전달 중...\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${M.cookieJar.session || 'abc'}; role=${M.cookieJar.role || 'user'}\nContent-Type: text/html\n\n<h1>일반 사용자 대시보드</h1>\n<p>권한이 부족합니다. 관리자 페이지에 접근할 수 없습니다.</p>` + edu('\n\n💡 아직 일반 사용자 권한이에요.\n   cookie set role=admin 으로 역할을 변조한 뒤 다시 forward 하세요.'), 'w');
-      M.interceptedReq = null;
-    }
+    forwardReq();
   }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
@@ -3125,6 +3145,8 @@ function exec(cmd) {
     const im = arg.match(/-i\s+(\S+)/), iface = im ? im[1] : 'eth0';
     const ts = new Date().toTimeString().slice(0, 8);
     const tgtIp = M.def.extPhase ? M.def.extPhase.ip : '10.66.1.50';
+    addSharkPacket('TCP', M.hostname || 'ubuntu-arena', '10.66.50.2', 'PSH, ACK seq 1:200');
+    addSharkPacket('ARP', '10.66.0.1', tgtIp, `Who has 10.66.0.1?`);
     out(`tcpdump: listening on ${iface}, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n${ts}.100 IP ${M.hostname || 'ubuntu-arena'} > 10.66.50.2: Flags [P.], seq 1:200, ack 1, win 502, length 199\n${ts}.200 ARP, Request who-has 10.66.0.1 tell ${tgtIp}, length 28\n2 packets captured` + edu('\n\n💡 tcpdump는 수동 정찰 도구예요. -w dump.pcap으로 저장 후 tshark로 분석하세요.'), 'g');
   }
   else if (c === 'tshark') {
@@ -3137,9 +3159,12 @@ function exec(cmd) {
       if (!f) return out(`tshark: '${pcapFile}': No such file or directory`, 'e');
       if (f.content && f.content.includes('pcap')) {
         if (filter && filter.includes('http.cookie')) {
+          addSharkPacket('HTTP', '10.66.50.2', tgtIp, 'POST /login  Cookie: session=abc123; role=user; HttpOnly=false');
           out(`tshark: reading from '${pcapFile}'...\n\n  1 ${ts}.100  10.66.50.2 → ${tgtIp}  HTTP  POST /login\n    Cookie: session=abc123; role=user; HttpOnly=false\n\n1 packet` + edu('\n\n💡 http.cookie 필터로 쿠키 포함 패킷을 추출했어요.\n   HttpOnly=false → XSS로 쿠키 탈취 가능!'), 'g');
         } else if (filter && filter.includes('http')) {
           const pw = M.def.extPhase ? M.def.extPhase.sshPw : '(masked)';
+          addSharkPacket('HTTP', '10.66.50.2', tgtIp, `POST /login  user=${M.user}&password=${pw}`);
+          addSharkPacket('HTTP', tgtIp, '10.66.50.2', '200 OK  Set-Cookie: session=abc123');
           out(`tshark: reading from '${pcapFile}'...\n\n  1 ${ts}.100  10.66.50.2 → ${tgtIp}  HTTP  POST /login  user=${M.user}&password=${pw}\n  2 ${ts}.200  ${tgtIp} → 10.66.50.2  HTTP  200 OK  Set-Cookie: session=abc123\n\n2 packets` + edu('\n\n💡 HTTP 평문 로그인! 비밀번호가 그대로 보여요.\n   🛡️ 방어: HTTPS(TLS) 전환 필수!'), 'g');
         } else {
           out(`tshark: reading from '${pcapFile}'...\n\n${f.content.split('\n').filter(l => !l.startsWith('#')).map((l, i) => `  ${i + 1} ${l}`).join('\n')}\n\n${f.content.split('\n').filter(l => !l.startsWith('#')).length} packets`, 'g');
@@ -3149,11 +3174,14 @@ function exec(cmd) {
       }
     } else {
       const im2 = arg.match(/-i\s+(\S+)/), iface = im2 ? im2[1] : 'eth0';
+      addSharkPacket('TCP', M.hostname || 'ubuntu-arena', '10.66.50.2', '22 → 50000 [PSH, ACK]');
+      addSharkPacket('TCP', '10.66.50.2', M.hostname || 'ubuntu-arena', '50000 → 22 [ACK]');
       out(`Capturing on '${iface}'\n\n  1 ${ts}.100  ${M.hostname || 'ubuntu-arena'} → 10.66.50.2  TCP  22 → 50000 [PSH, ACK]\n  2 ${ts}.200  10.66.50.2 → ${M.hostname || 'ubuntu-arena'}  TCP  50000 → 22 [ACK]\n\n2 packets captured` + edu('\n\n💡 tshark는 Wireshark CLI 버전이에요.\n   디스플레이 필터(-Y) 예시:\n   -Y "http.cookie"      → 쿠키 추출\n   -Y "ftp.response.arg" → FTP 자격증명\n   -Y "tcp.flags.syn == 1" → SYN 패킷만'), 'g');
     }
   }
   else if (c === 'wireshark') {
-    out(`⚠ GUI 없는 셸 환경입니다. tshark를 사용하세요:\n  tshark -r capture.pcap            — pcap 분석\n  tshark -r capture.pcap -Y "http"  — HTTP 필터`, 'w');
+    out(`Wireshark GUI를 열었습니다.` + edu('\n\n💡 디스플레이 필터로 특정 트래픽만 볼 수 있어요.\n   tshark 명령으로도 동일한 분석이 가능합니다.'), 'g');
+    openWin('winShark'); renderShark();
   }
   else if (c === 'linpeas' || c === 'linenum') { const lines = ['═══════════════════════════════════════════', c === 'linpeas' ? '  LinPEAS - Linux Privilege Escalation' : '  LinEnum - Linux Enumeration', '═══════════════════════════════════════════', '', '╔══════════╗', '║ 시스템 정보 ║', '╚══════════╝', 'OS: Ubuntu 22.04 LTS', 'Kernel: 5.15.0-91-generic', 'Hostname: ' + (M.hostname || 'ubuntu-arena'), '']; const u = M.user, dk = M.def.users[u] && M.def.users[u].docker; lines.push('╔══════════╗', '║ 사용자 정보 ║', '╚══════════╝'); lines.push('User: ' + u + (dk ? ' [docker 그룹!]' : '')); const def = M.def.users[u] || {}; if (def.sudo && def.sudo.length) lines.push('Sudo: ' + def.sudo.join(', ')); lines.push(''); const suidFiles = []; (function walk(n, p) { if (!n) return; if (n.t === 'f' && n.suid) suidFiles.push(p); else if (n.t === 'd') for (const k in (n.children || {})) walk(n.children[k], (p === '/' ? '' : p) + '/' + k); })(M.fs, '/'); if (suidFiles.length) { lines.push('╔══════════════╗', '║ SUID 바이너리 ║ ← 권한 상승 가능!', '╚══════════════╝'); suidFiles.forEach(f => lines.push('  ' + f)); lines.push(''); } const cronRoot = resolve('/var/spool/cron/crontabs/root'); if (cronRoot) { lines.push('╔═══════════╗', '║ Cron 작업  ║ ← root cron 발견!', '╚═══════════╝'); lines.push('  ' + cronRoot.content.split('\n').filter(l => !l.startsWith('#')).join('\n  ')); const cronScripts = [...cronRoot.content.matchAll(/\S+\.sh/g)]; cronScripts.forEach(m => { const sn = resolve(m[0]); if (sn && sn.writable) lines.push('  ⚠ ' + m[0] + ' — 쓰기 가능!'); else if (sn && sn.own === u) lines.push('  ⚠ ' + m[0] + ' — ' + u + ' 소유!'); }); lines.push(''); } if (resolve('/var/run/docker.sock')) { lines.push('╔══════════════╗', '║ Docker 소켓  ║ ← 컨테이너 탈출 가능!', '╚══════════════╝'); lines.push('  /var/run/docker.sock 발견'); if (dk) lines.push('  ⚠ 현재 사용자가 docker 그룹!'); lines.push(''); } if (M.mysqlPw) { lines.push('╔═══════════════╗', '║ MySQL 서비스  ║ ← root로 실행 중!', '╚═══════════════╝'); lines.push('  /usr/sbin/mysqld running as root (pid 256)'); lines.push('  Config: /etc/mysql/app.cnf — ⚠ 평문 비밀번호 발견!'); lines.push(''); } out(lines.join('\n'), 'w'); }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
@@ -3230,7 +3258,7 @@ const HOLD_MS = 600;
 function startBlue(m) {
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   M.iocs = []; M.corrBonus = false;
-  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true;
   if (m.sol && m.sol.pivot) {
     M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
   } else { M.net = null; byId('openNet').hidden = true; }
@@ -3622,7 +3650,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -3676,11 +3704,139 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
 byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.blip(); if (w.hidden) { openWin('winNet'); if (M && M.net) { renderNet(M.net); updateNet(); } } else { w.hidden = true; syncDock(); } });
+byId('openBurp').addEventListener('click', () => { const w = byId('winBurp'); SFX.blip(); if (w.hidden) { openWin('winBurp'); renderBurp(); } else { w.hidden = true; syncDock(); } });
+byId('openShark').addEventListener('click', () => { const w = byId('winShark'); SFX.blip(); if (w.hidden) { openWin('winShark'); renderShark(); } else { w.hidden = true; syncDock(); } });
+
+/* ── BurpSuite GUI ── */
+byId('burpTabs').addEventListener('click', e => {
+  const bt = e.target.dataset.bt; if (!bt) return;
+  byId('burpTabs').querySelectorAll('.btab').forEach(b => b.classList.toggle('on', b.dataset.bt === bt));
+  byId('burpProxy').hidden = bt !== 'proxy'; byId('burpHistory').hidden = bt !== 'history';
+});
+byId('burpToggle').addEventListener('click', () => {
+  if (!M) return;
+  if (!M.burpActive) { M.burpActive = true; out(`BurpSuite Proxy 가동 — GUI 창에서 Intercept를 켜세요.`, 'g'); }
+  M.interceptOn = !M.interceptOn;
+  if (!M.interceptOn) M.interceptedReq = null;
+  renderBurp();
+  out(`[Proxy] Intercept is ${M.interceptOn ? 'ON' : 'OFF'}`, 'g');
+});
+byId('burpForward').addEventListener('click', () => { if (!M || !M.interceptedReq) return; forwardReq(); });
+byId('burpDrop').addEventListener('click', () => { if (!M || !M.interceptedReq) return; M.interceptedReq = null; out('[Proxy] 요청을 Drop 했습니다.', 'w'); renderBurp(); });
+
+function renderBurp() {
+  if (!M) return;
+  const tog = byId('burpToggle');
+  tog.textContent = `Intercept is ${M.interceptOn ? 'on' : 'off'}`;
+  tog.classList.toggle('on', M.interceptOn);
+  byId('burpForward').disabled = !M.interceptedReq;
+  byId('burpDrop').disabled = !M.interceptedReq;
+  const req = byId('burpReq');
+  if (M.interceptedReq) {
+    const ck = Object.entries(M.cookieJar).map(([k, v]) => `${k}=${v}`).join('; ');
+    req.innerHTML = `<span class="b" style="color:var(--burp-accent)">${esc(M.interceptedReq.method)} ${esc(M.interceptedReq.url)} HTTP/1.1</span>\nHost: ubuntu-arena\nCookie: ${esc(ck)}\n`;
+  } else {
+    req.innerHTML = `<span class="burp-empty">${M.interceptOn ? '요청을 기다리는 중...' : '가로챈 요청이 없습니다'}</span>`;
+  }
+  const tbody = byId('burpCBody');
+  tbody.innerHTML = Object.entries(M.cookieJar).map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td><input class="cedit" value="${esc(v)}" data-ck="${esc(k)}"></td><td><button class="cset" data-ck="${esc(k)}" type="button">Set</button></td></tr>`
+  ).join('') || '<tr><td colspan="3" style="color:var(--muted)">쿠키 없음</td></tr>';
+  const hbody = byId('burpHBody');
+  hbody.innerHTML = (M.httpHistory || []).map((h, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(h.method)}</td><td>${esc(h.url)}</td><td>${h.status}</td><td>${h.length}</td></tr>`
+  ).join('') || '<tr><td colspan="5" style="color:var(--muted)">기록 없음</td></tr>';
+}
+byId('burpCookies').addEventListener('click', e => {
+  const btn = e.target.closest('.cset'); if (!btn || !M) return;
+  const key = btn.dataset.ck, row = btn.closest('tr'), input = row.querySelector('.cedit');
+  if (input && M.cookieJar[key] !== undefined) {
+    const oldVal = M.cookieJar[key]; M.cookieJar[key] = input.value;
+    out(`[Cookie 변조] ${key}: ${oldVal} → ${input.value}`, 'g');
+    renderBurp();
+  }
+});
+
+function forwardReq() {
+  if (!M || !M.interceptedReq) return;
+  const hasAdmin = M.cookieJar.role === 'admin';
+  const url = M.interceptedReq.url, method = M.interceptedReq.method;
+  addHttpHistory(method, url, hasAdmin ? 200 : 200, hasAdmin ? 'admin panel' : 'user dashboard');
+  if (hasAdmin) {
+    const adminPage = M.targetWeb['http://ubuntu-arena/admin'] || M.targetWeb['http://' + M.targetIP + '/admin'];
+    M.adminAccessed = true; M.interceptedReq = null;
+    out(`[Forward] 변조된 요청 전달 중...\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${M.cookieJar.session || 'abc'}; role=admin\nContent-Type: text/html\n\n${adminPage ? adminPage.body : '관리자 패널'}` + edu('\n\n💡 쿠키 변조 성공! role=admin 쿠키로 관리자 패널에 접근했어요.\n   서버가 쿠키의 role 값을 그대로 신뢰한 것이 취약점이에요.\n   🛡️ 방어 방법:\n   • Secure + HttpOnly 쿠키 플래그 설정\n   • 역할 정보는 서버 측 세션에 저장 (쿠키에 넣지 않기)\n   • 쿠키 서명(HMAC) 또는 JWT 검증\n   • HTTPS(TLS) 강제 + HSTS 적용'), 'g');
+    if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+  } else {
+    out(`[Forward] 요청 전달 중...\n\nHTTP/1.1 200 OK\nSet-Cookie: session=${M.cookieJar.session || 'abc'}; role=${M.cookieJar.role || 'user'}\nContent-Type: text/html\n\n<h1>일반 사용자 대시보드</h1>\n<p>권한이 부족합니다.</p>` + edu('\n\n💡 아직 일반 사용자 권한이에요.\n   cookie set role=admin 으로 역할을 변조한 뒤 다시 forward 하세요.'), 'w');
+    M.interceptedReq = null;
+  }
+  renderBurp();
+}
+
+function addHttpHistory(method, url, status, info) {
+  if (!M) return;
+  M.httpHistory.push({ method, url, status, length: Math.floor(Math.random() * 2000) + 200 });
+  renderBurp();
+  flashDock('openBurp');
+}
+
+function addSharkPacket(proto, src, dst, info) {
+  if (!M) return;
+  const ts = new Date().toTimeString().slice(0, 8);
+  const n = (M.sharkPackets || []).length + 1;
+  M.sharkPackets.push({ no: n, time: ts, src, dst, proto, info });
+  if (!byId('winShark').hidden) renderShark();
+  flashDock('openShark');
+}
+
+function flashDock(id) {
+  const btn = byId(id); if (!btn || btn.hidden) return;
+  btn.classList.add('alert');
+  setTimeout(() => btn.classList.remove('alert'), 1500);
+}
+
+/* ── Wireshark GUI ── */
+function renderShark() {
+  if (!M) return;
+  const filter = byId('sharkFilter').value.trim().toLowerCase();
+  const pkts = (M.sharkPackets || []).filter(p => {
+    if (!filter) return true;
+    const f = filter;
+    if (f.includes('http.cookie')) return p.proto === 'HTTP' && p.info.toLowerCase().includes('cookie');
+    if (f.includes('http')) return p.proto === 'HTTP';
+    if (f.includes('tcp')) return p.proto === 'TCP' || p.proto === 'HTTP' || p.proto === 'FTP' || p.proto === 'SSH';
+    if (f.includes('arp')) return p.proto === 'ARP';
+    if (f.includes('dns')) return p.proto === 'DNS';
+    if (f.includes('ftp')) return p.proto === 'FTP';
+    if (f.includes('ssh')) return p.proto === 'SSH';
+    return p.proto.toLowerCase().includes(f) || p.info.toLowerCase().includes(f);
+  });
+  const cls = p => ({ HTTP: 'pkt-http', TCP: 'pkt-tcp', ARP: 'pkt-arp', DNS: 'pkt-dns', FTP: 'pkt-ftp', SSH: 'pkt-ssh' }[p] || '');
+  byId('sharkBody').innerHTML = pkts.map(p =>
+    `<tr class="${cls(p.proto)}" data-pn="${p.no}"><td>${p.no}</td><td>${esc(p.time)}</td><td>${esc(p.src)}</td><td>${esc(p.dst)}</td><td>${esc(p.proto)}</td><td>${esc(p.info)}</td></tr>`
+  ).join('') || '<tr><td colspan="6" style="color:var(--muted)">패킷 없음</td></tr>';
+}
+byId('sharkApply').addEventListener('click', () => renderShark());
+byId('sharkFilter').addEventListener('keydown', e => { if (e.key === 'Enter') renderShark(); });
+byId('sharkList').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-pn]'); if (!tr || !M) return;
+  byId('sharkBody').querySelectorAll('tr').forEach(r => r.classList.remove('sel'));
+  tr.classList.add('sel');
+  const pn = +tr.dataset.pn, pkt = (M.sharkPackets || []).find(p => p.no === pn);
+  if (pkt) {
+    byId('sharkDetail').innerHTML = `<b style="color:var(--shark-accent)">Packet #${pkt.no}</b>\n` +
+      `Frame: ${Math.floor(Math.random() * 500) + 60} bytes on wire\n` +
+      `Protocol: ${pkt.proto}\n` +
+      `${pkt.src} → ${pkt.dst}\n` +
+      `Info: ${esc(pkt.info)}`;
+  }
+});
 
 /* ───────── 전리품 ───────── */
 function renderTrophy() {

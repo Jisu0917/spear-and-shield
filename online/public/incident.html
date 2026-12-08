@@ -52,6 +52,8 @@
   <button class="tool" id="openTerm" type="button"><span>💻</span>터미널</button>
   <button class="tool" id="openNet" type="button"><span>🗺️</span>네트워크</button>
   <button class="tool" id="openSoc" type="button"><span>🗼</span>관제탑</button>
+  <button class="tool" id="openBurp" type="button" hidden><span>🔥</span>BurpSuite</button>
+  <button class="tool" id="openShark" type="button" hidden><span>🦈</span>Wireshark</button>
 </div>
 
 <!-- 파일 탐색기 -->
@@ -95,6 +97,41 @@
     <div class="sioc-list" id="siocList"></div>
   </div>
   <div class="sact" id="sact"></div>
+</section>
+
+<!-- BurpSuite -->
+<section class="win burp" id="winBurp" hidden aria-label="BurpSuite Proxy">
+  <header><span>🔥 BurpSuite Proxy</span><button class="x" data-close="winBurp" type="button" aria-label="닫기">✕</button></header>
+  <div class="burp-tabs" id="burpTabs">
+    <button class="btab on" data-bt="proxy">Proxy</button>
+    <button class="btab" data-bt="history">HTTP History</button>
+  </div>
+  <div class="burp-proxy" id="burpProxy">
+    <div class="burp-intercept" id="burpIntercept">
+      <div class="burp-toggle"><button class="burp-btn" id="burpToggle" type="button">Intercept is off</button><button class="burp-btn" id="burpForward" type="button" disabled>Forward</button><button class="burp-btn drop" id="burpDrop" type="button" disabled>Drop</button></div>
+      <div class="burp-req" id="burpReq"><span class="burp-empty">가로챈 요청이 없습니다</span></div>
+    </div>
+    <div class="burp-cookies" id="burpCookies">
+      <div class="burp-clbl">Cookie Jar</div>
+      <table class="burp-ctable" id="burpCTable"><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody id="burpCBody"></tbody></table>
+    </div>
+  </div>
+  <div class="burp-history" id="burpHistory" hidden>
+    <table class="burp-htable"><thead><tr><th>#</th><th>Method</th><th>URL</th><th>Status</th><th>Length</th></tr></thead><tbody id="burpHBody"></tbody></table>
+  </div>
+</section>
+
+<!-- Wireshark -->
+<section class="win shark" id="winShark" hidden aria-label="Wireshark">
+  <header><span>🦈 Wireshark · Network Analyzer</span><button class="x" data-close="winShark" type="button" aria-label="닫기">✕</button></header>
+  <div class="shark-filter">
+    <input class="shark-fin" id="sharkFilter" placeholder="Display Filter (예: http.cookie, tcp.port == 22, ftp)" autocomplete="off" spellcheck="false">
+    <button class="shark-apply" id="sharkApply" type="button">Apply</button>
+  </div>
+  <div class="shark-list" id="sharkList">
+    <table class="shark-table"><thead><tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Info</th></tr></thead><tbody id="sharkBody"></tbody></table>
+  </div>
+  <div class="shark-detail" id="sharkDetail"><span class="shark-empty">패킷을 선택하면 상세 정보가 표시됩니다</span></div>
 </section>
 
 <!-- 임무 선택 -->
