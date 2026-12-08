@@ -506,6 +506,46 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .msf-in{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--msf-white);font-family:var(--mono);font-size:16px;caret-color:var(--msf-green)}
 #winMsf{left:50%;transform:translateX(-50%);width:min(640px,calc(100vw - 24px))}
 
+/* 가상 브라우저 (Firefox ESR 스타일) */
+.win.browser{--br-chrome:#1c1b22;--br-chrome2:#2b2a33;--br-line:#42414d;--br-accent:#0df;--br-txt:#fbfbfe;background:var(--br-chrome);border-color:#111;width:min(760px,calc(100vw - 24px));height:min(560px,calc(100vh - 150px))}
+#winBrowser{left:50%;transform:translateX(-50%)}
+.win.browser>header{background:#15141a;border-bottom:1px solid #000;color:#cfcfe6;font-family:var(--body)}
+.br-tabs{display:flex;align-items:center;gap:1px;background:#15141a;padding:4px 6px 0}
+.br-tab{display:flex;align-items:center;gap:6px;background:var(--br-chrome2);border-radius:8px 8px 0 0;padding:6px 10px;font-size:12px;color:var(--br-txt);max-width:220px}
+.br-tab.on{background:var(--br-chrome)}
+.br-tabfav{font-size:12px}.br-tabttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-tabx{opacity:.5;font-size:10px;margin-left:2px}.br-tabx:hover{opacity:1}
+.br-newtab{color:#9a9aa8;padding:4px 10px;font-size:15px}
+.br-toolbar{display:flex;align-items:center;gap:5px;padding:7px 9px;background:var(--br-chrome);border-bottom:1px solid var(--br-line)}
+.br-nav{width:30px;height:30px;border:0;border-radius:7px;background:none;color:#cfcfe6;font-size:13px;display:grid;place-items:center;flex:none}
+.br-nav:hover{background:rgba(255,255,255,.1)}.br-nav:disabled{opacity:.3}
+.br-addr{flex:1;display:flex;align-items:center;gap:7px;background:#42414d;border-radius:9px;padding:0 11px;height:32px}
+.br-addr:focus-within{outline:2px solid var(--br-accent);outline-offset:0}
+.br-scheme{font-size:12px;color:#f9b572;flex:none}
+.br-url{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--br-txt);font-family:var(--mono);font-size:13px}
+.br-src-toggle{border:1px solid var(--br-line);background:rgba(255,255,255,.04);color:#cfcfe6;border-radius:7px;padding:5px 10px;font-size:12px;font-family:var(--mono);flex:none}
+.br-src-toggle.on{background:var(--br-accent);color:#04121a;border-color:var(--br-accent);font-weight:700}
+.br-view{flex:1;overflow:auto;background:#fff;color:#1a1a1a;scrollbar-width:thin}
+.br-view::-webkit-scrollbar{width:9px}.br-view::-webkit-scrollbar-thumb{background:#bbb;border-radius:4px}
+.br-doc{padding:20px 26px;font-family:-apple-system,"IBM Plex Sans KR",system-ui,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;max-width:100%;word-break:break-word}
+.br-doc h1{font-size:26px;margin:.3em 0 .4em;color:#111}.br-doc h2{font-size:20px;margin:.6em 0 .3em;color:#222}.br-doc h3{font-size:17px;margin:.5em 0 .3em}
+.br-doc p{margin:.5em 0}.br-doc nav{margin:10px 0;padding:10px 0;border-top:1px solid #e3e3e3;border-bottom:1px solid #e3e3e3}
+.br-doc a{color:#0b57d0;text-decoration:underline;cursor:pointer}.br-doc a:hover{color:#1a73e8}
+.br-doc header{border-bottom:2px solid #e3e3e3;padding-bottom:10px;margin-bottom:10px}
+.br-doc footer{margin-top:18px;padding-top:10px;border-top:1px solid #e3e3e3;color:#777;font-size:13px}
+.br-doc form{margin:12px 0;padding:14px;border:1px solid #ddd;border-radius:8px;background:#fafafa;display:inline-block}
+.br-doc input,.br-doc button{font-size:14px;padding:7px 9px;margin:3px 0;border:1px solid #ccc;border-radius:6px;display:block;font-family:inherit}
+.br-doc button{background:#0b57d0;color:#fff;border:0;cursor:pointer;padding:8px 16px}
+.br-doc img{max-width:90%;border:1px solid #ddd;border-radius:6px;margin:6px 0;background:#f0f0f0;min-height:40px}
+.br-doc table{border-collapse:collapse;margin:8px 0}.br-doc th,.br-doc td{border:1px solid #ccc;padding:4px 10px;text-align:left}.br-doc th{background:#f0f0f0}
+.br-doc pre{background:#f4f4f4;padding:10px;border-radius:6px;overflow:auto;font-family:var(--mono);font-size:13px;white-space:pre-wrap}
+.br-src{margin:0;padding:16px 18px;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:#2d2d2d;background:#fcfcfc;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+.br-src .s-cmt{color:#00883a;font-weight:700;background:#e8ffe8}.br-src .s-tag{color:#0b57d0}.br-src .s-atr{color:#9a4b00}.br-src .s-str{color:#b5094a}.br-src .s-doctype{color:#888}
+.br-404{padding:50px 30px;text-align:center;color:#555;font-family:-apple-system,"IBM Plex Sans KR",system-ui,sans-serif}
+.br-404 .big{font-size:52px;margin-bottom:10px}.br-404 h2{color:#333;font-size:20px}
+.br-statusbar{min-height:20px;padding:2px 12px;background:var(--br-chrome);border-top:1px solid var(--br-line);color:#9a9aa8;font-family:var(--mono);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.win.browser{width:calc(100vw - 16px);height:calc(100vh - 120px)}.br-src-toggle{padding:5px 7px}}
+
 /* 드래곤 배경 */
 .dragon-bg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;height:400px;pointer-events:none;z-index:1;opacity:0;transition:opacity 1.5s ease}
 .dragon-bg.on{opacity:1}

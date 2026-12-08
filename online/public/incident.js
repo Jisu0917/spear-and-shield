@@ -744,6 +744,50 @@ function genExtPhase(c) {
   const webPages = {};
   const mainReveals = false;
   webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: staffHtml, reveals: mainReveals };
+  // ── 기업 웹사이트 정찰 레이어 (www.ubuntu-arena.com) — 브라우저로 둘러보고 소스에서 진입점 단서 발견 ──
+  const corp = org + '(주)', corpMail = 'ubuntu-arena.com', staffName = foot.who;
+  // 시나리오의 실제 취약점(attackPath)을 가리키는 소스 코드 주석(진입점 단서)
+  const PLANT = {
+    web_recon:   '<!-- NOTE: 직원 계정이 /wp-json REST API로 공개 조회됨 — 비공개 처리 필요 -->',
+    brute_force: '<!-- NOTE: SSH 비밀번호 정책 약함(단어+3자리 숫자) — 강화 요망 -->',
+    web_vuln:    '<!-- TODO: 배포 스크립트가 .env 를 웹 루트에 남김 — DB/SSH 자격증명 노출! 제거할 것 -->',
+    dir_enum:    '<!-- TODO: /backup/ 디렉터리에 credentials.txt 남아있음 — 정리 요망 -->',
+    sqli_login:  "<!-- TODO: /login 쿼리가 문자열 결합 방식 — prepared statement로 교체 (SQLi 위험) -->",
+    sqli_union:  '<!-- TODO: /search?q= 파라미터 미검증 — UNION SQLi 가능, 파라미터화 필요 -->',
+    blind_sqli:  '<!-- TODO: gallery.php?id= 파라미터 prepared statement로 교체 (Blind SQLi 위험) -->',
+    webapp_scan: '<!-- NOTE: 보안 점검 전 — 입력값 검증/보안 헤더(CSP,HSTS) 미적용 상태 -->',
+    nosql_noauth:'<!-- NOTE: MongoDB(27017) 인증 미설정 + 외부 노출 — 조치 요망 -->',
+    db_pentest:  '<!-- NOTE: MySQL(3306) 외부 바인딩 + root 약한 비번 — 내부망 제한 필요 -->',
+    ldap_enum:   '<!-- NOTE: LDAP(389) 익명 바인딩 허용 중 — 비활성화 요망 -->',
+    web_login_enum:'<!-- FIXME: 로그인 에러 메시지가 계정 존재 여부를 노출함 — 메시지 통일 -->',
+    cookie_hijack:'<!-- FIXME: 세션 쿠키에 role 값 평문 저장 — 서버측 재검증 필요 -->',
+    ssrf_pivot:  '<!-- TODO: /preview?url= 가 내부망까지 요청 전달(SSRF) — 화이트리스트 필요 -->',
+    lfi_rce:     '<!-- TODO: /view?page= 경로순회 필터 없음(LFI) — basename() 처리 필요 -->',
+    jwt_forge:   '<!-- TODO: JWT 서명 비밀키가 기본값/약함 — 강력한 키로 교체 요망 -->',
+    dns_zone:    '<!-- NOTE: 내부 DNS zone transfer(AXFR) 전체 허용 중 — 특정 IP로 제한 필요 -->',
+    snmp_enum:   "<!-- NOTE: SNMP community 'public' 사용 중 — 변경 요망 -->",
+    x11_spy:     '<!-- NOTE: X11 디스플레이에 xhost + 설정됨 — 접근제어 필요 -->',
+    nfs_mount:   '<!-- NOTE: NFS /srv/shared no_root_squash 공유 — 조치 요망 -->',
+    ftp_upload:  '<!-- NOTE: FTP 익명 업로드 허용 상태 — 비활성화 요망 -->',
+  };
+  const plant = PLANT[attackPath] || '<!-- NOTE: 분기 정기 보안 점검 일정 수립 필요 -->';
+  const ROBO = { web_vuln: '/.env', dir_enum: '/backup/', sqli_login: '/admin_portal/', sqli_union: '/search', blind_sqli: '/gallery.php', cookie_hijack: '/admin', ssrf_pivot: '/preview', lfi_rce: '/view', jwt_forge: '/api/', dns_zone: '/internal/', db_pentest: '/db-admin/', nosql_noauth: '/db-admin/', ldap_enum: '/ldap/', web_login_enum: '/login', web_recon: '/wp-json/', brute_force: '/.ssh/' };
+  const roboHit = ROBO[attackPath] || '/admin_portal/';
+  const brNav = `<nav><a href="/index.php">홈</a> | <a href="/about.php">회사소개</a> | <a href="/products.php">서비스</a> | <a href="/login.php">직원 로그인</a> | <a href="/contact.php">문의</a></nav>`;
+  const corpIndex = `<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n<title>${corp} — ${th.svc}</title>\n<meta name="generator" content="CorpCMS 3.2">\n${plant}\n<script src="/js/app.js"></script>\n</head>\n<body>\n<header><h1>${corp}</h1><p>${th.svc} 분야를 선도하는 기업</p></header>\n${brNav}\n<main>\n<h2>환영합니다</h2>\n<p>${corp}는 신뢰받는 ${th.svc} 서비스를 제공합니다. 직원 전용 포털은 상단 메뉴에서 로그인하세요.</p>\n<!-- 사내 포털은 인가된 직원만 접근 가능합니다 -->\n</main>\n<footer><small>© 2026 ${corp} · ${corpMail} · 문의: webmaster@${corpMail}</small></footer>\n</body>\n</html>`;
+  webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = webPages['http://ubuntu-arena/index.php'] = { body: corpIndex, reveals: false };
+  const corpAbout = `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>회사소개 — ${corp}</title></head>\n<body>\n<header><h1>회사소개</h1></header>\n${brNav}\n<main>\n<h2>${corp}</h2>\n<p>설립 2019년. ${th.svc} 전문.</p>\n<h3>담당자</h3>\n<ul>\n<li>${staffName} · 시스템 관리자 · <a href="mailto:${sshUser}@${corpMail}">${sshUser}@${corpMail}</a></li>\n<li>보안팀 · <a href="mailto:security@${corpMail}">security@${corpMail}</a></li>\n</ul>\n<!-- 관리자 계정 ID: ${sshUser} (이메일 앞부분) -->\n</main>\n</body></html>`;
+  webPages['http://ubuntu-arena/about.php'] = { body: corpAbout, reveals: false };
+  const corpLogin = `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>직원 로그인 — ${corp}</title></head>\n<body>\n<header><h1>직원 로그인</h1></header>\n${brNav}\n<main>\n<form action="/login" method="POST">\n<input type="text" name="user" placeholder="사번 또는 아이디">\n<input type="password" name="pass" placeholder="비밀번호">\n<input type="hidden" name="role" value="user">\n<!-- role 필드는 클라이언트에서 전송됨 — 서버가 재검증하는지 확인 필요 -->\n<button type="submit">로그인</button>\n</form>\n</main>\n</body></html>`;
+  webPages['http://ubuntu-arena/login.php'] = { body: corpLogin, reveals: false };
+  webPages['http://ubuntu-arena/products.php'] = { body: `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>서비스 — ${corp}</title></head>\n<body><header><h1>서비스 안내</h1></header>${brNav}<main><h2>${th.svc}</h2><p>맞춤형 ${th.svc} 솔루션을 제공합니다.</p><ul><li>컨설팅</li><li>구축</li><li>운영</li></ul></main></body></html>`, reveals: false };
+  webPages['http://ubuntu-arena/contact.php'] = { body: `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>문의 — ${corp}</title></head>\n<body><header><h1>문의하기</h1></header>${brNav}<main><p>담당자: ${staffName}</p><p>이메일: <a href="mailto:${sshUser}@${corpMail}">${sshUser}@${corpMail}</a></p><p>주소: 서울시 (본사)</p></main></body></html>`, reveals: false };
+  webPages['http://ubuntu-arena/robots.txt'] = { body: `# robots.txt for ${corpMail}\nUser-agent: *\nDisallow: /admin_portal/\nDisallow: /backup/\nDisallow: /.git/\nDisallow: ${roboHit}\nSitemap: http://${corpMail}/sitemap.xml`, reveals: false };
+  webPages['http://ubuntu-arena/sitemap.xml'] = { body: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>http://${corpMail}/index.php</loc></url>\n  <url><loc>http://${corpMail}/about.php</loc></url>\n  <url><loc>http://${corpMail}/products.php</loc></url>\n  <url><loc>http://${corpMail}/login.php</loc></url>\n  <url><loc>http://${corpMail}/contact.php</loc></url>\n</urlset>`, reveals: false };
+  const appJs = (attackPath === 'jwt_forge' || attackPath === 'ssrf_pivot')
+    ? `// ${corp} front-end app.js\nconst API_BASE = '/api/v1';\nfetch(API_BASE + '/users');      // 공개 사용자 목록\nfetch(API_BASE + '/admin');      // TODO: 인증 토큰 검증 추가 필요\n// 내부 미리보기: /preview?url=\n`
+    : `// ${corp} front-end app.js\n(function(){ window.__track = function(ev){ /* analytics stub */ }; })();\n`;
+  webPages['http://ubuntu-arena/js/app.js'] = { body: appJs, reveals: false };
   // ── 사용자 열거: SMTP VRFY / WordPress REST API / finger ──
   let smtpUsers = null;
   if (attackPath === 'web_recon') {
@@ -941,7 +985,7 @@ function genExtPhase(c) {
   const hashFile = 'shadow_' + sshUser + '.txt';
   const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조', ssrf_pivot: 'SSRF 내부 피벗', lfi_rce: 'LFI 파일 읽기', jwt_forge: 'JWT 토큰 위조', dns_zone: 'DNS Zone Transfer', blind_sqli: 'Blind SQL Injection', webapp_scan: '웹앱 종합 스캔' };
   const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요', ssrf_pivot: '웹 앱의 URL 미리보기 기능을 이용해 SSRF로 내부 관리 패널에 접근하세요', lfi_rce: '웹 페이지의 ?page= 파라미터에 경로 순회(../../)를 시도해 서버 파일을 읽으세요', jwt_forge: 'JWT 토큰을 디코드하고 약한 비밀키를 크랙해 관리자 토큰을 위조하세요', dns_zone: 'DNS zone transfer(dig axfr)로 숨겨진 내부 호스트를 열거하세요', blind_sqli: '갤러리 웹앱의 URL 파라미터(?id=)에 SQL Injection을 시도하고, Blind 기법으로 DB 정보를 추출하세요', webapp_scan: 'ZAP, Skipfish, dirb 등 웹 스캐너로 종합 취약점 스캔을 실행해 노출된 설정 파일을 찾으세요' };
-  const missionNote = '[ 모의침투 의뢰서 ]\n대상: ' + org + ' ' + th.svc + ' (ubuntu-arena / ' + ip + ')\n목표: /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
+  const missionNote = '[ 모의침투 의뢰서 ]\n대상: www.ubuntu-arena.com (ubuntu-arena / ' + ip + ')\n의뢰: ' + org + '(주) · ' + th.svc + '\n범위: 위 호스트 1대 · 목표 /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n1.5단계: firefox 로 www.ubuntu-arena.com 을 둘러보고, 페이지 "소스 보기"에서 진입점 단서를 찾으세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
   const goal1Label = PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
   const h1 = attackPath === 'web_recon'
@@ -990,6 +1034,10 @@ function genExtPhase(c) {
   const pathTech = { web_recon: 'enum', brute_force: 'bruteforce', web_vuln: 'webdisco', dir_enum: 'webdisco', snmp_enum: 'snmpenum', x11_spy: 'x11spy', nfs_mount: 'nfsdisco', ftp_upload: 'ftpupload', sqli_login: 'sqlinject', sqli_union: 'sqlinject', nosql_noauth: 'nosqlaccess', db_pentest: 'dbdump', ldap_enum: 'ldapenum', web_login_enum: 'webenum', cookie_hijack: 'cookiehijack', ssrf_pivot: 'ssrfaccess', lfi_rce: 'lfiread', jwt_forge: 'jwtforge', dns_zone: 'dnsrecon', blind_sqli: 'sqlinject', webapp_scan: 'webdisco' };
   const pathCodex = { web_recon: ['portscan', 'enumuser', 'weakpw'], brute_force: ['portscan', 'weakpw'], web_vuln: ['portscan', 'enumuser'], dir_enum: ['portscan', 'enumuser'], snmp_enum: ['portscan', 'snmp', 'enumuser'], x11_spy: ['portscan', 'x11vuln', 'screencap'], nfs_mount: ['portscan', 'nfsleak', 'weakperm'], ftp_upload: ['portscan', 'activerecon', 'portclass'], sqli_login: ['portscan', 'sqli', 'rdbms'], sqli_union: ['portscan', 'sqli', 'unioninj', 'blob'], nosql_noauth: ['portscan', 'nosqlnoauth', 'rdbms'], db_pentest: ['portscan', 'weakpw', 'rdbms', 'dbfilepriv'], ldap_enum: ['portscan', 'ldapanon', 'enumuser'], web_login_enum: ['portscan', 'weberrenum', 'enumuser', 'weakpw'], cookie_hijack: ['portscan', 'burpsuite', 'cookietamper', 'httpintercept'], ssrf_pivot: ['portscan', 'ssrf', 'pivot', 'enumuser'], lfi_rce: ['portscan', 'lfi', 'filesteal', 'weakperm'], jwt_forge: ['portscan', 'jwtweakness', 'tokenforge', 'enumuser'], dns_zone: ['portscan', 'dnstransfer', 'enumuser'], blind_sqli: ['portscan', 'sqli', 'blindsqli', 'rdbms'], webapp_scan: ['portscan', 'owaspzap', 'enumuser'] };
   const pathRoute = { web_recon: 'SMTP VRFY / WP REST / finger 열거', brute_force: 'hydra 크랙', web_vuln: 'nikto → .env', dir_enum: 'gobuster → backup', snmp_enum: 'snmp-check → 계정 열거', x11_spy: 'xspy → 비밀번호 도청', nfs_mount: 'showmount → mount → 파일 탐색', ftp_upload: 'ftp upload → ssh', sqli_login: "SQLi ' OR 1=1 → 로그인 우회", sqli_union: 'sqlmap → DB 덤프', nosql_noauth: 'mongo → DB 덤프', db_pentest: 'hydra → mysql → 해시·load_file → SSH 피벗', ldap_enum: 'ldapsearch → 사용자 열거', web_login_enum: '에러 메시지 차이 → 계정 열거 → hydra', cookie_hijack: 'BurpSuite → 쿠키 변조 → 관리자 패널', ssrf_pivot: 'SSRF → 내부 피벗 → 관리 패널', lfi_rce: 'LFI 경로순회 → 파일 탈취 → SSH 키', jwt_forge: 'JWT 디코드 → 비밀키 크랙 → 토큰 위조', dns_zone: 'dig axfr → 숨겨진 호스트 열거', blind_sqli: 'Blind SQLi → DB 버전·데이터 추출', webapp_scan: 'ZAP/Skipfish/dirb → .env 노출' };
+  // 진입점 단서 주석을 랜딩 페이지 소스에 항상 포함(일부 경로가 / 를 덮어쓴 경우에도)
+  { const land = webPages['http://ubuntu-arena/']; if (land && land.body && land.body.indexOf(plant) === -1) { land.body = /<head>/i.test(land.body) ? land.body.replace(/<head>/i, '<head>\n' + plant) : plant + '\n' + land.body; } }
+  // 도메인 별칭: 모든 ubuntu-arena 페이지를 www.ubuntu-arena.com / ubuntu-arena.com 에서도 조회 가능하게
+  { const extra = {}; for (const k in webPages) { const mm = k.match(/^http:\/\/ubuntu-arena(\/.*|)$/); if (mm) { extra['http://www.ubuntu-arena.com' + mm[1]] = webPages[k]; extra['http://ubuntu-arena.com' + mm[1]] = webPages[k]; } } Object.assign(webPages, extra); }
   return { ip, ports: uniqPorts, webPages, sshUser, sshPw, attackPath, goal1Label, niktoFinds, gobusterFinds, missionNote,
     hashFile, crackedHash, snmpCommunity, nfsExport, nfsCredFile, rabbitHoles,
     sqliData, nosqlData, smtpUsers, dbPentest: dbData, ldapData, webLoginData, cookieData,
@@ -1611,7 +1659,7 @@ function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeou
 function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
 function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
 function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
-function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'winMsf', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; byId('dragonBg').classList.remove('on'); setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized')); }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; brState.url = ''; brState.hist = []; brState.idx = -1; brState.source = false; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winBrowser', 'winZap', 'winSkip', 'winMsf', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; byId('dragonBg').classList.remove('on'); setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized')); }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1671,7 +1719,7 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { if (M.def && M.def.extPhase && Array.isArray(M.def.extPhase.goals)) return M.def.extPhase.goals; const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; const sol = M.def && M.def.sol && M.def.sol.flaw === 'solaris'; if (sol) return ['정찰', g1, '초기 침투', '익스플로잇 실행']; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap', 'skipfish', 'jwt-crack', 'jwt_tool', 'base64'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap', 'skipfish', 'jwt-crack', 'jwt_tool', 'base64', 'firefox', 'browser'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod', 'tcpdump', 'tshark', 'wireshark', 'getcap', 'openssl'];
 let CMDS = CMDS_INT;
 const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'skipfish http://ubuntu-arena/', 'msfconsole', 'dig axfr @ubuntu-arena ', 'jwt-crack ', 'help'];
@@ -1765,6 +1813,7 @@ function enterInternal(m) {
   CMDS = CMDS_INT;
   byId('openFiles').hidden = false;
   byId('openShark').hidden = false;
+  byId('openBrowser').hidden = true; byId('winBrowser').hidden = true;
   if (!M.sharkPackets) M.sharkPackets = [];
   byId('chips').innerHTML = (M.pivot ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT).map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@ubuntu-arena 에 들어왔어요.`, 'g');
@@ -1816,9 +1865,10 @@ function startRed(m) {
     byId('openZap').hidden = false;
     byId('openSkip').hidden = false;
     byId('openMsf').hidden = false;
+    byId('openBrowser').hidden = false;
     byId('dragonBg').classList.add('on');
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
-    byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
+    byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 www.ubuntu-arena.com 을 침투하세요.\nnmap으로 포트를 찾고, firefox 로 사이트를 둘러본 뒤(소스 보기로 단서 확인), curl·nikto·sqlmap·ssh 등으로 공격합니다. help 로 명령을 확인하세요.', 'g');
     setPrompt();
   } else {
     enterInternal(m);
@@ -2103,6 +2153,7 @@ const CMD_HELP = {
   hashcat:  'hashcat -m <모드> -a <공격유형> <해시파일> <wordlist>\n  GPU 가속 비밀번호 크래커\n  -m 1800    sha512crypt\n  -a 0       사전 공격\n  예: hashcat -m 1800 -a 0 hash.txt /usr/share/wordlists/rockyou.txt',
   searchsploit:'searchsploit <키워드>\n  Exploit-DB 오프라인 검색\n  예: searchsploit apache 2.4',
   wget:     'wget [-O <출력파일>] <URL>\n  파일 다운로드\n  예: wget http://ubuntu-arena/',
+  firefox:  'firefox [URL] (= browser)\n  가상 브라우저로 사이트 정찰\n  페이지를 클릭해 둘러보고 "소스 보기"로 숨은 단서(주석·hidden 필드·API 경로)를 확인\n  예: firefox www.ubuntu-arena.com',
   ftp:      'ftp <대상>\n  FTP 접속 (21/tcp)\n  예: ftp ubuntu-arena',
   mongo:    'mongo --host <대상>\n  MongoDB 클라이언트 (NoSQL)\n  예: mongo --host ubuntu-arena',
   mongosh:  'mongosh --host <대상>\n  MongoDB Shell\n  예: mongosh --host ubuntu-arena',
@@ -2169,6 +2220,8 @@ const CMD_HELP = {
 };
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
+  // 도메인(www.ubuntu-arena.com / ubuntu-arena.com)은 호스트 ubuntu-arena 로 해석(DNS)
+  cmd = cmd.replace(/\b(?:www\.)?ubuntu-arena\.com\b/g, 'ubuntu-arena');
   const out = (s, cls) => tprint(s, cls);
   if (M.mongoMode) {
     const mc = cmd.trim(), mcl = mc.toLowerCase();
@@ -2326,7 +2379,7 @@ function execExt(cmd) {
   }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   if (rest.includes('--help') || (rest.length === 1 && rest[0] === '-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프록시  : burpsuite · intercept on/off · cookie show/set · forward  (HTTP 프록시 쿠키 변조)\n스니핑  : tcpdump · tshark · wireshark  (수동 패킷 캡처·분석)\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n브라우저: firefox [URL] · browser  (사이트 둘러보기 + 소스 보기로 단서 찾기)\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프록시  : burpsuite · intercept on/off · cookie show/set · forward  (HTTP 프록시 쿠키 변조)\n스니핑  : tcpdump · tshark · wireshark  (수동 패킷 캡처·분석)\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -3292,6 +3345,11 @@ function execExt(cmd) {
     if (!M.interceptedReq) return out('[Forward] 가로챈 요청이 없습니다.\nintercept on 후 curl 로 로그인 요청을 보내세요.', 'w');
     forwardReq();
   }
+  else if (c === 'firefox' || c === 'browser') {
+    const start = (arg || '').trim().replace(/^['"]|['"]$/g, '') || 'http://www.ubuntu-arena.com/';
+    out(`Firefox ESR 를 실행합니다 — ${start}\n[*] 페이지를 둘러보고 "소스 보기"로 숨은 단서(주석·hidden 필드·API 경로)를 확인하세요.`, 'g');
+    openWin('winBrowser'); brNavigate(start);
+  }
   else if (c === 'zap') {
     out(`OWASP ZAP 2.17.1 by Checkmarx\n──────────────────────────────\n[*] Main Proxy: 127.0.0.1:8080\n[*] ZAP GUI를 열었습니다.` + edu('\n\n💡 OWASP ZAP = 오픈소스 웹 취약점 스캐너\n   Quick Start에서 URL을 입력하고 Attack을 누르면\n   Spider(크롤링) + Active Scan(취약점 탐지)이 자동 실행돼요.\n   🗡️ 공격: 웹 앱의 알려진 취약점(XSS, SQLi, CSRF 등)을 자동 탐지\n   🛡️ 방어: 보안 헤더 설정, 입력값 검증, WAF 도입'), 'g');
     openWin('winZap'); renderZap();
@@ -3674,7 +3732,7 @@ const HOLD_MS = 600;
 function startBlue(m) {
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   M.iocs = []; M.corrBonus = false;
-  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openZap').hidden = true;
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openBrowser').hidden = true; byId('openZap').hidden = true;
   if (m.sol && m.sol.pivot) {
     M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
   } else { M.net = null; byId('openNet').hidden = true; }
@@ -3918,7 +3976,7 @@ function resumeRed(log) {
   if (M.net) { byId('openNet').hidden = false; renderNet(M.net); updateNet(); } else byId('openNet').hidden = true;
   byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(M.trace); renderGoals(redGoals(), M.goal); setRings(goalN() - M.goal); ringTint(0xf2b33d); updateGuide();
   byId('tin').type = 'text'; byId('tin').value = '';
-  CMDS = ext ? CMDS_EXT : CMDS_INT; byId('openFiles').hidden = ext;
+  CMDS = ext ? CMDS_EXT : CMDS_INT; byId('openFiles').hidden = ext; byId('openBrowser').hidden = !ext;
   const chips = ext ? CHIPS_EXT : M.pivot && M.onArena ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT;
   byId('chips').innerHTML = chips.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   if (!ext && M.hostname && M.hostname !== 'ubuntu-arena') {
@@ -4068,7 +4126,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'winMsf', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock(); byId('dragonBg').classList.remove('on'); document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized'));
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winBrowser', 'winZap', 'winSkip', 'winMsf', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock(); byId('dragonBg').classList.remove('on'); document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized'));
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -4122,7 +4180,7 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); byId('openSkip').classList.toggle('on', !byId('winSkip').hidden); byId('openMsf').classList.toggle('on', !byId('winMsf').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openBrowser').classList.toggle('on', !byId('winBrowser').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); byId('openSkip').classList.toggle('on', !byId('winSkip').hidden); byId('openMsf').classList.toggle('on', !byId('winMsf').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
@@ -4132,6 +4190,81 @@ byId('openShark').addEventListener('click', () => { const w = byId('winShark'); 
 byId('openZap').addEventListener('click', () => { const w = byId('winZap'); SFX.blip(); if (w.hidden) { openWin('winZap'); renderZap(); } else { w.hidden = true; syncDock(); } });
 byId('openSkip').addEventListener('click', () => { const w = byId('winSkip'); SFX.blip(); if (w.hidden) { openWin('winSkip'); } else { w.hidden = true; syncDock(); } });
 byId('openMsf').addEventListener('click', () => { const w = byId('winMsf'); SFX.blip(); if (w.hidden) { openWin('winMsf'); msfInit(); } else { w.hidden = true; syncDock(); } });
+byId('openBrowser').addEventListener('click', () => { const w = byId('winBrowser'); SFX.blip(); if (w.hidden) { openWin('winBrowser'); if (!brState.url) brNavigate('http://www.ubuntu-arena.com/'); } else { w.hidden = true; syncDock(); } });
+
+/* ── 가상 브라우저 (Firefox ESR) 엔진 ── */
+const brState = { url: '', hist: [], idx: -1, source: false };
+function brLookup(url) { if (!M || !M.targetWeb) return null; return M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'] || null; }
+function brResolve(href, base) {
+  href = (href || '').trim(); base = base || brState.url || 'http://www.ubuntu-arena.com/';
+  if (/^https?:\/\//i.test(href)) return href;
+  if (/^(mailto:|tel:|javascript:|#)/i.test(href)) return href;
+  const m = base.match(/^(https?:\/\/[^/]+)(\/.*)?$/i); const origin = m ? m[1] : 'http://www.ubuntu-arena.com';
+  if (href.startsWith('/')) return origin + href;
+  const path = m && m[2] ? m[2] : '/'; const dir = path.replace(/[^/]*$/, '');
+  return origin + dir + href;
+}
+function brHighlight(escd) {
+  // escd = already HTML-escaped source text
+  return escd
+    .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="s-cmt">$1</span>')
+    .replace(/(&lt;!doctype[^&]*&gt;)/gi, '<span class="s-doctype">$1</span>')
+    .replace(/(&lt;\/?)([a-zA-Z0-9]+)/g, '$1<span class="s-tag">$2</span>')
+    .replace(/([a-zA-Z-]+)=(&quot;[^&]*&quot;)/g, '<span class="s-atr">$1</span>=<span class="s-str">$2</span>');
+}
+function brRender() {
+  const view = byId('brView'); if (!view) return;
+  const page = brLookup(brState.url);
+  byId('brUrl').value = brState.url;
+  byId('brScheme').textContent = /^https:/i.test(brState.url) ? '🔒' : '⚠';
+  byId('brBack').disabled = brState.idx <= 0;
+  byId('brFwd').disabled = brState.idx >= brState.hist.length - 1;
+  byId('brSrcToggle').classList.toggle('on', brState.source);
+  if (!page) {
+    view.innerHTML = `<div class="br-404"><div class="big">🦊</div><h2>서버에 연결할 수 없음</h2><p>${esc(brState.url)}<br>이 주소의 페이지를 찾을 수 없습니다 (DNS 조회 실패 또는 404).</p></div>`;
+    byId('brTabTitle').textContent = '문제가 발생했습니다';
+    byId('brStatus').textContent = brState.url + ' — 연결 실패';
+    return;
+  }
+  const html = page.body || '';
+  const ttl = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || brState.url;
+  byId('brTabTitle').textContent = ttl;
+  if (brState.source) {
+    view.innerHTML = `<pre class="br-src">${brHighlight(esc(html))}</pre>`;
+    byId('brStatus').textContent = '소스 보기: ' + brState.url;
+  } else {
+    const clean = html.replace(/<!doctype[^>]*>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<head[\s\S]*?<\/head>/gi, '').replace(/ on[a-z]+="[^"]*"/gi, '');
+    view.innerHTML = `<div class="br-doc">${clean}</div>`;
+    view.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', e => {
+      e.preventDefault(); const href = a.getAttribute('href');
+      if (/^(mailto:|tel:|#)/i.test(href)) return;
+      brNavigate(brResolve(href));
+    }));
+    view.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const action = f.getAttribute('action') || brState.url; const method = (f.getAttribute('method') || 'GET').toUpperCase();
+      let dest = brResolve(action);
+      if (method === 'GET') { const qs = [...f.querySelectorAll('[name]')].map(i => encodeURIComponent(i.name) + '=' + encodeURIComponent(i.value || '')).join('&'); if (qs) dest += (dest.includes('?') ? '&' : '?') + qs; }
+      byId('brStatus').textContent = method + ' ' + dest + ' — 폼 전송은 터미널(curl)에서 실제 공격으로 이어가세요';
+      brNavigate(dest);
+    }));
+    byId('brStatus').textContent = '완료 — ' + brState.url;
+  }
+  view.scrollTop = 0;
+}
+function brNavigate(url, fromHist) {
+  if (!url) return;
+  url = url.replace(/\s+/g, '');
+  if (!/^https?:\/\//i.test(url)) url = 'http://' + url.replace(/^\/+/, '');
+  brState.url = url;
+  if (!fromHist) { brState.hist = brState.hist.slice(0, brState.idx + 1); brState.hist.push(url); brState.idx = brState.hist.length - 1; }
+  brRender();
+}
+byId('brBack').addEventListener('click', () => { if (brState.idx > 0) { brState.idx--; brState.url = brState.hist[brState.idx]; brRender(); } });
+byId('brFwd').addEventListener('click', () => { if (brState.idx < brState.hist.length - 1) { brState.idx++; brState.url = brState.hist[brState.idx]; brRender(); } });
+byId('brReload').addEventListener('click', () => brRender());
+byId('brSrcToggle').addEventListener('click', () => { brState.source = !brState.source; brRender(); SFX.blip(); });
+byId('brUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); brNavigate(byId('brUrl').value.trim()); } });
 
 /* ── 최대화 버튼 ── */
 document.querySelectorAll('.wmax').forEach(btn => btn.addEventListener('click', () => {
