@@ -101,7 +101,7 @@ const CODEX = {
   tshark: { nm: 'tshark (터미널 Wireshark)', c: 'Wireshark의 CLI 버전. GUI 없이 터미널에서 패킷을 캡처·분석한다. 디스플레이 필터(-Y)로 http.cookie, ftp.response.arg 등 특정 프로토콜 필드를 정밀 추출할 수 있다. pcap 파일도 읽을 수 있어(-r) tcpdump 캡처 → tshark 분석 워크플로에 적합. 방어: 평문 프로토콜 폐기, TLS 전환.' },
   wireshark: { nm: 'Wireshark (패킷 분석기)', c: '세계에서 가장 많이 쓰이는 오픈소스 네트워크 프로토콜 분석기. Gerald Combs가 1998년 Ethereal로 시작. L2~L7 패킷을 캡처·디코딩하며, 디스플레이 필터(ip.addr, tcp.flags, http.request.method)로 수천 개의 프로토콜을 정밀 분석한다. 수동(passive) 도구라 IDS에 탐지되지 않는다. 방어: 평문 프로토콜 폐기, TLS 전환, 네트워크 세그멘테이션.' },
   owaspzap: { nm: 'OWASP ZAP (웹 취약점 스캐너)', c: 'OWASP에서 관리하던 오픈소스 웹 애플리케이션 보안 스캐너(현재 Checkmarx). Spider로 사이트를 크롤링하고, Active Scan으로 XSS·SQLi·CSRF·보안 헤더 누락 등 알려진 취약점을 자동 탐지한다. 패시브 스캔은 프록시 통과 트래픽에서 취약점을 감지하고, 능동 스캔은 직접 공격 패턴을 전송한다. Alerts에 High/Medium/Low/Info 등급으로 결과를 분류하며 CWE·WASC ID로 표준화된 취약점 정보를 제공한다. 방어: 보안 헤더 설정(CSP, HSTS, X-Frame-Options), 입력값 검증, WAF 도입, 정기적 취약점 스캔.' },
-  blindsqli: { nm: 'Blind SQL Injection', c: '화면에 SQL 에러가 보이지 않을 때, 참/거짓 조건(Boolean-based)이나 시간 지연(Time-based: SLEEP, BENCHMARK)으로 한 글자씩 데이터를 추출하는 기법. URL 파라미터(?id=1\')로 취약점을 확인하고, OR 1=1로 전체 레코드를, ;select @@version으로 DB 버전을 추출한다. 자동화: sqlmap. 방어: 서버 측 입력 검증(Server-side Input Validation), Prepared Statement, WAF.' },
+  blindsqli: { nm: 'Blind SQL Injection', c: '화면에 데이터·에러가 안 보일 때 쓰는 기법. 참/거짓(Boolean): AND 1=1(정상) vs AND 1=2(빈 응답)의 차이를 오라클 삼아, ASCII(SUBSTRING(컬럼,N,1))>K 를 이진탐색하며 한 글자씩 복원한다. 시간지연(Time-based): IF(조건,SLEEP(5),0) 로 응답 지연 여부로 참/거짓을 판별한다(응답이 똑같이 보여도 통함). 길이는 LENGTH()로 먼저 구한다. 자동화는 sqlmap(요청량 많아 시끄러움). 방어: 서버 측 입력 검증, Prepared Statement, WAF, DB 에러 미노출.' },
   webappscan: { nm: '웹앱 종합 스캔', c: 'ZAP(OWASP), Skipfish(Google), dirb, Nikto 등 여러 도구를 조합해 웹 애플리케이션의 취약점을 종합적으로 탐지한다. 각 도구의 강점이 다르므로 병행 사용이 효과적이다. ZAP: Spider+Active Scan으로 XSS/SQLi/CSRF. Skipfish: 폼 포이즈닝+OWASP Top 10. dirb: 디렉터리 브루트포스. 방어: 보안 헤더 설정, 민감 파일 접근 차단, 정기 스캔.' },
 };
 // MITRE ATT&CK — 공격 한 수마다 실무 프레임워크의 기법으로 매핑(방어 교육용)
@@ -173,7 +173,7 @@ const KC_EXT = {
   lfi_rce: { nm: '📄 LFI → 파일 읽기', steps: ['nmap → 웹(80) 발견', 'curl → ?page=about 파라미터 확인', 'LFI: ?page=../../etc/passwd → 사용자 목록 확인', '?page=../../home/<user>/.ssh_pass → 비밀번호 파일 → SSH 접속'], atk: ['recon', 'lfiread', 'valid'], def: ['파일 경로 화이트리스트 (허용된 파일명만)', 'realpath() 검증으로 경로 순회 차단', 'open_basedir 설정 (웹 루트 밖 접근 차단)', 'PHP wrapper(php://filter) 비활성화'] },
   jwt_forge: { nm: '🔑 JWT 토큰 위조', steps: ['nmap → 웹(80) 발견', 'curl → 로그인 → JWT 토큰 획득', 'JWT 디코드 → 약한 비밀키 크랙 (john/hashcat)', '관리자 JWT 위조 → /admin 접근 → SSH 자격증명'], atk: ['recon', 'jwtforge', 'valid'], def: ['JWT 비밀키 256비트 이상 (brute-force 불가)', 'RS256 비대칭 서명 사용', 'alg 헤더 서버 측 고정 (alg:none 차단)', 'JWT 만료 시간 최소화, Refresh Token 회전'] },
   dns_zone: { nm: '🌍 DNS Zone Transfer', steps: ['nmap → DNS(53) 발견', 'dig axfr @ubuntu-arena → 전체 도메인 레코드 덤프', '숨겨진 호스트(admin-panel.internal) 발견', 'curl http://admin-panel → SSH 자격증명 획득 → SSH 접속'], atk: ['recon', 'dnsrecon', 'valid'], def: ['zone transfer를 세컨더리 DNS에만 허용', 'TSIG 인증 적용', 'allow-transfer { none; } 기본 설정', 'DNS 쿼리 로그 모니터링'] },
-  blind_sqli: { nm: '💉 Blind SQL Injection', steps: ['nmap → 웹(80) + MySQL(3306) 발견', "curl '/?id=1\\'' → SQL 에러 확인", "curl '/?id=1 OR 1=1' → 전체 레코드 추출", "curl '/?id=1;select @@version' → DB 버전 확인", 'sqlmap 또는 Blind 기법으로 사용자 테이블 덤프 → SSH 접속'], atk: ['recon', 'sqlinject', 'dbdump'], def: ['서버 측 입력 검증 (Server-side Input Validation)', 'Prepared Statement(매개변수 바인딩) 적용', 'WAF — Blind SQLi 시그니처 차단', 'DB 에러 메시지 사용자에게 미노출 (Custom Error Page)'] },
+  blind_sqli: { nm: '💉 Blind SQL Injection', steps: ['nmap → 웹(80) + MySQL(3306) 발견', "gallery.php?id=1' → SQL 에러로 취약점 확인", "AND 1=1(참) vs AND 1=2(거짓) → 응답 차이로 오라클 확인", 'ASCII(SUBSTRING(password,N,1))>K 이진탐색 → 한 글자씩 추출', 'sqlmap 자동 추출(시끄러움) 또는 수동 Blind → SSH 접속'], atk: ['recon', 'sqlinject', 'dbdump'], def: ['서버 측 입력 검증 (Server-side Input Validation)', 'Prepared Statement(매개변수 바인딩) 적용', 'WAF — Blind SQLi 시그니처 차단', 'DB 에러 메시지 사용자에게 미노출 (Custom Error Page)'] },
   webapp_scan: { nm: '🔍 웹앱 종합 스캔', steps: ['nmap → 웹(80) + HTTPS(443) 발견', 'ZAP/Skipfish/dirb로 종합 스캔', '/.env 등 민감 파일 발견', '자격증명 획득 → SSH 접속'], atk: ['recon', 'webdisco', 'cred'], def: ['민감 파일(.env, .git) 접근 차단', '보안 헤더 설정 (CSP, HSTS, X-Frame-Options)', 'WAF — 스캐너 시그니처 차단', '정기적 취약점 스캔 (공격자보다 먼저 발견)'] },
 };
 const KC_FLAW = {
@@ -838,8 +838,8 @@ function genExtPhase(c) {
   // ── 신규 경로: Blind SQL Injection ──
   let blindSqliData = null;
   if (attackPath === 'blind_sqli') {
-    const galleryPage = `<html><body><h1>${org} 갤러리</h1><p>이미지를 선택하세요:</p><a href="/?id=1&image=derpy.png">derpy.png</a> | <a href="/?id=2&image=cat.png">cat.png</a> | <a href="/?id=3&image=flag.png">flag.png</a></body></html>`;
-    webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = { body: galleryPage, reveals: false };
+    const galleryPage = `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>사내 갤러리 — ${org}</title></head>\n<body>\n<header><h1>${org} 사내 갤러리</h1></header>\n<main>\n<p>등록된 이미지를 id로 조회합니다.</p>\n<ul>\n<li><a href="/gallery.php?id=1">1번 이미지 (derpy.png)</a></li>\n<li><a href="/gallery.php?id=2">2번 이미지 (cat.png)</a></li>\n<li><a href="/gallery.php?id=3">3번 이미지 (flag.png)</a></li>\n</ul>\n<!-- gallery.php?id= 는 내부 MySQL(${'user'}s 테이블 보유)에서 바로 조회함 — prepared statement 미적용 -->\n</main>\n</body></html>`;
+    webPages['http://ubuntu-arena/gallery.php'] = webPages['http://ubuntu-arena/gallery'] = { body: galleryPage, reveals: false };
     blindSqliData = {
       dbName: org.replace(/\s/g, '_').toLowerCase() + '_db',
       table: 'users',
@@ -1025,7 +1025,7 @@ function genExtPhase(c) {
     : attackPath === 'dns_zone'
     ? [{ d: '🔎 DNS(53/tcp) 포트가 열려 있어요. dig axfr로 zone transfer를 시도해 숨겨진 호스트를 찾으세요.' }, { d: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') + ' 결과에 내부 관리 호스트가 나와요.' }, { d: '이 명령으로 DNS zone transfer를 시도해요.', cmd: 'dig axfr @ubuntu-arena ' + (dnsData ? dnsData.domain : 'arena.local') }]
     : attackPath === 'blind_sqli'
-    ? [{ d: "🔎 갤러리 URL에 /?id=1 파라미터가 있어요. /?id=1' 로 작은따옴표를 넣어 SQL 에러가 나는지 확인하세요." }, { d: "SQL 에러가 나왔어요! /?id=1 OR 1=1 로 모든 레코드를 볼 수 있어요. ;select @@version 으로 DB 버전도 확인해 보세요." }, { d: '이 명령으로 Blind SQLi를 시도해요.', cmd: "curl 'http://ubuntu-arena/?id=1 OR 1=1'" }]
+    ? [{ d: "🔎 gallery.php?id= 파라미터가 있어요. id=1' 로 작은따옴표를 넣어 SQL 에러(취약점)를 확인하세요." }, { d: "Blind라 데이터가 바로 안 보여요. ' AND 1=1-- - (참=정상) 과 ' AND 1=2-- - (거짓=빈 응답) 의 차이를 확인한 뒤, ASCII(SUBSTRING((SELECT password FROM users LIMIT 1,1),N,1))>K 로 한 글자씩 이진탐색하세요. sqlmap 으로 자동화도 가능해요." }, { d: '먼저 참/거짓 오라클을 확인해요.', cmd: "curl \"http://ubuntu-arena/gallery.php?id=1' AND 1=1-- -\"" }]
     : attackPath === 'webapp_scan'
     ? [{ d: '🔎 웹 서버가 있어요. ZAP, skipfish, dirb 중 하나로 종합 스캔을 시작하세요.' }, { d: 'zap-cli active-scan http://ubuntu-arena/ 또는 dirb http://ubuntu-arena/ 로 숨겨진 파일을 찾을 수 있어요.' }, { d: '이 명령으로 종합 스캔을 시작해요.', cmd: 'dirb http://ubuntu-arena/' }]
     : [{ d: '🔎 웹에 숨겨진 경로가 없나요? gobuster dir -u http://ubuntu-arena/ -w common.txt 로 탐색해 보세요.' }, { d: 'gobuster 결과에 /backup/ 디렉터리가 나와요. curl http://ubuntu-arena/backup/credentials.txt 를 확인해 보세요.' }, { d: '이 명령으로 백업 파일에서 접속 정보를 확인해요.', cmd: 'curl http://ubuntu-arena/backup/credentials.txt' }];
@@ -1843,7 +1843,7 @@ function startRed(m) {
     M.snmpCommunity = m.extPhase.snmpCommunity; M.nfsExport = m.extPhase.nfsExport; M.nfsCredFile = m.extPhase.nfsCredFile;
     M.rabbitHoles = m.extPhase.rabbitHoles; M.snmpDone = false; M.nfsMounted = false; M.x11Spied = false; M.mountedFiles = {};
     M.sqliData = m.extPhase.sqliData; M.nosqlData = m.extPhase.nosqlData; M.sqliDone = false; M.mongoMode = false; M.sqlmapStage = 0;
-    M.blindSqliData = m.extPhase.blindSqliData || null; M.blindSqliStage = 0; M.blindDbVersionRevealed = false;
+    M.blindSqliData = m.extPhase.blindSqliData || null; M.blindSqliStage = 0; M.blindDbVersionRevealed = false; M.blindExtract = { target: 'password', len: null, chars: [], done: false };
     M.webappScanData = m.extPhase.webappScanData || null; M.dirbDone = false; M.dirbFinds = [];
     M.smtpUsers = m.extPhase.smtpUsers; M.smtpMode = false;
     M.ldapData = m.extPhase.ldapData || null; M.webLoginData = m.extPhase.webLoginData || null; M.webLoginEnumDone = false;
@@ -2453,35 +2453,171 @@ function execExt(cmd) {
         return;
       }
     }
-    if (M.blindSqliData && M.attackPath === 'blind_sqli') {
+    if (M.blindSqliData && M.attackPath === 'blind_sqli' && /[?&]id=/i.test(url)) {
       const bsd = M.blindSqliData;
-      if (/[?&]id=[^&]*'/.test(url) && !/ OR /i.test(url) && !/select/i.test(url)) {
-        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>오류</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '\\'' at line 1</p>` + edu("\n\n💡 SQL 에러가 발생했어요! 작은따옴표(')가 SQL 쿼리에 삽입되어 구문 오류가 났습니다.\n   이것은 SQL Injection 취약점이 존재한다는 증거예요.\n   다음: /?id=1 OR 1=1 로 모든 레코드를 추출해 보세요."), 'w');
+      const secret = ((bsd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
+      if (!M.blindExtract) M.blindExtract = { target: 'password', len: null, chars: [], done: false };
+      const E = M.blindExtract;
+      const imgs = ['derpy.png', 'cat.png', 'flag.png'];
+      // id 파라미터의 주입 문자열 추출 + URL 디코드
+      let inj = (url.match(/[?&]id=([^&]*)/i) || [])[1] || '';
+      try { inj = decodeURIComponent(inj.replace(/\+/g, ' ')); } catch (e) { inj = inj.replace(/\+/g, ' ').replace(/%27/gi, "'").replace(/%20/gi, ' '); }
+      const baseId = parseInt((inj.match(/^\s*(\d+)/) || [])[1] || '0');
+      const after = inj.replace(/^\s*\d*/, '').trim();           // 숫자 id 뒤의 주입부
+      const low = after.toLowerCase();
+      const baseExists = baseId >= 1 && baseId <= 3;
+      let m2;
+      const normalRow = () => { const img = imgs[(baseId - 1) % imgs.length] || 'derpy.png'; return `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<img src="${img}" alt="${img}"><p>id=${baseId || 1} · 이미지: ${img}</p>`; };
+      const emptyRow = () => `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p class="empty">조회 결과 없음 (0 rows)</p>`;
+      // 추출 진행 표시
+      const progress = () => {
+        const n = E.len != null ? E.len : Math.max(E.chars.length, 0);
+        if (!n && E.len == null) return '';
+        let shown = ''; for (let i = 0; i < (E.len != null ? E.len : E.chars.length); i++) shown += (E.chars[i] || '█');
+        return `\n[추출] 대상=${E.target}  길이=${E.len != null ? E.len : '?'}  값: ${shown || '(미상)'}`;
+      };
+      const tryComplete = () => {
+        if (E.done) return false;
+        if (E.len != null && E.len > 0) { let full = ''; for (let i = 0; i < E.len; i++) { if (E.chars[i] == null) return false; full += E.chars[i]; } if (full === secret) { E.done = true; E.full = full; return true; } }
+        return false;
+      };
+      const revealBlind = () => {
+        out(`\n[+] 추출 완료 — users.${E.target}: ${E.full}\n[+] 복원된 자격증명: ${M.sshUser} / ${E.full}` + edu("\n\n💡 Blind SQL Injection 으로 비밀번호를 한 글자씩 복원했어요.\n   ssh " + M.sshUser + "@ubuntu-arena 로 접속하세요.\n   대책: Prepared Statement(매개변수 바인딩), 서버측 입력 검증, DB 에러 메시지 억제."), 'g');
+        M.blindSqliStage = 4; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      };
+      // 대상 문자열(어떤 컬럼을 참조하는지)
+      const pickTarget = s => /@@version|version\s*\(\s*\)/i.test(s) ? { name: 'version', str: bsd.dbVersion } : /passw|pass\b/i.test(s) ? { name: 'password', str: secret } : /user\s*name|\busername\b|\blogin\b/i.test(s) ? { name: 'username', str: M.sshUser } : { name: 'password', str: secret };
+      // 단일 불리언 술어 평가 → {val, fill} | null (해석 실패)
+      function evalPred(p) {
+        let m;
+        // ASCII(SUBSTRING(inner,P,1)) <op> K
+        if ((m = p.match(/ascii\s*\(\s*(?:substring|substr|mid)\s*\((.*?),\s*(\d+)\s*,\s*1\s*\)\s*\)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/i))) {
+          const tgt = pickTarget(m[1]), pos = +m[2], op = m[3], k = +m[4];
+          const code = pos >= 1 && pos <= tgt.str.length ? tgt.str.charCodeAt(pos - 1) : 0;
+          const val = cmp(code, op, k);
+          const fill = (op === '=' && val) ? { pos, chr: String.fromCharCode(k), tgt } : null;
+          return { val, fill };
+        }
+        // SUBSTRING(inner,P,1) <op> 'X'  (또는 = 0xHH / CHAR(n))
+        if ((m = p.match(/(?:substring|substr|mid)\s*\((.*?),\s*(\d+)\s*,\s*1\s*\)\s*(=|like|<>|!=)\s*(?:'([^']?)'|0x([0-9a-f]{2})|char\s*\(\s*(\d+)\s*\))/i))) {
+          const tgt = pickTarget(m[1]), pos = +m[2], op = m[3];
+          let ch = m[4] != null ? m[4] : m[5] != null ? String.fromCharCode(parseInt(m[5], 16)) : m[6] != null ? String.fromCharCode(+m[6]) : '';
+          const actual = pos >= 1 && pos <= tgt.str.length ? tgt.str[pos - 1] : '';
+          let val = actual === ch; if (op === '<>' || op === '!=') val = !val;
+          const fill = ((op === '=' || op === 'like') && val) ? { pos, chr: ch, tgt } : null;
+          return { val, fill };
+        }
+        // LENGTH(inner) <op> K
+        if ((m = p.match(/(?:char_length|length|len)\s*\((.*?)\)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/i))) {
+          const tgt = pickTarget(m[1]), op = m[2], k = +m[3];
+          const val = cmp(tgt.str.length, op, k);
+          const fill = (op === '=' && val) ? { lenOf: tgt, len: k } : null;
+          return { val, fill };
+        }
+        // @@version LIKE 'x%'
+        if ((m = p.match(/@@version\s+like\s+'([^']+)'/i))) {
+          const pat = m[1].replace(/%/g, ''); return { val: bsd.dbVersion.indexOf(pat) === 0 || bsd.dbVersion.indexOf(pat) >= 0, fill: null };
+        }
+        // 전체 문자열 동등 비교: (SELECT password ...) = 'guess'
+        if ((m = p.match(/\)\s*(=|<>|!=)\s*'([^']{2,})'/i))) {
+          const tgt = pickTarget(p), op = m[1]; let val = tgt.str === m[2]; if (op !== '=') val = !val;
+          const fill = (op === '=' && val) ? { whole: tgt, str: m[2] } : null;
+          return { val, fill };
+        }
+        // 숫자 비교: N <op> M
+        if ((m = p.match(/(\d+)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/))) return { val: cmp(+m[1], m[2], +m[3]), fill: null };
+        // true/false 리터럴
+        if (/\btrue\b/i.test(p)) return { val: true, fill: null };
+        if (/\bfalse\b/i.test(p)) return { val: false, fill: null };
+        return null;
+      }
+      function cmp(a, op, b) { return op === '=' ? a === b : op === '>' ? a > b : op === '<' ? a < b : op === '>=' ? a >= b : op === '<=' ? a <= b : (op === '<>' || op === '!=') ? a !== b : false; }
+      function applyFill(fill) {
+        if (!fill) return;
+        if (fill.pos) { E.target = fill.tgt.name; E.chars[fill.pos - 1] = fill.chr; }
+        else if (fill.len != null) { E.target = fill.lenOf.name; E.len = fill.len; }
+        else if (fill.whole) { E.target = fill.whole.name; E.len = fill.str.length; for (let i = 0; i < fill.str.length; i++) E.chars[i] = fill.str[i]; }
+      }
+
+      // ── 1) 홑따옴표만 삽입 → SQL 구문 오류 (취약점 확인) ──
+      if (/'\s*$/.test(after) && !/\b(and|or|union|select|sleep|substring|substr|mid|ascii|length|char_length|if|benchmark)\b/i.test(after)) {
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near ''' at line 1</p>` + edu("\n\n💡 홑따옴표(')로 구문 오류가 났어요 — SQL Injection 취약점 확인!\n   화면에 데이터가 바로 안 보이니(Blind), 참/거짓으로 한 글자씩 추출해야 해요.\n   먼저 ' AND 1=1-- - (참) 과 ' AND 1=2-- - (거짓) 의 응답 차이를 확인하세요."), 'w');
         if (M.blindSqliStage < 1) M.blindSqliStage = 1;
         return;
       }
-      if (/[?&]id=[^&]*(OR|or)\s+\d+=\d+/.test(url)) {
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>${M.org || 'Gallery'} 갤러리 — 전체 결과</h1>\n<table border="1"><tr><th>id</th><th>image</th><th>title</th></tr>\n<tr><td>1</td><td>derpy.png</td><td>풍경</td></tr>\n<tr><td>2</td><td>cat.png</td><td>고양이</td></tr>\n<tr><td>3</td><td>flag.png</td><td>플래그</td></tr>\n<tr><td>4</td><td>secret.png</td><td>비밀</td></tr>\n<tr><td>5</td><td>admin.png</td><td>관리자</td></tr></table>` + edu("\n\n💡 OR 1=1 — 항상 참인 조건:\n   WHERE id=1 OR 1=1 → 모든 행이 반환됩니다.\n   숨겨진 레코드(secret, admin)가 노출되었어요.\n   다음: ;select @@version 으로 DB 버전을 확인해 보세요."), 'g');
+      // ── 2) 직접 버전 노출(스택 쿼리 형태): ;select @@version ──
+      if (/;\s*select\s+@@version/i.test(after) || /union\s+select\s+@@version/i.test(after)) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p>${bsd.dbVersion}</p>` + edu("\n\n💡 DB 버전이 응답에 노출됐어요: MySQL " + bsd.dbVersion), 'g');
+        M.blindDbVersionRevealed = true; if (M.blindSqliStage < 3) M.blindSqliStage = 3;
+        return;
+      }
+      // ── 3) UNION SELECT → 컬럼 수 불일치(바로 덤프 금지, PR D에서 정교화) ──
+      if (/union\s+(all\s+)?select/i.test(after)) {
+        const cols = (after.match(/union\s+(?:all\s+)?select\s+([^-#]+)/i) || [])[1] || '';
+        const n = cols.split(',').length;
+        if (n !== bsd.cols.length) {
+          out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수가 안 맞아요(원본 쿼리는 ${bsd.cols.length}개 컬럼).\n   ORDER BY n-- - 로 컬럼 수를 먼저 알아내거나, Blind(참/거짓)로 추출하세요.`), 'w');
+          return;
+        }
+        // 컬럼 수 일치 → 데이터 노출
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<pre>${bsd.cols.join(' | ')}\n${'─'.repeat(50)}\n${bsd.users.map(u => bsd.cols.map(c2 => u[c2]).join(' | ')).join('\n')}</pre>` + edu("\n\n💡 UNION 컬럼 수를 맞춰 데이터를 추출했어요."), 'g');
+        E.done = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      // ── 4) ORDER BY n → 컬럼 수 탐지 ──
+      if ((m2 = after.match(/order\s+by\s+(\d+)/i))) {
+        const n = +m2[1];
+        if (n <= bsd.cols.length) out(`HTTP/1.1 200 OK\n\n<h1>갤러리</h1><img src="derpy.png"><p>정상</p>` + edu(`\n\n💡 ORDER BY ${n} 정상 — 컬럼이 최소 ${n}개 있어요. 숫자를 더 키워 보세요.`), 'g');
+        else out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>Unknown column '${n}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${n} 오류 — 컬럼은 ${n - 1}개예요. (UNION SELECT에 컬럼 ${n - 1}개를 맞추세요.)`), 'w');
+        return;
+      }
+      // ── 5) 시간 기반(Time-based) ──
+      if (/sleep\s*\(\s*\d+\s*\)|benchmark\s*\(/i.test(after)) {
+        let cond = true, condPred = null;
+        const ifm = after.match(/if\s*\((.+?),\s*sleep\s*\(\s*(\d+)\s*\)/i);
+        let sec = 0;
+        if (ifm) { condPred = evalPred(ifm[1]); cond = condPred ? condPred.val : false; sec = +ifm[2]; }
+        else { const sm = after.match(/sleep\s*\(\s*(\d+)\s*\)/i); sec = sm ? +sm[1] : 0; const pm = after.match(/and\s+(.+?)\s+and\s+sleep/i); if (pm) { condPred = evalPred(pm[1]); cond = condPred ? condPred.val : false; } else cond = true; }
+        const capped = Math.min(4, Math.max(1, sec));
+        if (cond) {
+          out(`[요청 전송] 응답 대기 중... (지연 감지 ~${capped}s)`, 'i');
+          later(() => { if (!M) return; if (condPred) applyFill(condPred.fill); out(`HTTP/1.1 200 OK  [응답 지연 ~${capped}s → 조건 참(TRUE)]` + progress(), 'g'); if (tryComplete()) revealBlind(); }, capped * 1000);
+        } else {
+          out(`HTTP/1.1 200 OK  [즉시 응답 → 조건 거짓(FALSE)]`, 'w');
+        }
         if (M.blindSqliStage < 2) M.blindSqliStage = 2;
         return;
       }
-      if (/select\s+@@version/i.test(url)) {
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>DB 버전 정보</h1>\n<pre>@@version: ${bsd.dbVersion}</pre>` + edu("\n\n💡 @@version 으로 DB 버전이 노출되었어요!\n   MySQL " + bsd.dbVersion + " — 이 정보로 버전별 취약점을 검색할 수 있습니다.\n   다음: Blind 기법으로 사용자 테이블의 데이터를 한 글자씩 추출해 보세요.\n   또는 sqlmap으로 자동화할 수 있어요."), 'g');
-        M.blindDbVersionRevealed = true;
-        if (M.blindSqliStage < 3) M.blindSqliStage = 3;
+      // ── 6) 불리언 기반(Boolean-based) ──
+      if (/\b(and|or)\b/i.test(after) || /^\s*('|\))/.test(after)) {
+        // OR 1=1 특례: 모든 갤러리 행(비민감) 노출
+        if (/\bor\b\s+1\s*=\s*1\b/i.test(after)) {
+          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리 — 전체</h1>\n<table><tr><th>id</th><th>image</th></tr><tr><td>1</td><td>derpy.png</td></tr><tr><td>2</td><td>cat.png</td></tr><tr><td>3</td><td>flag.png</td></tr></table>` + edu("\n\n💡 OR 1=1 → 항상 참 → 갤러리 모든 행이 보여요(가시적 SQLi 증명).\n   단, 자격증명은 users 테이블에 있어 이렇게는 안 나와요.\n   Blind 추출(SUBSTRING/ASCII) 또는 sqlmap 으로 users.password 를 빼내세요."), 'g');
+          if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+          return;
+        }
+        // AND/OR 로 연결된 술어 평가
+        let pred = null, conn = 'and';
+        const am = after.match(/\band\s+(.+?)(?:\s*--|\s*#|$)/i), om = after.match(/\bor\s+(.+?)(?:\s*--|\s*#|$)/i);
+        if (am) { pred = evalPred(am[1]); conn = 'and'; }
+        else if (om) { pred = evalPred(om[1]); conn = 'or'; }
+        if (pred) {
+          const result = conn === 'and' ? (baseExists && pred.val) : (baseExists || pred.val);
+          if (pred.val) applyFill(pred.fill);
+          if (result) { out(normalRow() + progress(), 'g'); }
+          else { out(emptyRow() + progress(), 'w'); }
+          if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+          if (tryComplete()) revealBlind();
+          return;
+        }
+        // 해석 못한 주입 → 일반 구문 오류
+        out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>You have an error in your SQL syntax near '${esc(after).slice(0, 24)}'</p>`, 'w');
         return;
       }
-      if (/union\s+select/i.test(url) || (M.blindSqliStage >= 2 && /[?&]id=/i.test(url) && /AND|SUBSTRING|ASCII|CHAR_LENGTH|SLEEP|BENCHMARK/i.test(url))) {
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>추출된 데이터</h1>\n<pre>── ${bsd.dbName}.${bsd.table} ──\n${bsd.cols.join(' | ')}\n${'─'.repeat(60)}\n${bsd.users.map(u => bsd.cols.map(col => u[col]).join(' | ')).join('\n')}\n</pre>` + edu("\n\n💡 Blind SQL Injection — 데이터 추출 성공!\n   Blind SQLi는 화면에 에러가 보이지 않을 때 참/거짓 조건이나\n   시간 지연(SLEEP)으로 한 글자씩 데이터를 추출하는 기법이에요.\n   대책: 서버 측 입력 검증(Server-side Input Validation),\n   Prepared Statement, WAF."), 'g');
-        M.blindSqliStage = 4;
-        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
-        return;
-      }
-      if (/[?&]id=\d+/.test(url) && !/[?&]id=[^&]*'/.test(url) && !/OR/i.test(url) && !/select/i.test(url)) {
-        const imgId = parseInt((url.match(/[?&]id=(\d+)/) || [])[1] || '1');
-        const imgs = ['derpy.png', 'cat.png', 'flag.png'];
-        const img = imgs[(imgId - 1) % imgs.length] || 'derpy.png';
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<img src="${img}" alt="${img}"><p>이미지: ${img}</p>` + edu("\n\n💡 정상적인 갤러리 페이지에요. id 파라미터를 조작해 보세요:\n   /?id=1' → SQL 에러 유발 (취약점 확인)\n   /?id=1 OR 1=1 → 모든 레코드 추출"), 'i');
+      // ── 7) 순수 숫자 id (주입 없음) → 정상 레코드 ──
+      if (/^\d+$/.test(inj.trim())) {
+        if (baseExists) out(normalRow() + edu("\n\n💡 정상 조회. id 뒤에 ' 를 붙여(예: id=1') 취약점을 확인해 보세요."), 'i');
+        else out(emptyRow(), 'w');
         return;
       }
     }
@@ -2973,7 +3109,20 @@ function execExt(cmd) {
     const um = arg.match(/-u\s+["']?(\S+?)["']?(?:\s|$)/), t = um ? um[1] : arg.replace(/--\S+/g, '').trim();
     if (!t) return out('sqlmap: 사용법 — sqlmap -u <url> --dbs', 'e');
     const banner = `        ___\n       __H__\n ___ ___[']_____ ___ ___  {1.7.12}\n|_ -| . [']     | .'| . |\n|___|_  [.]_|_|_|__,|  _|\n      |_|V...       |_|\n\n[*] starting at ${new Date().toTimeString().slice(0,8)}`;
-    if (M.attackPath === 'sqli_union' && M.sqliData && (t.includes('/search') || t.includes('q='))) {
+    if (M.attackPath === 'blind_sqli' && M.blindSqliData && (t.includes('gallery') || t.includes('id='))) {
+      const bsd = M.blindSqliData;
+      const secret = ((bsd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
+      if (M.diff && M.diff.noiseK) { M.trace = Math.min(99, M.trace + 8 * M.diff.noiseK); setMeter(M.trace); }
+      if (arg.includes('--dump') || arg.includes('-T') || arg.includes('-D')) {
+        out(banner + `\n[INFO] testing connection to the target URL\n[INFO] testing 'AND boolean-based blind - WHERE or HAVING clause'\n[INFO] parameter 'id' is 'AND boolean-based blind' injectable\n[INFO] testing 'MySQL >= 5.0.12 time-based blind'\n[INFO] parameter 'id' is 'MySQL time-based blind' injectable\n[INFO] retrieved: ${secret}\nDatabase: ${bsd.dbName}\nTable: ${bsd.table}\n[${bsd.users.length} entries]\n${'─'.repeat(60)}\n| ${bsd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${bsd.users.map(u => '| ' + bsd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}\n[*] 자동 추출 완료 — ${M.sshUser} / ${secret}` + edu(`\n\n💡 sqlmap은 수백 건의 참/거짓·시간지연 요청을 자동으로 보내\n   한 글자씩(Blind) 추출해 줍니다. 빠르지만 요청량이 많아 탐지(추적도)에 취약해요.\n   수동 Blind 추출이 더 조용합니다. 대책: Prepared Statement, WAF, 속도 제한.`), 'g');
+        M.blindSqliStage = 4; if (M.blindExtract) { M.blindExtract.done = true; M.blindExtract.full = secret; }
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      } else {
+        out(banner + `\n[INFO] testing connection to the target URL\n[INFO] heuristic (basic) test shows that GET parameter 'id' might be injectable\n[INFO] testing 'AND boolean-based blind - WHERE or HAVING clause'\n[INFO] parameter 'id' appears to be 'AND boolean-based blind' injectable\n[INFO] the back-end DBMS is MySQL\nback-end DBMS: MySQL >= 5.0.12\n\n[*] 다음: sqlmap -u "${t}" --dump -T users  (users 테이블 자동 추출)`, 'g');
+        M.blindSqliStage = Math.max(M.blindSqliStage, 2);
+      }
+    }
+    else if (M.attackPath === 'sqli_union' && M.sqliData && (t.includes('/search') || t.includes('q='))) {
       const sd = M.sqliData;
       if (arg.includes('--dump') || arg.includes('-D')) {
         out(banner + `\n[INFO] fetching columns for table '${sd.table}' in database '${sd.dbName}'\n[INFO] fetching entries for table '${sd.table}' in database '${sd.dbName}'\nDatabase: ${sd.dbName}\nTable: ${sd.table}\n[${sd.cols.length} columns]\n${'─'.repeat(60)}\n| ${sd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${sd.users.map(u => '| ' + sd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}` + edu(`\n\n💡 UNION SQL Injection + sqlmap:\n   sqlmap은 UNION SELECT의 컬럼 수를 자동으로 맞추고,\n   information_schema에서 테이블·컬럼 구조를 파악한 뒤 데이터를 추출해요.\n   대책: Prepared Statement, ORM, WAF, DB 계정 최소 권한.`), 'g');
