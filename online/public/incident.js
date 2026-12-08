@@ -1475,7 +1475,7 @@ function laterPause() { const now = Date.now(); LATER.forEach(t => { clearTimeou
 function laterResume() { const now = Date.now(); LATER.forEach(t => { t.due = now + t.left; t.id = setTimeout(t.run, t.left); }); }
 function laterClear() { LATER.forEach(t => clearTimeout(t.id)); LATER.clear(); }
 function elapsedMs() { return M ? Math.max(0, (M.paused ? M.pauseAt : Date.now()) - M.t0) : 0; }
-function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; }
+function stopMission() { stopTimer(); laterClear(); byId('pauseModal').hidden = true; M = null; ['mhud', 'dock', 'winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'concept'].forEach(id => byId(id).hidden = true); byId('hintBox').hidden = true; byId('pvpOpp').hidden = true; setDanger(false); setRings(3); ringTint(0x4fb3e8); byId('winFiles').querySelector('header span').textContent = '📁 파일 · ubuntu-arena'; byId('termTitle').textContent = 'Terminal'; byId('zapSpiderTab').hidden = true; byId('zapAscanTab').hidden = true; }
 function startMission(id) { // 브리핑을 먼저 보여주고, '작전 개시'를 눌러야 시계가 돈다
   const m = ALL_MISSIONS[id]; if (!m) return; stopMission(); pending = m; byId('lobby').hidden = true; byId('result').hidden = true;
   const red = m.side === 'red';
@@ -1535,10 +1535,10 @@ const RED_GOALS_INT = ['비밀번호 찾기', '관리자 권한', '보석 탈취
 function redGoalsExt() { if (M.def && M.def.extPhase && Array.isArray(M.def.extPhase.goals)) return M.def.extPhase.goals; const g1 = (M.def && M.def.extPhase && M.def.extPhase.goal1Label) || '사용자 열거'; const sol = M.def && M.def.sol && M.def.sol.flaw === 'solaris'; if (sol) return ['정찰', g1, '초기 침투', '익스플로잇 실행']; return M.pivot ? ['정찰', g1, '초기 침투', '내부 이동', '비밀번호 찾기', '권한 상승', '목표 달성'] : ['정찰', g1, '초기 침투', '비밀번호 찾기', '권한 상승', '목표 달성']; }
 function redGoals() { return M.def && M.def.extPhase ? redGoalsExt() : RED_GOALS_INT; }
 function goalN() { return redGoals().length; }
-const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap'];
+const CMDS_EXT = ['help', 'nmap', 'masscan', 'curl', 'wget', 'dirb', 'nikto', 'gobuster', 'whatweb', 'wpscan', 'sqlmap', 'sslscan', 'searchsploit', 'ssh', 'ftp', 'nc', 'telnet', 'smbclient', 'rsh', 'rlogin', 'rexec', 'rshx', 'crackmapexec', 'cme', 'hydra', 'john', 'hashcat', 'mysql', 'whois', 'dig', 'ping', 'traceroute', 'hping3', 'netdiscover', 'rpcinfo', 'rusers', 'enum4linux', 'showmount', 'mount', 'snmpwalk', 'snmp-check', 'onesixtyone', 'ewok', 'finger', 'rwho', 'nbtscan', 'msfconsole', 'tcpdump', 'tshark', 'wireshark', 'xwd', 'xdotool', 'xev', 'xspy', 'convert', 'feh', 'apt', 'ls', 'cat', 'pwd', 'whoami', 'id', 'history', 'clear', 'export', 'echo', 'uname', 'ifconfig', 'ip', 'ldapsearch', 'burpsuite', 'intercept', 'cookie', 'forward', 'zap', 'skipfish'];
 const CMDS_INT = ['help', 'ls', 'cd', 'pwd', 'cat', 'grep', 'find', 'whoami', 'id', 'groups', 'history', 'clear', 'touch', 'mkdir', 'rm', 'echo', 'su', 'sudo', 'exit', 'ps', 'netstat', 'ss', 'env', 'crontab', 'uname', 'hostname', 'df', 'mount', 'last', 'w', 'stat', 'file', 'strings', 'base64', 'docker', 'ssh', 'mysql', 'linpeas', 'linenum', 'getfacl', 'gunzip', 'tar', 'mv', 'chmod', 'tcpdump', 'tshark', 'wireshark'];
 let CMDS = CMDS_INT;
-const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'help'];
+const CHIPS_EXT = ['nmap ubuntu-arena', 'curl http://ubuntu-arena/', 'finger @ubuntu-arena', 'telnet ubuntu-arena 25', 'nikto -h ubuntu-arena', 'gobuster dir -u http://ubuntu-arena/', 'sslscan ubuntu-arena', 'hydra ', 'ssh ', 'ftp ubuntu-arena', 'searchsploit ', 'snmp-check ubuntu-arena', 'showmount -e ubuntu-arena', 'xspy', 'ldapsearch -x -H ldap://ubuntu-arena', 'burpsuite', 'intercept on', 'cookie show', 'forward', 'zap', 'skipfish http://ubuntu-arena/', 'help'];
 const CHIPS_INT = ['ls -la', 'pwd', 'whoami', 'id', 'groups', 'sudo -l', 'cat ', 'cd ', 'su ', 'find / -perm -4000', 'find / -perm -002', 'ps aux', 'crontab -l', 'env', 'docker ', 'gunzip ', 'tar -xvf ', 'tshark -r capture.pcap', 'linpeas', 'help'];
 function buildNet(m) {
   const ext = !!m.extPhase, blue = m.side === 'blue', pv = blue ? !!m.sol.pivot : !!m.pivotData;
@@ -1663,6 +1663,7 @@ function startRed(m) {
     M.cookieData = m.extPhase.cookieData || null; M.burpActive = false; M.interceptOn = false; M.interceptedReq = null; M.cookieJar = {}; M.adminAccessed = false;
     M.httpHistory = []; M.sharkPackets = [];
     M.zapAlerts = []; M.zapHistory = []; M.zapSites = []; M.zapScanning = false; M.zapDone = false; M.zapSpiderRunning = false; M.zapSpiderDone = false; M.zapAscanRunning = false; M.zapAscanDone = false;
+    M.sfScanning = false; M.sfDone = false; M.sfReport = null;
     M.dbPentest = m.extPhase.dbPentest || null; M.mysqlMode = false; M.dbRootCracked = false; M.dbConnected = false; M.dbHashesDumped = false; M.dbUseShop = false;
     if (M.dbPentest) M.mysqlPw = M.dbPentest.rootPw;
     // 난이도별 방어벽: hard=포트 필터링+WAF, normal=일부 필터, easy=모두 개방
@@ -1674,6 +1675,7 @@ function startRed(m) {
     byId('openBurp').hidden = M.attackPath !== 'cookie_hijack';
     byId('openShark').hidden = false;
     byId('openZap').hidden = false;
+    byId('openSkip').hidden = false;
     byId('chips').innerHTML = CHIPS_EXT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
     byId('tout').innerHTML = line('kali@attacker 공격 머신. 목표 서버 ubuntu-arena를 침투하세요.\nnmap, curl, nikto, gobuster, hydra, ssh 등을 사용합니다. help 로 사용 가능한 명령을 확인하세요.', 'g');
     setPrompt();
@@ -1905,6 +1907,7 @@ const CMD_HELP = {
   curl:     'curl [옵션] <URL>\n  -d "<데이터>"      POST 데이터 전송\n  -X <메서드>        HTTP 메서드 지정\n  -H "<헤더>"        커스텀 헤더\n  예: curl http://ubuntu-arena/\n      curl -d "user=admin&pass=x" http://ubuntu-arena/login',
   dirb:     'dirb <URL> [wordlist]\n  웹 서버 디렉터리 브루트포스 스캐너\n  예: dirb http://ubuntu-arena/',
   nikto:    'nikto -h <대상>\n  웹 서버 취약점 스캐너\n  예: nikto -h ubuntu-arena',
+  skipfish: 'skipfish -o <출력디렉터리> <URL>\n  Google 웹 애플리케이션 보안 스캐너\n  -o     결과 HTML 보고서 출력 디렉터리\n  -W     사용자 사전 파일\n  예: skipfish -o skipfish_res http://ubuntu-arena/',
   gobuster: 'gobuster dir -u <URL> -w <wordlist>\n  디렉터리/파일 브루트포스 도구\n  예: gobuster dir -u http://ubuntu-arena/ -w /usr/share/wordlists/common.txt',
   whois:    'whois <도메인/IP>\n  도메인 등록 정보 조회\n  예: whois ubuntu-arena',
   dig:      'dig <도메인>\n  DNS 레코드 조회\n  예: dig ubuntu-arena',
@@ -2948,6 +2951,15 @@ function execExt(cmd) {
     out(`OWASP ZAP 2.17.1 by Checkmarx\n──────────────────────────────\n[*] Main Proxy: 127.0.0.1:8080\n[*] ZAP GUI를 열었습니다.` + edu('\n\n💡 OWASP ZAP = 오픈소스 웹 취약점 스캐너\n   Quick Start에서 URL을 입력하고 Attack을 누르면\n   Spider(크롤링) + Active Scan(취약점 탐지)이 자동 실행돼요.\n   🗡️ 공격: 웹 앱의 알려진 취약점(XSS, SQLi, CSRF 등)을 자동 탐지\n   🛡️ 방어: 보안 헤더 설정, 입력값 검증, WAF 도입'), 'g');
     openWin('winZap'); renderZap();
   }
+  else if (c === 'skipfish') {
+    let t = arg.replace(/^(-\S+\s+)*/, '').replace(/^-o\s+\S+\s+/, '').trim();
+    if (!t) { out('skipfish: 사용법 — skipfish -o <출력디렉터리> <URL>\n  예: skipfish -o skipfish_res http://ubuntu-arena/', 'e'); return; }
+    t = t.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (t !== 'ubuntu-arena' && t !== M.targetIP) { out(`skipfish: ${t} — 대상에 연결할 수 없습니다`, 'e'); return; }
+    out(`skipfish version 2.10b by lcamtu@google.com\n- ${M.targetIP} -\n[*] Scan started. GUI에서 실시간 진행 상황을 확인하세요.` + edu('\n\n💡 Skipfish = Google이 만든 오픈소스 웹 보안 스캐너\n   빠른 크롤링 + OWASP Top 10 취약점 자동 탐지.\n   HTML 보고서로 결과를 출력합니다.\n   🗡️ 공격: SQLi, XSS, 디렉터리 순회 등 자동 탐지\n   🛡️ 방어: WAF 도입, 보안 헤더, 입력값 검증'), 'g');
+    openWin('winSkip');
+    if (!M.sfScanning && !M.sfDone) sfStartScan();
+  }
   else out(`${c}: 명령을 찾을 수 없습니다. help 를 보세요.`, 'e');
 }
 function exec(cmd) {
@@ -3640,8 +3652,9 @@ function buildAAR() {
     tcpdump: { tag: 'T1040', title: 'Network Sniffing', desc: 'tcpdump로 네트워크 패킷을 캡처했어요. 평문 프로토콜의 자격증명이 노출될 수 있습니다.' },
     tshark: { tag: 'T1040', title: 'Packet Analysis', desc: 'tshark로 패킷을 분석했어요. 디스플레이 필터(-Y)로 특정 프로토콜만 골라볼 수 있습니다.' },
     burpsuite: { tag: 'T1557', title: 'HTTP Proxy Intercept', desc: 'BurpSuite로 HTTP 요청을 가로채 쿠키를 변조했어요. 세션 쿠키 조작으로 권한 상승이 가능합니다.' },
+    skipfish: { tag: 'T1595.002', title: 'Web App Vulnerability Scan', desc: 'Skipfish로 웹 앱을 능동 크롤링하며 OWASP Top 10 취약점을 탐지했어요. HTML 보고서로 결과를 확인할 수 있습니다.' },
   };
-  const order = ['nmap','masscan','nikto','gobuster','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','tshark','burpsuite','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
+  const order = ['nmap','masscan','nikto','gobuster','skipfish','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','tshark','burpsuite','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
   const steps = order.filter(c => used.has(c) && AAR_DB[c]).map(c => AAR_DB[c]);
   if (!steps.length) return '';
   return steps.map(s => `<div class="aar-step"><b>${esc(s.title)}</b><span class="att">${s.tag}</span><p>${esc(s.desc)}</p></div>`).join('');
@@ -3658,7 +3671,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
-  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
+  ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winZap', 'winSkip', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock();
 }
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
@@ -3712,7 +3725,7 @@ document.querySelectorAll('.win').forEach(w => { // 제목 줄을 잡고 끌면 
   h.addEventListener('pointermove', e => { if (!d) return; const x = Math.max(-200, Math.min(innerWidth - 90, e.clientX - d.dx)), y = Math.max(48, Math.min(innerHeight - 44, e.clientY - d.dy)); Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', transform: 'none' }); });
   ['pointerup', 'pointercancel'].forEach(ev => h.addEventListener(ev, () => { d = null; w.classList.remove('drag'); }));
 });
-function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); }
+function syncDock() { byId('openFiles').classList.toggle('on', !byId('winFiles').hidden); byId('openTerm').classList.toggle('on', !byId('winTerm').hidden); byId('openSoc').classList.toggle('on', !byId('winSoc').hidden); byId('openNet').classList.toggle('on', !byId('winNet').hidden); byId('openBurp').classList.toggle('on', !byId('winBurp').hidden); byId('openShark').classList.toggle('on', !byId('winShark').hidden); byId('openZap').classList.toggle('on', !byId('winZap').hidden); byId('openSkip').classList.toggle('on', !byId('winSkip').hidden); }
 byId('openFiles').addEventListener('click', () => { const w = byId('winFiles'); SFX.blip(); if (w.hidden) { openWin('winFiles'); renderFiles(M.pwd || '/'); } else { w.hidden = true; syncDock(); } });
 byId('openTerm').addEventListener('click', () => { const w = byId('winTerm'); SFX.blip(); if (w.hidden) openWin('winTerm'); else { w.hidden = true; syncDock(); } });
 byId('openSoc').addEventListener('click', () => { const w = byId('winSoc'); SFX.blip(); if (w.hidden) openWin('winSoc'); else { w.hidden = true; syncDock(); } });
@@ -3720,6 +3733,7 @@ byId('openNet').addEventListener('click', () => { const w = byId('winNet'); SFX.
 byId('openBurp').addEventListener('click', () => { const w = byId('winBurp'); SFX.blip(); if (w.hidden) { openWin('winBurp'); renderBurp(); } else { w.hidden = true; syncDock(); } });
 byId('openShark').addEventListener('click', () => { const w = byId('winShark'); SFX.blip(); if (w.hidden) { openWin('winShark'); renderShark(); } else { w.hidden = true; syncDock(); } });
 byId('openZap').addEventListener('click', () => { const w = byId('winZap'); SFX.blip(); if (w.hidden) { openWin('winZap'); renderZap(); } else { w.hidden = true; syncDock(); } });
+byId('openSkip').addEventListener('click', () => { const w = byId('winSkip'); SFX.blip(); if (w.hidden) { openWin('winSkip'); } else { w.hidden = true; syncDock(); } });
 
 /* ── BurpSuite GUI ── */
 byId('burpTabs').addEventListener('click', e => {
@@ -4111,6 +4125,246 @@ function zapActiveScan() {
     setTimeout(tick, 250 + Math.random() * 350);
   }
   setTimeout(tick, 400);
+}
+
+/* ── Skipfish GUI ── */
+document.querySelectorAll('.sf-tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.sf-tab').forEach(x => x.classList.remove('on'));
+  t.classList.add('on');
+  const st = t.dataset.st;
+  byId('sfScan').hidden = st !== 'scan';
+  byId('sfReport').hidden = st !== 'report';
+}));
+document.querySelectorAll('.sf-stitle').forEach(h => h.addEventListener('click', () => {
+  const tid = h.dataset.sfToggle; if (!tid) return;
+  const body = byId(tid); body.hidden = !body.hidden;
+  h.querySelector('i').textContent = body.hidden ? 'click to expand' : 'click to collapse';
+}));
+byId('sfStart').addEventListener('click', () => { if (!M || M.sfScanning) return; sfStartScan(); });
+byId('sfStop').addEventListener('click', () => {
+  if (!M || !M.sfScanning) return;
+  M.sfScanning = false; byId('sfStart').disabled = false; byId('sfStop').disabled = true;
+  sfTermLine('[!] Scan interrupted by user.', 'sf-amber');
+  tprint('[Skipfish] 스캔이 중단되었습니다', 'w');
+});
+
+function sfTermLine(text, cls) {
+  const term = byId('sfTerminal');
+  const d = document.createElement('div');
+  d.className = 'sf-line ' + (cls || '');
+  d.textContent = text;
+  term.appendChild(d);
+  term.scrollTop = term.scrollHeight;
+}
+function sfTermStat(label, val) {
+  const term = byId('sfTerminal');
+  const d = document.createElement('div');
+  d.className = 'sf-line';
+  d.innerHTML = `<span class="sf-stat-label">${esc(label)}</span><span class="sf-stat-val">${esc(val)}</span>`;
+  term.appendChild(d);
+  term.scrollTop = term.scrollHeight;
+}
+
+function sfStartScan() {
+  if (!M) return;
+  const urlVal = byId('sfUrl').value.trim() || 'http://ubuntu-arena';
+  let t = urlVal.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (t !== 'ubuntu-arena' && t !== M.targetIP) {
+    sfTermLine(`[!] Cannot connect to ${t}`, 'sf-red'); return;
+  }
+  M.sfScanning = true; M.sfDone = false;
+  byId('sfStart').disabled = true; byId('sfStop').disabled = false;
+  byId('sfUrl').value = urlVal.startsWith('http') ? urlVal : 'http://' + urlVal;
+
+  const term = byId('sfTerminal');
+  term.innerHTML = '';
+  sfTermLine('skipfish version 2.10b by lcamtu@google.com', 'sf-green');
+  sfTermLine('', '');
+  sfTermLine(`  - ${M.targetIP} -`, 'sf-cyan');
+
+  const ap = M.attackPath || 'web_recon';
+  const basePages = ['/', '/index.html', '/login', '/about', '/icons/', '/robots.txt', '/sitemap.xml'];
+  const pathPages = {
+    web_vuln: ['/.env', '/debug/', '/admin/config', '/server-status', '/phpinfo.php'],
+    dir_enum: ['/backup/', '/backup/db.sql.gz', '/.git/config', '/admin/', '/config.php.bak'],
+    sqli_login: ['/login', '/search', '/search?q=test', '/admin/', '/api/users'],
+    sqli_union: ['/search', '/search?q=1', '/products', '/api/data', '/export'],
+    cookie_hijack: ['/profile', '/settings', '/dashboard', '/api/session', '/logout'],
+    web_login_enum: ['/login', '/register', '/forgot-password', '/api/auth', '/admin/login'],
+    web_recon: ['/readme.html', '/changelog.txt', '/wp-admin/', '/feed/', '/xmlrpc.php'],
+    brute_force: ['/login', '/admin/', '/api/auth', '/portal', '/ssh-keys/'],
+  };
+  const crawlPages = [...new Set([...basePages, ...(pathPages[ap] || [])])];
+  const docTypes = [
+    { name: 'text/html', count: Math.floor(crawlPages.length * 1.5) + 10 },
+    { name: 'application/javascript', count: 15 + Math.floor(Math.random() * 10) },
+    { name: 'text/css', count: 30 + Math.floor(Math.random() * 25) },
+    { name: 'image/png', count: 20 + Math.floor(Math.random() * 20) },
+    { name: 'image/jpeg', count: 5 + Math.floor(Math.random() * 5) },
+    { name: 'image/gif', count: 3 + Math.floor(Math.random() * 5) },
+    { name: 'text/plain', count: 60 + Math.floor(Math.random() * 50) },
+    { name: 'application/pdf', count: Math.random() > .5 ? 1 : 0 },
+    { name: 'text/xml', count: 2 + Math.floor(Math.random() * 3) },
+  ].filter(d => d.count > 0);
+
+  const baseIssues = [
+    { sev: 'info', name: 'New HTTP cookie added', count: 2 + Math.floor(Math.random() * 3) },
+    { sev: 'info', name: "New 'Server' header value seen", count: 1 },
+    { sev: 'info', name: "New 'X-*' header value seen", count: 10 + Math.floor(Math.random() * 25) },
+    { sev: 'info', name: 'New 404 signature seen', count: 1 },
+    { sev: 'info', name: 'Resource not directly accessible', count: 5 + Math.floor(Math.random() * 8) },
+    { sev: 'info', name: 'Server error triggered', count: 3 + Math.floor(Math.random() * 10) },
+    { sev: 'info', name: 'Directory listing enabled', count: 20 + Math.floor(Math.random() * 170) },
+    { sev: 'info', name: 'Hidden files / directories', count: 3 + Math.floor(Math.random() * 5) },
+    { sev: 'info', name: 'Password entry form - consider brute-force', count: 1 + Math.floor(Math.random() * 2) },
+    { sev: 'low', name: 'Incorrect or missing MIME type (low risk)', count: 50 + Math.floor(Math.random() * 80) },
+    { sev: 'low', name: 'Generic MIME used (low risk)', count: 2 + Math.floor(Math.random() * 4) },
+    { sev: 'low', name: 'Incorrect or missing charset (low risk)', count: 100 + Math.floor(Math.random() * 130) },
+    { sev: 'low', name: 'Numerical filename - consider enumerating', count: 5 + Math.floor(Math.random() * 10) },
+    { sev: 'low', name: 'Limits exceeded, fetch suppressed', count: 15 + Math.floor(Math.random() * 25) },
+    { sev: 'low', name: 'Response varies randomly, skipping checks', count: 8 + Math.floor(Math.random() * 18) },
+  ];
+  const pathIssues = {
+    web_vuln: [
+      { sev: 'high', name: 'Query injection vector', count: 1 },
+      { sev: 'med', name: 'Directory traversal / file inclusion possible', count: 2 },
+      { sev: 'warn', name: 'HTML form with no apparent XSRF protection', count: 1 },
+      { sev: 'warn', name: 'SSL certificate host name mismatch', count: 1 },
+    ],
+    dir_enum: [
+      { sev: 'high', name: 'Server-side code injection vector', count: 1 },
+      { sev: 'med', name: 'Directory traversal / file inclusion possible', count: 3 },
+      { sev: 'warn', name: 'Directory listing restrictions bypassed', count: 20 + Math.floor(Math.random() * 25) },
+    ],
+    sqli_login: [
+      { sev: 'high', name: 'Query injection vector', count: 2 },
+      { sev: 'med', name: 'SQL injection in login form', count: 1 },
+      { sev: 'warn', name: 'HTML form with no apparent XSRF protection', count: 2 },
+    ],
+    sqli_union: [
+      { sev: 'high', name: 'Query injection vector', count: 3 },
+      { sev: 'med', name: 'SQL error message disclosure', count: 1 },
+      { sev: 'warn', name: 'Directory listing restrictions bypassed', count: 15 },
+    ],
+    cookie_hijack: [
+      { sev: 'high', name: 'Session fixation / cookie injection', count: 1 },
+      { sev: 'med', name: 'Mixed content on HTTPS page', count: 2 },
+      { sev: 'warn', name: 'HTML form with no apparent XSRF protection', count: 2 },
+      { sev: 'warn', name: 'Self-signed SSL certificate', count: 1 },
+    ],
+    web_login_enum: [
+      { sev: 'med', name: 'User enumeration via login timing', count: 1 },
+      { sev: 'warn', name: 'HTML form with no apparent XSRF protection', count: 3 },
+      { sev: 'warn', name: 'Password entry form - consider brute-force', count: 2 },
+    ],
+  };
+  const issues = [...(pathIssues[ap] || [{ sev: 'warn', name: 'Directory listing restrictions bypassed', count: 10 }]), ...baseIssues];
+  const totalPivots = 3000 + Math.floor(Math.random() * 6000);
+  const totalNodes = crawlPages.length * 15 + Math.floor(Math.random() * 100);
+  const issuesFound = issues.reduce((s, i) => s + i.count, 0);
+  const highCount = issues.filter(i => i.sev === 'high').reduce((s, i) => s + i.count, 0);
+  const medCount = issues.filter(i => i.sev === 'med').reduce((s, i) => s + i.count, 0);
+  const warnCount = issues.filter(i => i.sev === 'warn').reduce((s, i) => s + i.count, 0);
+  const lowCount = issues.filter(i => i.sev === 'low').reduce((s, i) => s + i.count, 0);
+  const infoCount = issues.filter(i => i.sev === 'info').reduce((s, i) => s + i.count, 0);
+
+  M.sfReport = { docTypes, issues, totalPivots, totalNodes, issuesFound, highCount, medCount, crawlPages };
+
+  let step = 0;
+  const totalSteps = 20;
+  const scanStart = Date.now();
+
+  function tick() {
+    if (!M || !M.sfScanning) return;
+    step++;
+    if (step <= 3) {
+      sfTermLine('', '');
+      sfTermLine('Scan statistics:', 'sf-amber');
+    }
+    if (step === 4) {
+      const elapsed = ((Date.now() - scanStart) / 1000).toFixed(3);
+      sfTermStat('Scan time :', `0:00:${elapsed.padStart(6, '0')}`);
+      const httpReqs = Math.floor(totalPivots * step / totalSteps * 10);
+      sfTermStat('HTTP requests :', `${httpReqs} (${(httpReqs / Math.max(1, parseFloat(elapsed))).toFixed(1)}/s)`);
+      sfTermStat('Compression :', `${Math.floor(httpReqs * 1.2)} kB in, ${Math.floor(httpReqs * 0.8)} kB out`);
+      sfTermStat('HTTP faults :', '0 net errors, 0 proto errors, 0 retried, 0 drops');
+      sfTermStat('TCP handshakes :', `${Math.floor(httpReqs / 45)} total`);
+      sfTermStat('TCP faults :', '0 failures, 0 timeouts, 0 purged');
+      sfTermStat('External links :', `${200 + Math.floor(Math.random() * 500)} skipped`);
+      sfTermStat('Reqs pending :', `${Math.floor(totalPivots * (1 - step / totalSteps))}`);
+      addSharkPacket('HTTP', 'attacker', M.targetIP, `GET / HTTP/1.1 (skipfish crawler)`);
+    }
+    if (step === 8) {
+      const term = byId('sfTerminal');
+      const lines = term.querySelectorAll('.sf-line');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const l = lines[i];
+        if (l.querySelector('.sf-stat-label')) l.remove();
+      }
+      const elapsed = ((Date.now() - scanStart) / 1000).toFixed(3);
+      const httpReqs = Math.floor(totalPivots * step / totalSteps * 10);
+      sfTermStat('Scan time :', `0:00:${elapsed.padStart(6, '0')}`);
+      sfTermStat('HTTP requests :', `${httpReqs} (${(httpReqs / Math.max(1, parseFloat(elapsed))).toFixed(1)}/s)`);
+      sfTermStat('Compression :', `${Math.floor(httpReqs * 1.2)} kB in, ${Math.floor(httpReqs * 0.8)} kB out`);
+      sfTermStat('HTTP faults :', '0 net errors, 0 proto errors, 0 retried, 0 drops');
+      sfTermStat('TCP handshakes :', `${Math.floor(httpReqs / 45)} total`);
+      sfTermStat('TCP faults :', '0 failures, 0 timeouts, 0 purged');
+      sfTermStat('External links :', `${200 + Math.floor(Math.random() * 500)} skipped`);
+      sfTermStat('Reqs pending :', `${Math.floor(totalPivots * (1 - step / totalSteps))}`);
+      crawlPages.slice(0, 4).forEach(p => addSharkPacket('HTTP', 'attacker', M.targetIP, `GET ${p} HTTP/1.1 (skipfish)`));
+    }
+    if (step === 12) {
+      sfTermLine('', '');
+      sfTermLine('Database statistics:', 'sf-amber');
+      sfTermStat('Pivots :', `${totalPivots} total, ${Math.floor(totalPivots * step / totalSteps)} done (${Math.floor(100 * step / totalSteps)}%)`);
+      sfTermStat('In progress :', `${Math.floor(totalPivots * .02)} pending, ${Math.floor(Math.random() * 5)} init`);
+      sfTermStat('Missing nodes :', `${30 + Math.floor(Math.random() * 120)} spotted`);
+      sfTermStat('Node types :', `1 serv, ${Math.floor(totalNodes * .02)} dir, ${Math.floor(totalNodes * .03)} file, ${Math.floor(totalNodes * .01)} pinfo`);
+      sfTermStat('Issues found :', `${issuesFound} info, ${warnCount} warn, ${lowCount} low, ${medCount} medium, ${highCount} high impact`);
+      sfTermStat('Dict size :', `${200 + Math.floor(Math.random() * 350)} words`);
+      sfTermStat('Signatures :', '77 total');
+      crawlPages.slice(4).forEach(p => addSharkPacket('HTTP', 'attacker', M.targetIP, `GET ${p} HTTP/1.1 (skipfish)`));
+    }
+    if (step >= totalSteps) {
+      M.sfScanning = false; M.sfDone = true;
+      byId('sfStart').disabled = false; byId('sfStop').disabled = true;
+      sfTermLine('', '');
+      sfTermLine('[+] Copying static resources...', 'sf-green');
+      sfTermLine(`[+] Sorting and annotating crawl nodes: ${totalPivots}`, 'sf-green');
+      sfTermLine(`[+] Looking for duplicate entries: ${totalPivots}`, 'sf-green');
+      sfTermLine(`[+] Counting unique nodes: ${totalNodes}`, 'sf-green');
+      sfTermLine('[+] Saving pivot data for third-party tools...', 'sf-green');
+      sfTermLine('[+] Writing scan description...', 'sf-green');
+      sfTermLine(`[+] Writing crawl tree: ${totalPivots}`, 'sf-green');
+      sfTermLine('[+] Generating summary views...', 'sf-green');
+      sfTermLine("[+] Report saved to 'Desktop/skipfish_res//index.html' [0x" + Math.floor(Math.random() * 0xffffffff).toString(16) + '].' , 'sf-green');
+      sfTermLine("[+] This was a great day for science!", 'sf-green');
+
+      const now = new Date();
+      byId('sfDate').textContent = now.toUTCString().replace('GMT', '').trim() + ' ' + now.getFullYear();
+      const dur = ((Date.now() - scanStart) / 1000);
+      byId('sfTime').textContent = `0 hr ${Math.floor(dur / 60)} min ${Math.floor(dur % 60)} sec`;
+      sfRenderReport();
+
+      tprint(`[Skipfish] 스캔 완료 — ${issuesFound}개 이슈 발견 (High: ${highCount}, Medium: ${medCount})` + edu('\n\n💡 Skipfish가 웹 앱을 크롤링하며 보안 취약점을 찾았어요.\n   Report 탭에서 HTML 보고서를 확인하세요.\n   빨간 점(High Impact)이 가장 위험한 취약점이에요.'), 'g');
+      flashDock('openSkip');
+      addSharkPacket('HTTP', 'attacker', M.targetIP, `Skipfish scan complete - ${issuesFound} issues`);
+      return;
+    }
+    setTimeout(tick, 300 + Math.random() * 400);
+  }
+  setTimeout(tick, 500);
+}
+
+function sfRenderReport() {
+  if (!M || !M.sfReport) return;
+  const r = M.sfReport;
+  const crawlBody = byId('sfCrawlBody');
+  crawlBody.innerHTML = r.crawlPages.map(p => `<div class="sf-doc-row"><div class="sf-doc-icon">+</div><span class="sf-doc-name">${esc(p)}</span><span class="sf-doc-count">${Math.ceil(Math.random() * 5)}</span></div>`).join('');
+  const docBody = byId('sfDocBody');
+  docBody.innerHTML = r.docTypes.map(d => `<div class="sf-doc-row"><div class="sf-doc-icon">📂</div><span class="sf-doc-name"><b>${esc(d.name)}</b></span><span class="sf-doc-count">(${d.count})</span></div>`).join('');
+  const issueBody = byId('sfIssueBody');
+  issueBody.innerHTML = r.issues.map(i => `<div class="sf-issue-row"><div class="sf-issue-dot sf-sev-${i.sev}"></div><span class="sf-issue-name">${esc(i.name)}</span><span class="sf-issue-count">(${i.count})</span></div>`).join('');
 }
 
 /* ───────── 전리품 ───────── */

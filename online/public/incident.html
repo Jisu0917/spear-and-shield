@@ -55,6 +55,7 @@
   <button class="tool" id="openBurp" type="button" hidden><span>🔥</span>BurpSuite</button>
   <button class="tool" id="openShark" type="button" hidden><span>🦈</span>Wireshark</button>
   <button class="tool" id="openZap" type="button" hidden><span>⚡</span>ZAP</button>
+  <button class="tool" id="openSkip" type="button" hidden><span>🐟</span>Skipfish</button>
 </div>
 
 <!-- 파일 탐색기 -->
@@ -177,6 +178,43 @@
     </div>
   </div>
   <div class="zap-status">Alerts <span class="zs-high" id="zsHigh">0</span> <span class="zs-med" id="zsMed">0</span> <span class="zs-low" id="zsLow">0</span> <span class="zs-info" id="zsInfo">0</span> &nbsp; Main Proxy: localhost:8080</div>
+</section>
+
+<!-- Skipfish Scanner -->
+<section class="win skipfish" id="winSkip" hidden aria-label="Skipfish Scanner">
+  <header><span>🐟 skipfish 2.10b</span><button class="x" data-close="winSkip" type="button" aria-label="닫기">✕</button></header>
+  <div class="sf-tabs">
+    <button class="sf-tab on" data-st="scan">Scan</button>
+    <button class="sf-tab" data-st="report">Report</button>
+  </div>
+  <div class="sf-scan" id="sfScan">
+    <div class="sf-form">
+      <div class="sf-row"><label>Target URL:</label><input class="sf-url" id="sfUrl" placeholder="http://ubuntu-arena" autocomplete="off" spellcheck="false"><button class="sf-start" id="sfStart" type="button">Start Scan</button><button class="sf-stop-btn" id="sfStop" type="button" disabled>Stop</button></div>
+      <div class="sf-row"><label>Output dir:</label><input class="sf-url" id="sfOutDir" value="Desktop/skipfish_res/" readonly></div>
+    </div>
+    <div class="sf-terminal" id="sfTerminal">
+      <div class="sf-line sf-green">skipfish version 2.10b by lcamtu@google.com</div>
+      <div class="sf-line sf-await">Waiting for scan to start...</div>
+    </div>
+  </div>
+  <div class="sf-report" id="sfReport" hidden>
+    <div class="sf-rpt-head">
+      <div class="sf-logo">skipfish</div>
+      <div class="sf-meta"><span>Scanner version: <b>2.10b</b></span><span>Scan date: <b id="sfDate">-</b></span><span>Total time: <b id="sfTime">-</b></span></div>
+    </div>
+    <div class="sf-section" id="sfCrawl">
+      <h3 class="sf-stitle" data-sf-toggle="sfCrawlBody">Crawl results: <i>click to expand</i></h3>
+      <div class="sf-sbody" id="sfCrawlBody" hidden></div>
+    </div>
+    <div class="sf-section" id="sfDocTypes">
+      <h3 class="sf-stitle" data-sf-toggle="sfDocBody">Document type overview: <i>click to expand</i></h3>
+      <div class="sf-sbody" id="sfDocBody" hidden></div>
+    </div>
+    <div class="sf-section" id="sfIssues">
+      <h3 class="sf-stitle" data-sf-toggle="sfIssueBody">Issue type overview: <i>click to expand</i></h3>
+      <div class="sf-sbody" id="sfIssueBody"></div>
+    </div>
+  </div>
 </section>
 
 <!-- 임무 선택 -->
