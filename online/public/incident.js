@@ -1420,7 +1420,7 @@ function genBlueCase(seed, opt) {
 
 function today() { const d = new Date(), p = n => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
 function startRandom(kind, seed, opt) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genCase(s, Object.assign({ daily }, opt || {})); ALL_MISSIONS[m.id] = m; startMission(m.id); }
-function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
+function startBlueRandom(kind, seed) { const daily = kind === 'daily', s = seed || (daily ? 'D' + today() : Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X')); const m = kind === 'liveir' ? genBlueIRCase(s, {}) : genBlueCase(s, { daily }); ALL_MISSIONS[m.id] = m; startMission(m.id); }
 function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
   const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
@@ -1657,6 +1657,7 @@ function renderLobby() {
     + rnd('rside', rOpen, 'new', '🎲 무한 작전', `해결 ${G.ops || 0}건`, '쇼핑몰·병원·게임사·연구실… 매번 다른 회사 서버가 만들어져요.');
   const bOpen = !!G.cleared.b1, bDay = !!G.ach['d_blue_D' + t];
   byId('blueCards').innerHTML = BLUE.map(card).join('')
+    + rnd('bside', bOpen, 'liveir', '🚨 라이브 침해대응', '실시간 · NEW', '실제 SOC처럼 — 끊임없이 쌓이는 로그에서 침입을 식별하고, 공격자가 데이터를 탈취하기 전에 WAF·Vault·코드를 손으로 고쳐 봉쇄해요.')
     + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
     + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
   document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
@@ -4023,6 +4024,7 @@ function loseRed() {
 /* ───────── 방패(守) : 관제탑 실시간 대응 ───────── */
 const HOLD_MS = 600;
 function startBlue(m) {
+  if (m.mode === 'liveir') return startBlueIR(m);
   M.stageI = 0; M.meter = 0; M.won = false; M.lost = false; M.fp = 0; M.wrong = 0; M.rise = m.rise * M.diff.riseK;
   M.iocs = []; M.corrBonus = false;
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false; byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openBrowser').hidden = true; byId('openZap').hidden = true;
@@ -4168,6 +4170,254 @@ function loseBlue() {
   finishMission('🏴', '침투 성공…', '창이 보석을 열었어요. 어느 단계에서 늦었는지 복기하고 다시 도전!', [], M.def.teach, true, blueStats());
 }
 
+/* ═════════ 방패 라이브 침해대응(Live IR) — 실시간 로그 레이스 + 손으로 하는 봉쇄 ═════════ */
+// 1차 수직 슬라이스: SQL Injection 데이터 탈취 사고. 스트리밍 로그를 보며 공격자가
+// 탈취(exfil)를 끝내기 전에 WAF 규칙·Vault 자격증명 회수·Secure coding 수정을 손으로 처리.
+function genBlueIRCase(seed, opt) {
+  const c = caseCore(seed, opt || {}), { org, th } = c;
+  const rng = seedRng('bir:' + seed);
+  const atkIp = '10.66.0.' + (9 + Math.floor(rng() * 40));
+  const dbName = org.replace(/\s/g, '_').toLowerCase() + '_db';
+  const ip = '203.0.113.' + (10 + Math.floor(rng() * 80));
+  return {
+    id: 'bir_' + seed, side: 'blue', mode: 'liveir', random: true, daily: !!(opt && opt.daily),
+    seed, lvl: 0, lvlName: '라이브 IR', rise: 1,
+    title: '라이브 침해대응: SQL Injection 데이터 탈취',
+    brief: `${org} 웹서버에서 실시간 침입 경보가 발생했습니다. 공격자(${atkIp})가 gallery.php?id= 에 Blind SQL Injection을 퍼부어 users 테이블의 자격증명을 추출 중이며, 곧 외부로 반출(exfil)하려 합니다.\n\nSOC 분석가로서 ① 스트리밍 로그에서 공격을 식별(triage)하고 ② 공격자가 탈취를 완료하기 전에 WAF 차단·Vault 자격증명 회수·취약 코드 수정을 손으로 처리해 침해를 봉쇄하세요. 탈취 진행도가 100%에 도달하면 패배합니다.`,
+    teach: 'SQLi 침해 실시간 대응: (1) 식별 — 로그에서 공격 출발지·대상 엔드포인트·기법을 특정한다. (2) 봉쇄 — WAF로 즉시 요청을 차단(시간 벌기), Vault로 노출 자격증명을 회수·로테이션해 피해를 무력화, 그리고 근본 원인인 취약 쿼리를 Prepared Statement로 패치한다. 즉시 차단(WAF)→피해 무력화(Vault)→근본 패치(코드) 순서가 실무 containment의 핵심이다.',
+    codex: 'blindsqli', codexes: ['blindsqli'], chain: null,
+    org, route: 'WAF 차단 → Vault 자격증명 회수 → Secure coding 패치',
+    incident: {
+      atkIp, dbName, endpoint: '/gallery.php', param: 'id', table: 'users',
+      secret: { path: 'database/creds/app-db', user: 'app_rw' },
+      decoySecrets: ['kv/analytics-api', 'kv/smtp-relay'],
+    },
+  };
+}
+function startBlueIR(m) {
+  const inc = m.incident, diff = M.diff;
+  M.won = false; M.lost = false; M.fp = 0; M.wrong = 0;
+  M.ir = {
+    exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0,
+    contain: { waf: false, vault: false, code: false },
+    triage: { ip: false, endpoint: false, tech: false },
+    fp: 0, console: null, inc,
+    // 난이도별 탈취 속도(%/초): 쉬움 느긋, 어려움 빠름
+    rate: ({ easy: 1.7, normal: 3.0, hard: 4.8 })[diff.key] || 3.0,
+    strict: diff.key === 'hard',   // 하드: triage/타깃 일치 엄격
+    guide: !!diff.guide,
+  };
+  byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
+  byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openBrowser').hidden = true; byId('openZap').hidden = true; byId('openNet').hidden = true;
+  M.net = null;
+  byId('meterLbl').textContent = '탈취 진행도'; setMeter(0); setRings(3); ringTint(0xe8553f);
+  byId('slog').innerHTML = ''; byId('sioc').hidden = false; byId('siocList').innerHTML = '';
+  byId('sfilter').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
+  irRenderGoals();
+  openWin('winSoc'); irDashboard();
+  irEmit({ src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: inc.atkIp }, { type: 'path', val: inc.endpoint }, { type: 'cmd', val: 'blind-sqli' }],
+    t: `rule 942100 · [CRITICAL] SQL Injection 공격 탐지 — ${inc.atkIp} → ${inc.endpoint}?${inc.param}=` });
+  mTimer = setInterval(blueIRTick, 100);
+  toast('🚨 실시간 침해 경보! 로그에서 공격을 식별하고, 탈취 전에 봉쇄하세요', true);
+}
+function irRenderGoals() {
+  const ct = M.ir.contain, tr = M.ir.triage;
+  const triaged = tr.ip && tr.endpoint && tr.tech;
+  const names = ['식별(Triage)', 'WAF 즉시 차단', '자격증명 회수(Vault)', '코드 패치(Secure coding)'];
+  const done = (triaged ? 1 : 0) + (ct.waf ? 1 : 0) + (ct.vault ? 1 : 0) + (ct.code ? 1 : 0);
+  renderGoals(names, done);
+}
+function irPhaseLabel(x) { return x >= 90 ? '🔴 데이터 반출(EXFIL)' : x >= 55 ? '🟠 자격증명 추출' : x >= 25 ? '🟡 주입·덤프 진행' : '🟢 정찰'; }
+function blueIRTick() {
+  if (!M || !M.ir || M.won || M.lost) return;
+  const ir = M.ir, dt = 0.1;
+  // 봉쇄 상태에 따라 탈취 속도 조절: 코드 패치=근본 차단, WAF=엣지 차단
+  let f = 1;
+  if (ir.contain.code) f *= 0.10;
+  else if (ir.contain.waf) f *= 0.38;
+  if (ir.contain.vault) f *= 0.85;            // 자격증명 무력화 → 추출 가치↓
+  ir.exfil = Math.min(100, ir.exfil + ir.rate * f * dt);
+  const ph = ir.exfil >= 90 ? 4 : ir.exfil >= 55 ? 3 : ir.exfil >= 25 ? 2 : 1;
+  ir.phase = ph;
+  setMeter(ir.exfil); pressure(ir.exfil); ringHeat(ir.exfil / 100);
+  byId('meterLbl').textContent = '탈취 진행도 · ' + irPhaseLabel(ir.exfil);
+  // 스트리밍 로그
+  ir.tick++;
+  if (ir.tick - ir.lastEmit >= ir.emitEvery) { ir.lastEmit = ir.tick; irEmit(irNextLine()); }
+  if (ir.exfil >= 100) return loseBlueIR();
+}
+function irNextLine() {
+  const ir = M.ir, inc = ir.inc, atk = inc.atkIp;
+  // 봉쇄되면 차단 로그를 흘려보냄
+  if (ir.contain.code && Math.random() < 0.6) return { src: 'access', sev: 'info', k: 'normal', t: `${atk} - - "GET ${inc.endpoint}?${inc.param}=1' AND... " 400 ${20 + Math.floor(Math.random() * 30)} — 쿼리 파라미터화됨, 주입 무효` };
+  if (ir.contain.waf && Math.random() < 0.6) return { src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity BLOCK ${atk} → ${inc.endpoint}?${inc.param}= (403) — 차단됨` };
+  if (Math.random() < 0.34) return irNoise();
+  const ph = ir.phase;
+  if (ph <= 1) return { src: 'suricata', sev: 'high', k: 'attack', ioc: [{ type: 'ip', val: atk }, { type: 'path', val: inc.endpoint }],
+    t: `[**] ET WEB_SERVER SQL Injection probe [**] {TCP} ${atk} → ${inc.endpoint}?${inc.param}=1'` };
+  if (ph === 2) return { src: 'access', sev: 'high', k: 'attack', ioc: [{ type: 'cmd', val: 'blind-sqli' }, { type: 'path', val: inc.endpoint }],
+    t: `${atk} - - "GET ${inc.endpoint}?${inc.param}=1'%20AND%20ASCII(SUBSTRING((SELECT%20password%20FROM%20${inc.table}),${1 + Math.floor(Math.random() * 8)},1))>${64 + Math.floor(Math.random() * 30)}-- HTTP/1.1" 200` };
+  if (ph === 3) return { src: 'wazuh', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: atk }, { type: 'cmd', val: 'blind-sqli' }],
+    t: `rule 100501 · ${inc.dbName}.${inc.table} 자격증명 추출 진행 — ${atk} retrieved: ${['a', 'ad', 'adm', 'admi', 'admin'][Math.floor(Math.random() * 5)]}***` };
+  return { src: 'suricata', sev: 'critical', k: 'attack', ioc: [{ type: 'ip', val: atk }],
+    t: `[**] ET EXFIL large outbound transfer [**] {TCP} ${M.hostname || 'ubuntu-arena'} → ${atk} — ${100 + Math.floor(Math.random() * 400)}KB (users dump)` };
+}
+function irNoise() {
+  const r = () => `10.66.1.${10 + Math.floor(Math.random() * 200)}`;
+  const pool = [
+    { src: 'access', sev: 'info', t: `${r()} - - "GET /api/status HTTP/1.1" 200 42` },
+    { src: 'access', sev: 'info', t: `${r()} - - "GET /health HTTP/1.1" 200 2` },
+    { src: 'auth', sev: 'info', t: `ubuntu-arena sshd[${1000 + Math.floor(Math.random() * 9000)}]: Accepted publickey for deploy from 10.66.1.5` },
+    { src: 'syslog', sev: 'info', t: `ubuntu-arena CRON[${1000 + Math.floor(Math.random() * 9000)}]: (root) CMD (/opt/app/backup.sh)` },
+    { src: 'access', sev: 'info', t: `${r()} - - "POST /api/logs HTTP/1.1" 201 44` },
+  ];
+  const n = pool[Math.floor(Math.random() * pool.length)]; n.k = 'normal'; return n;
+}
+let irTs = 9 * 3600 + 14 * 60;
+function irEmit(s) {
+  if (!M || !M.ir) return;
+  irTs += 1 + Math.floor(Math.random() * 3);
+  const ts = `${String(Math.floor(irTs / 3600) % 24).padStart(2, '0')}:${String(Math.floor(irTs / 60) % 60).padStart(2, '0')}:${String(irTs % 60).padStart(2, '0')}`;
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline' + (s.k === 'attack' ? ' atk' : ''); el.dataset.src = s.src;
+  el.innerHTML = `<span class="ts">${ts}</span><span class="sev ${s.sev}">${sevLabel(s.sev)}</span><span class="tag"></span><span class="src ${s.src}">[${srcLabel(s.src)}]</span>${esc(s.t)}`;
+  if (s.k === 'attack') el.addEventListener('click', () => irTag(s, el));
+  else el.addEventListener('click', () => { if (!el.dataset.t) { el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.ir.fp++; toast('⚠️ 정상 신호예요(오탐). 공격 라인만 분류하세요', true); } });
+  const log = byId('slog'); log.appendChild(el); log.scrollTop = log.scrollHeight; SFX.blip(); alarm = Math.max(alarm, .3);
+  applyLogFilter();
+  while (log.children.length > 120) log.removeChild(log.firstChild);
+}
+function irTag(s, el) {
+  if (!M || !M.ir || M.won || M.lost || el.dataset.t) return;
+  el.dataset.t = 'a'; el.classList.add('mark'); el.querySelector('.tag').textContent = '🚨 공격';
+  alarm = 1; SFX.alarm();
+  byId('openSoc').classList.add('alert'); setTimeout(() => byId('openSoc').classList.remove('alert'), 800);
+  (s.ioc || []).forEach(i => {
+    addIOC(i);
+    if (i.type === 'ip') M.ir.triage.ip = true;
+    if (i.type === 'path') M.ir.triage.endpoint = true;
+    if (i.type === 'cmd' && /sqli/i.test(i.val)) M.ir.triage.tech = true;
+  });
+  byId('sioc').hidden = false; irRenderGoals();
+  const tr = M.ir.triage;
+  if (tr.ip && tr.endpoint && tr.tech) toast('🔗 식별 완료 — 출발지 ' + s.ioc[0].val + ' · ' + M.ir.inc.endpoint + ' · Blind SQLi. 이제 봉쇄하세요');
+  if (M.ir.console) irOpenConsole(M.ir.console); // 콘솔 열려있으면 triage 상태 갱신
+}
+function irTriaged() { const t = M.ir.triage; return t.ip && t.endpoint && t.tech; }
+function irDashboard() {
+  M.ir.console = null;
+  const ct = M.ir.contain;
+  const row = (key, icon, title, sub) => `<button type="button" class="ir-tool${ct[key] ? ' done' : ''}" data-con="${key}"><span class="ir-ticon">${icon}</span><span class="ir-tinfo"><b>${title} ${ct[key] ? '✓' : ''}</b><small>${sub}</small></span></button>`;
+  byId('sact').innerHTML = `<div class="ir-dash">
+    <div class="ir-dhead">🧰 봉쇄 콘솔 — 공격을 식별한 뒤, 탈취 전에 손으로 처리하세요</div>
+    ${row('waf', '🛡️', 'WAF 규칙', 'Cloudflare/ModSecurity — 즉시 요청 차단(시간 벌기)')}
+    ${row('vault', '🔐', 'Vault 자격증명', '노출된 DB 자격증명 회수·로테이션')}
+    ${row('code', '🧩', 'Secure coding', '취약 쿼리를 Prepared Statement로 패치(근본 원인)')}
+    <div class="ir-note">${M.ir.strict ? '※ 어려움: 먼저 로그에서 공격을 식별해야 콘솔이 정확히 동작해요.' : '팁: 로그의 🚨 공격 라인을 눌러 출발지·엔드포인트·기법을 식별하세요.'}</div>
+  </div>`;
+  byId('sact').querySelectorAll('.ir-tool').forEach(b => b.addEventListener('click', () => irOpenConsole(b.dataset.con)));
+}
+function irConsoleShell(title, bodyHtml) {
+  byId('sact').innerHTML = `<div class="ir-con"><div class="ir-conhead"><button type="button" class="ir-back">← 대시보드</button><b>${title}</b></div>${bodyHtml}</div>`;
+  byId('sact').querySelector('.ir-back').addEventListener('click', () => irDashboard());
+}
+function irOpenConsole(which) {
+  M.ir.console = which;
+  const inc = M.ir.inc, triaged = irTriaged();
+  const warn = (M.ir.strict && !triaged) ? `<div class="ir-warn">⚠️ 아직 공격을 식별하지 않았어요. 로그의 🚨 라인을 눌러 출발지·엔드포인트·기법을 확인하면 규칙을 정확히 겨냥할 수 있어요.</div>` : '';
+  if (which === 'waf') {
+    irConsoleShell('🛡️ WAF 규칙 빌더 (ModSecurity / Cloudflare)', warn + `
+      <label class="ir-f">대상 필드 <select id="wafField"><option value="query">Query 파라미터</option><option value="uri">URI 전체</option><option value="body">Body</option></select></label>
+      <label class="ir-f">파라미터 이름 <input id="wafParam" placeholder="예: id" autocomplete="off" spellcheck="false"></label>
+      <label class="ir-f">매칭 <select id="wafMatch"><option value="sqli">SQLi 시그니처(libinjection)</option><option value="regex">정규식</option><option value="all">모든 요청</option></select></label>
+      <label class="ir-f">동작 <select id="wafAction"><option value="block">Block(차단)</option><option value="challenge">Challenge</option><option value="log">Log only</option></select></label>
+      <button type="button" class="ir-apply" id="wafApply">규칙 적용</button>
+      <div class="ir-out" id="wafOut"></div>`);
+    byId('wafApply').addEventListener('click', () => {
+      const field = byId('wafField').value, param = byId('wafParam').value.trim(), match = byId('wafMatch').value, action = byId('wafAction').value;
+      const rule = `SecRule ARGS${field === 'query' ? ":" + (param || '?') : field === 'uri' ? ":REQUEST_URI" : "_POST"} "@detectSQLi" "id:942100,phase:2,${action === 'block' ? 'deny,status:403' : action === 'challenge' ? 'redirect:/challenge' : 'pass,log'}"`;
+      let msg, ok = false;
+      if (match === 'all' || (field === 'uri' && action === 'block' && match !== 'sqli')) { M.ir.fp++; msg = `<span class="bad">❌ 너무 광범위 — 정상 트래픽까지 403으로 막혀 오탐이 폭증합니다. 특정 파라미터+SQLi 시그니처로 좁히세요.</span>`; }
+      else if (action === 'log') msg = `<span class="warn">⚠️ Log-only 라 탐지만 되고 차단은 안 돼요. 공격이 계속됩니다. 동작을 Block으로.</span>`;
+      else if (match !== 'sqli') msg = `<span class="warn">⚠️ 정규식만으론 우회(주석/인코딩)에 약해요. SQLi 시그니처(libinjection)를 쓰세요.</span>`;
+      else if (field !== 'query' || param !== (M.ir.inc.param)) msg = `<span class="warn">⚠️ 공격은 ${inc.endpoint}?${inc.param}= 파라미터로 와요. 대상 필드=Query, 파라미터=${inc.param} 로 정확히 겨냥하세요.</span>`;
+      else if (M.ir.strict && !irTriaged()) msg = `<span class="warn">⚠️ 식별이 끝나지 않아 규칙이 엔드포인트에 매칭되지 못했어요(로그의 🚨 라인을 먼저 분류).</span>`;
+      else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.endpoint}?${inc.param}= 의 SQLi 요청이 403으로 차단됩니다. 추출이 급감했어요.</span>`; }
+      byId('wafOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
+      if (ok && !M.ir.contain.waf) { M.ir.contain.waf = true; SFX.ok(); toast('🛡️ WAF 차단 적용 — 공격 요청이 막히기 시작했어요'); irEmit({ src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity 활성 — ${inc.atkIp} 차단 시작(403)` }); irRenderGoals(); irCheckWin(); }
+    });
+  } else if (which === 'vault') {
+    const sec = inc.secret, decoys = inc.decoySecrets;
+    const item = (path, label, real) => `<div class="ir-secret" data-path="${path}" data-real="${real ? 1 : 0}"><code>${path}</code> <span class="ir-slabel">${label}</span> <span class="ir-sact"><button type="button" class="ir-revoke">revoke</button><button type="button" class="ir-rotate">rotate</button></span></div>`;
+    irConsoleShell('🔐 Vault 시크릿 관리', warn + `
+      <div class="ir-vhint">공격자가 추출 중인 자격증명을 찾아 <b>revoke(폐기) + rotate(교체)</b> 하세요. 엉뚱한 시크릿을 교체하면 피해를 못 막아요.</div>
+      ${item(sec.path, 'DB 애플리케이션 계정(' + sec.user + ')', true)}
+      ${decoys.map(d => item(d, '관련 없음', false)).join('')}
+      <div class="ir-out" id="vaultOut"></div>`);
+    byId('sact').querySelectorAll('.ir-secret').forEach(row => {
+      const path = row.dataset.path, real = row.dataset.real === '1';
+      const st = { rv: false, rt: false };
+      const check = () => {
+        if (real && st.rv && st.rt) {
+          byId('vaultOut').innerHTML = `<pre class="ir-rule">$ vault lease revoke -prefix ${path}\n$ vault write -f ${path}/rotate-root\nSuccess! Rotated. new lease issued.</pre><span class="good">✅ 노출된 DB 자격증명을 폐기·교체했어요 — 공격자가 추출한 값은 이제 무효입니다.</span>`;
+          if (!M.ir.contain.vault) { M.ir.contain.vault = true; SFX.ok(); toast('🔐 자격증명 회수·로테이션 완료'); irRenderGoals(); irCheckWin(); }
+        } else if (!real && (st.rv || st.rt)) {
+          byId('vaultOut').innerHTML = `<span class="warn">⚠️ 이 시크릿은 이번 침해와 무관해요. 공격자가 추출 중인 건 DB 애플리케이션 계정입니다.</span>`;
+        }
+      };
+      row.querySelector('.ir-revoke').addEventListener('click', () => { st.rv = true; row.classList.add('rv'); check(); });
+      row.querySelector('.ir-rotate').addEventListener('click', () => { st.rt = true; row.classList.add('rt'); check(); });
+    });
+  } else if (which === 'code') {
+    const vuln = `<?php\n// gallery.php — 이미지 조회\n$id = $_GET['id'];\n$sql = "SELECT title, image FROM gallery WHERE id=" . $id;\n$res = mysqli_query($conn, $sql);\n?>`;
+    irConsoleShell('🧩 Secure coding — gallery.php 수정', warn + `
+      <div class="ir-vhint">취약한 쿼리입니다. <b>Prepared Statement(매개변수 바인딩)</b>로 고쳐 근본 원인을 제거하세요. 수정 후 <b>검증·배포</b>.</div>
+      <textarea id="codeEdit" class="ir-code" spellcheck="false">${esc(vuln)}</textarea>
+      <button type="button" class="ir-apply" id="codeApply">검증·배포</button>
+      <div class="ir-out" id="codeOut"></div>`);
+    byId('codeApply').addEventListener('click', () => {
+      const src = byId('codeEdit').value;
+      // SQL이 담긴 문자열 리터럴만 추출해서 '그 안'의 변수 결합/보간을 검사 (bind_param($_GET) 오탐 방지)
+      const sqlLits = (src.match(/(["'])(?:\\.|(?!\1)[^\\])*\1/g) || []).filter(s => /\b(select|insert|update|delete|from|where)\b/i.test(s));
+      const hasPrepare = /->\s*prepare\s*\(|mysqli_prepare\s*\(|\bprepare\s*\(/i.test(src);
+      const hasPlaceholder = sqlLits.some(s => /\?|:\w+/.test(s)) || /\bwhere\s+id\s*=\s*[?:]/i.test(src);
+      const hasBind = /bind_param|bindparam|bind_value|bindvalue|->\s*execute\s*\(|execute\s*\(\s*\[/i.test(src);
+      const interpolatedSQL = sqlLits.some(s => s[0] === '"' && /\$\w|\{\s*\$/.test(s));         // "SELECT ... $id"
+      const concatSQL = /(["'])(?:\\.|(?!\1)[^\\])*\b(?:select|from|where)\b(?:\\.|(?!\1)[^\\])*\1\s*\.\s*\$/i.test(src)  // "...WHERE id=" . $id
+        || /\$\w+\s*\.\s*(["'])(?:\\.|(?!\1)[^\\])*\b(?:select|from|where)\b/i.test(src);
+      const directConcat = interpolatedSQL || concatSQL;
+      let msg, ok = false;
+      if (!hasPrepare) msg = '<span class="bad">❌ prepare()로 쿼리를 준비해야 해요(매개변수 바인딩). mysqli_prepare 또는 $conn->prepare 사용.</span>';
+      else if (!hasPlaceholder) msg = '<span class="bad">❌ SQL 문자열에 값을 넣지 말고 ? 자리표시자를 쓰세요. 예: WHERE id=?</span>';
+      else if (!hasBind) msg = '<span class="bad">❌ 값을 bind_param/execute([...])로 바인딩하세요.</span>';
+      else if (directConcat) msg = '<span class="bad">❌ 아직 $_GET/$id 를 SQL 문자열에 직접 넣거나 결합하고 있어요 — 쿼리 리터럴에서 변수를 빼고 ? 로 바인딩하세요.</span>';
+      else { ok = true; msg = '<span class="good">✅ Prepared Statement 적용 — 입력이 데이터로만 처리되어 주입이 근본적으로 차단됩니다. 배포 완료.</span>'; }
+      byId('codeOut').innerHTML = msg;
+      if (ok && !M.ir.contain.code) { M.ir.contain.code = true; SFX.ok(); toast('🧩 취약 코드 패치 배포 — 주입이 근본 차단됐어요'); irEmit({ src: 'access', sev: 'info', k: 'normal', t: `${inc.atkIp} - - "GET ${inc.endpoint}?${inc.param}=1' AND..." 400 — 쿼리 파라미터화됨, 주입 무효` }); irRenderGoals(); irCheckWin(); }
+    });
+  }
+}
+function irCheckWin() {
+  const ct = M.ir.contain;
+  if (ct.waf && ct.vault && ct.code && !M.won && !M.lost) winBlueIR();
+}
+function irStats() {
+  const ct = M.ir.contain, done = [ct.waf && 'WAF', ct.vault && 'Vault', ct.code && '코드패치'].filter(Boolean);
+  return `⏱ ${fmtTime(elapsedMs())} · 🛡️ 봉쇄 ${done.length}/3(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · 🚨 오탐 ${M.ir.fp}회 · 📉 탈취 ${Math.round(M.ir.exfil)}%`;
+}
+function winBlueIR() {
+  if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a);
+  irRenderGoals();
+  const drops = []; randomDrops(drops);
+  if (M.ir.fp === 0) { const tk = gainTokens('bir_nofp_' + M.def.seed, 1); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '무오탐 보너스' }); }
+  persist();
+  finishMission('🛡️', '침해 봉쇄 성공!', `탈취 ${Math.round(M.ir.exfil)}%에서 막았어요 — WAF 차단·자격증명 회수·코드 패치로 공격자를 완전히 차단했습니다.`, drops, M.def.teach, false, irStats());
+}
+function loseBlueIR() {
+  if (M.lost || M.won) return; M.lost = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); setRings(0); setMeter(100);
+  finishMission('🏴', '데이터 탈취됨…', '공격자가 고객 데이터를 먼저 반출했어요 — 어디서 늦었는지(즉시 WAF 차단으로 시간 벌기 → Vault 회수 → 코드 패치) 복기하고 다시 도전!', [], M.def.teach, true, irStats());
+}
+
 /* ───────── 진행 저장 · 이어하기 ───────── */
 const RUN_SAVE = 'ss_incident_run', RUN_V = 1;
 const RUN_SKIP = new Set(['def', 'diff', 'decoys', 'pwMode', 'rcDone', 'techDone', 'beatT', 'saveT', 'answered', 'arrived', 'flagged', 't0', 'paused', 'pauseAt']);
@@ -4177,6 +4427,7 @@ function clearRun() { try { localStorage.removeItem(RUN_SAVE); } catch (e) {} }
 function autoSave() { M.saveT = (M.saveT || 0) + 1; if (M.saveT >= 20) { M.saveT = 0; saveRun(); } }
 function runRef(def) {
   if (!def.random) return { k: 'id', id: def.id };
+  if (def.side === 'blue' && def.mode === 'liveir') return { k: 'bir', seed: def.seed };
   if (def.side === 'blue') return { k: 'bx', seed: def.seed, daily: !!def.daily };
   return { k: 'rx', seed: def.seed, daily: !!def.daily, code: def.code || null };
 }
@@ -4184,6 +4435,7 @@ function defFromRef(ref) {
   if (!isObj(ref)) return null;
   if (ref.k === 'id') return [...RED, ...BLUE].find(m => m.id === ref.id) || null;
   if (typeof ref.seed !== 'string' || !/^[0-9A-Z]{1,12}$/.test(ref.seed)) return null;
+  if (ref.k === 'bir') return genBlueIRCase(ref.seed, {});
   if (ref.k === 'bx') return genBlueCase(ref.seed, { daily: !!ref.daily });
   if (ref.k !== 'rx') return null;
   if (ref.code) { const ch = unpackChallenge(ref.code); return ch && ch.seed === ref.seed ? genCase(ch.seed, { cfg: ch.cfg, code: ch.code }) : null; }
@@ -4191,6 +4443,7 @@ function defFromRef(ref) {
 }
 function runProgress() {
   if (M.def.side === 'red') { const g = redGoals(), i = Math.min(M.goal || 0, g.length - 1); return `목표 ${Math.min(M.goal || 0, g.length) + 1}/${g.length} · ${g[i]}`; }
+  if (M.def.mode === 'liveir') return `탈취 ${Math.round((M.ir && M.ir.exfil) || 0)}% · 봉쇄 ${['waf', 'vault', 'code'].filter(k => M.ir && M.ir.contain[k]).length}/3`;
   const st = M.def.stages; return `단계 ${M.stageI + 1}/${st.length} · ${st[M.stageI].name}`;
 }
 function termSnapshot() { // 터미널은 HTML이 아닌 (클래스, 텍스트) 쌍으로 저장한다
@@ -4282,6 +4535,7 @@ function resumeRed(log) {
   mTimer = setInterval(redTick, 100);
 }
 function resumeBlue() {
+  if (M.def.mode === 'liveir') { startBlueIR(M.def); return; }  // 라이브 IR은 사고를 처음부터 다시(실시간 레이스라 중간 저장 복원 없음)
   M.meter = Math.min(99, Math.max(0, M.meter));
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
   if (M.net) { byId('openNet').hidden = false; renderNet(M.net); updateNet(); } else byId('openNet').hidden = true;
@@ -5608,6 +5862,14 @@ function boot() {
   renderHud(); openLobby(); byId('loader').hidden = true;
   if (saveRecovered) { persist(); toast('저장 데이터 일부가 손상돼 기본값으로 복구했어요', true); }
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
-  window.__inc = { rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
+  window.__inc = { ir: {
+      start: (seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom('liveir', seed || 'IRTEST'); beginMission(); },
+      tagAttacks: () => { [...document.querySelectorAll('#slog .sline.atk:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
+      waf: cfg => { cfg = cfg || {}; irOpenConsole('waf'); byId('wafField').value = cfg.field || 'query'; byId('wafParam').value = cfg.param !== undefined ? cfg.param : 'id'; byId('wafMatch').value = cfg.match || 'sqli'; byId('wafAction').value = cfg.action || 'block'; byId('wafApply').click(); return M.ir.contain.waf; },
+      vault: (path) => { irOpenConsole('vault'); const sel = path || M.ir.inc.secret.path; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.path === sel); if (row) { row.querySelector('.ir-revoke').click(); row.querySelector('.ir-rotate').click(); } return M.ir.contain.vault; },
+      fixCode: src => { irOpenConsole('code'); if (src !== undefined) byId('codeEdit').value = src; byId('codeApply').click(); return M.ir.contain.code; },
+      setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
+      state: () => M && M.ir && { exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length },
+    }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));

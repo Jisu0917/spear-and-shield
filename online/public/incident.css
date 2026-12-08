@@ -158,6 +158,29 @@ button{font:inherit;color:inherit;cursor:pointer}
 .why{margin-top:7px;color:#ff8f7d;font-size:12px;line-height:1.5} .why:empty{display:none}
 .pass{color:var(--ok);font-weight:700;line-height:1.5}
 
+/* 라이브 침해대응(Live IR) — 스트리밍 로그 공격 라인 강조 + 봉쇄 콘솔 */
+.sline.atk{border-color:rgba(232,85,63,.5);background:rgba(232,85,63,.07)} .sline.atk:hover{border-color:var(--red)}
+.sact .ir-dash{display:flex;flex-direction:column;gap:7px}
+.ir-dhead{color:var(--ink);font-weight:700;font-size:12.5px;margin-bottom:2px}
+.ir-tool{display:flex;align-items:center;gap:10px;text-align:left;border:1.5px solid var(--line);background:var(--solid);border-radius:11px;padding:9px 12px;color:var(--ink)}
+.ir-tool:hover{border-color:var(--honey)} .ir-tool.done{border-color:var(--ok);background:rgba(111,212,154,.1)}
+.ir-ticon{font-size:20px;flex:none} .ir-tinfo{display:flex;flex-direction:column;gap:1px} .ir-tinfo b{font-size:13px} .ir-tinfo small{color:var(--muted);font-size:11px}
+.ir-note{color:var(--muted);font-size:11px;margin-top:2px}
+.ir-con{display:flex;flex-direction:column;gap:9px}
+.ir-conhead{display:flex;align-items:center;gap:10px} .ir-conhead b{font-size:13px;color:var(--ink)}
+.ir-back{border:1px solid var(--line);background:var(--solid);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--ink)} .ir-back:hover{border-color:var(--honey)}
+.ir-warn{border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:9px;padding:8px 10px;font-size:12px;color:var(--honey);line-height:1.5}
+.ir-vhint,.ir-f{color:var(--ink);font-size:12.5px;line-height:1.6}
+.ir-f{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ir-f select,.ir-f input{flex:1;min-width:120px;background:var(--night);border:1.5px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--ink);font-family:var(--mono);font-size:12.5px}
+.ir-apply{align-self:flex-start;border:1.5px solid var(--ok);background:rgba(111,212,154,.14);color:var(--ok);border-radius:9px;padding:8px 16px;font-weight:700;font-size:12.5px} .ir-apply:hover{border-color:var(--honey);color:var(--honey)}
+.ir-out{font-size:12px;line-height:1.55} .ir-out .good{color:var(--ok);font-weight:700} .ir-out .warn{color:var(--honey)} .ir-out .bad{color:#ff8f7d;font-weight:700}
+.ir-rule{background:var(--night);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:11.5px;color:#cfe3d6;white-space:pre-wrap;word-break:break-word;margin:0 0 6px;user-select:text;-webkit-user-select:text}
+.ir-secret{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:12px} .ir-secret code{font-family:var(--mono);color:var(--honey)}
+.ir-secret.rv,.ir-secret.rt{border-color:var(--ok)} .ir-slabel{color:var(--muted);font-size:11px} .ir-sact{margin-left:auto;display:flex;gap:5px}
+.ir-secret button{border:1px solid var(--line);background:var(--solid);border-radius:7px;padding:4px 10px;font-size:11.5px;color:var(--ink);font-family:var(--mono)} .ir-secret button:hover{border-color:var(--honey)}
+.ir-code{width:100%;min-height:150px;background:var(--night);border:1.5px solid var(--line);border-radius:9px;padding:10px;color:#cfe3d6;font-family:var(--mono);font-size:12.5px;line-height:1.5;white-space:pre;resize:vertical;-webkit-user-select:text;user-select:text}
+
 /* 모달 */
 .modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(5,7,11,.78);backdrop-filter:blur(3px);padding:16px;overflow:auto}
 .modal[hidden]{display:none}
