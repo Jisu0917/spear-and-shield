@@ -160,6 +160,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* 라이브 침해대응(Live IR) — 스트리밍 로그 공격 라인 강조 + 봉쇄 콘솔 */
 .sline.atk{border-color:rgba(232,85,63,.5);background:rgba(232,85,63,.07)} .sline.atk:hover{border-color:var(--red)}
+.sline.pivot{border-color:#d898f0;background:rgba(180,60,220,.14);box-shadow:0 0 10px rgba(180,60,220,.35);font-weight:600;animation:slidein .25s ease-out,pivotpulse 1.1s ease-in-out 2}
+@keyframes pivotpulse{50%{box-shadow:0 0 16px rgba(180,60,220,.6)}}
 .sact .ir-dash{display:flex;flex-direction:column;gap:7px}
 .ir-dhead{color:var(--ink);font-weight:700;font-size:12.5px;margin-bottom:2px}
 .ir-tool{display:flex;align-items:center;gap:10px;text-align:left;border:1.5px solid var(--line);background:var(--solid);border-radius:11px;padding:9px 12px;color:var(--ink)}
