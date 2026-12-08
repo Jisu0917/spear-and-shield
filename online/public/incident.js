@@ -1288,10 +1288,15 @@ const B_FLAW = {
   cronrw: { sig: c => `rule 5408 · ${c.tgt.u}가 world-writable cron 스크립트(/etc/hackerhouse/rootrun.sh)에 명령 주입`, act: c => `cron 스크립트 권한 0700(root 전용) + 무결성 복구 + 세션 종료`, h0: c => `root cron이 실행하는 세계 쓰기 가능 스크립트에 chmod 명령을 주입해 /etc/shadow를 열려 해요.` },
   solaris: { sig: c => `rule 5409 · ${c.tgt.u}가 dtappgather SUID 바이너리로 디렉터리 순회 → root 권한 상승 시도`, act: c => `CDE 서비스 비활성화 + dtappgather SUID 비트 제거 + 세션 종료`, h0: c => `Solaris CDE의 dtappgather 취약점(CVE-2017-3622)으로 root가 되려 해요.` },
   mysql_udf: { sig: c => `rule 5410 · ${c.tgt.u}가 MySQL DBA 권한으로 UDF(sys_exec) 생성 → OS 명령 실행 시도`, act: c => `MySQL root 비밀번호 변경 + DBA 권한 회수 + UDF 삭제 + 세션 종료`, h0: c => `MySQL UDF로 OS 명령을 실행해 flag 파일 권한을 변경하려 해요.` },
+  cap_abuse: { sig: c => `rule 5411 · ${c.tgt.u}가 cap_setuid capability 바이너리(python3)로 setuid(0) 호출 → root 상승 시도`, act: c => `python3의 cap_setuid capability 제거(setcap -r) + 세션 종료`, h0: c => `cap_setuid가 걸린 python3로 setuid(0)을 호출해 root가 되려 해요.` },
+  path_hijack: { sig: c => `rule 5412 · ${c.tgt.u}가 PATH 하이재킹으로 root cron의 상대경로 명령(service) 가로채기 시도`, act: c => `cron 스크립트를 절대경로로 수정 + PATH 고정(0700) + 세션 종료`, h0: c => `root cron이 상대경로로 부르는 명령을 PATH 하이재킹으로 가로채 root가 되려 해요.` },
+  passwd_write: { sig: c => `rule 5413 · ${c.tgt.u}가 world-writable /etc/passwd에 UID 0 계정 추가 시도`, act: c => `/etc/passwd 권한을 0644(root 전용 쓰기)로 복구 + 추가된 계정 제거 + 세션 종료`, h0: c => `세계 쓰기 가능한 /etc/passwd에 UID 0 계정을 추가해 root가 되려 해요.` },
+  kernel: { sig: c => `rule 5414 · ${c.tgt.u}가 DirtyPipe(CVE-2022-0847) 커널 익스플로잇으로 root 상승 시도`, act: c => `커널 보안 패치 적용(DirtyPipe 차단) + 세션 종료`, h0: c => `취약한 커널(DirtyPipe, CVE-2022-0847)을 익스플로잇해 root가 되려 해요.` },
 };
 function genBlueCase(seed, opt) {
   const c = caseCore(seed, opt), { th, org, foot, tgt, hpUser, spotK, flawK } = c, hard = !(typeof M !== 'undefined' && M && M.diff && M.diff.guide);
-  const sp = B_SPOT[spotK], fl = B_FLAW[flawK];
+  const fallbackFlaw = k => { const nm = (FLAWS[k] && FLAWS[k].nm) || '권한 상승'; return { sig: c => `rule 5499 · ${c.tgt.u}가 ${nm} 경로로 root 권한 상승 시도`, act: c => `${nm} 경로 차단 + 세션 종료`, h0: c => `${nm} 취약점으로 root가 되려 해요.` }; };
+  const sp = B_SPOT[spotK] || B_SPOT.memo, fl = B_FLAW[flawK] || fallbackFlaw(flawK);
   const diff = (typeof M !== 'undefined' && M && M.diff) ? M.diff : DIFFS[G.diff || 'normal'];
   const diffKey = diff.key || G.diff || 'normal';
   const noiseN = diff.guide ? 2 : diff.noiseK >= 1 ? 5 : 3;
