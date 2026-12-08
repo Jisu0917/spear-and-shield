@@ -90,6 +90,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .term pre::-webkit-scrollbar{width:6px} .term pre::-webkit-scrollbar-thumb{background:#585b70;border-radius:3px}
 .term pre .p{color:var(--kali-prompt)} .term pre .pg{color:var(--kali-prompt)} .term pre .pr{color:var(--kali-red)} .term pre .pb{color:var(--kali-path)} .term pre .b{font-weight:700}
 .term pre .e{color:#f38ba8} .term pre .w{color:#f9e2af} .term pre .g{color:#89dceb}
+.term pre .ti{color:#89dceb} .term pre .tp{color:#f9e2af} .term pre .tf{color:#89b4fa} .term pre .tc{color:#f38ba8;font-weight:700} .term pre .tu{color:#89b4fa;text-decoration:underline}
+.term pre .to{color:#a6e3a1;font-weight:700} .term pre .tfi{color:#f9e2af} .term pre .tcl{color:#f38ba8} .term pre .th{color:#cdd6f4;font-weight:700}
+.term pre .tg{color:#a6e3a1} .term pre .tw{color:#f9e2af} .term pre .tk{color:#fab387;font-weight:700} .term pre .td{color:#6c7086}
 .term form{display:flex;flex-direction:column;gap:0;padding:6px 12px;border-top:1px solid #45475a;font-family:var(--mono);font-size:13px;background:var(--kali-bg)}
 .prompt-top{color:var(--kali-prompt);line-height:1.4;white-space:nowrap;overflow:hidden}
 .prompt-row{display:flex;align-items:center;gap:0}

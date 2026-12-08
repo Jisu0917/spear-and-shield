@@ -1955,11 +1955,32 @@ function setPrompt() {
   byId('termTitle').textContent = `${M.user}@${hn}: ${p}`;
 }
 function promptHtml() { return (byId('tpromptTop').innerHTML || '') + '\n' + (byId('tprompt').innerHTML || '<span class="p">$ </span>'); }
-function tprint(s, cls) { const o = byId('tout'); o.innerHTML += (cls ? line(esc(s), cls) : esc(s) + '\n'); o.scrollTop = o.scrollHeight; }
+function colorize(h) {
+  const kept = []; const ph = i => `\x00${i}\x00`;
+  const keep = m => { const i = kept.length; kept.push(m); return ph(i); };
+  h = h.replace(/https?:\/\/[\w.\-\/\?=&amp;:@%#+]+/g, m => keep(`<span class="tu">${m}</span>`));
+  h = h.replace(/CVE-\d{4}-\d{4,}/g, m => keep(`<span class="tc">${m}</span>`));
+  h = h.replace(/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/g, m => keep(`<span class="ti">${m}</span>`));
+  h = h.replace(/\b\d{1,5}\s*\/(tcp|udp)\b/g, m => keep(`<span class="tp">${m}</span>`));
+  h = h.replace(/(\/[\w.\-]+){2,}/g, m => keep(`<span class="tf">${m}</span>`));
+  h = h.replace(/\b(open)\b/g, m => keep(`<span class="to">${m}</span>`));
+  h = h.replace(/\b(filtered)\b/g, m => keep(`<span class="tfi">${m}</span>`));
+  h = h.replace(/\b(closed)\b/g, m => keep(`<span class="tcl">${m}</span>`));
+  h = h.replace(/^(Starting Nmap.*|Nmap done.*|Service detection.*|PORT\s.*|Exploit Title.*|-{10,}.*)$/gm, m => keep(`<span class="th">${m}</span>`));
+  h = h.replace(/\[[\+\*✓]\]/g, m => keep(`<span class="tg">${m}</span>`));
+  h = h.replace(/\[\-✗\]/g, m => keep(`<span class="te">${m}</span>`));
+  h = h.replace(/\[!\]/g, m => keep(`<span class="tw">${m}</span>`));
+  h = h.replace(/\b(root|admin|sudo|SUID|flag|FLAG)\b/g, m => keep(`<span class="tk">${m}</span>`));
+  h = h.replace(/\b[0-9a-f]{32,}\b/g, m => keep(`<span class="td">${m}</span>`));
+  h = h.replace(/\$[0-9a-z]\$[^\s:]{20,}/gi, m => keep(`<span class="td">${m}</span>`));
+  for (let i = 0; i < kept.length; i++) h = h.replace(ph(i), kept[i]);
+  return h;
+}
+function tprint(s, cls) { const o = byId('tout'); const h = colorize(esc(s)); o.innerHTML += (cls ? `<span class="${cls}">${h}</span>\n` : h + '\n'); o.scrollTop = o.scrollHeight; }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
-  byId('tout').innerHTML += promptHtml() + ' ' + esc(cmd) + '\n';
+  byId('tout').innerHTML += promptHtml() + ' ' + colorize(esc(cmd)) + '\n';
   if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
   saveRun();
   const title = M.def.title;   // 결과가 다 찍힌 뒤 한 장(일부 명령은 출력이 조금 늦게 붙는다)
