@@ -1872,12 +1872,13 @@ function enterInternal(m) {
 function startRed(m) {
   M.hist = []; M.hi = 0; M.won = false; M.lost = false;
   M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK;
+  M.noise = 0; M.detected = false; M.quietTicks = 0; M.errs = 0; // 소음 기반 탐지 시계
   M.pivot = !!m.pivotData;
   byId('openSoc').hidden = true; byId('openTerm').hidden = false;
   if (m.extPhase) {
     M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
   } else { M.net = null; byId('openNet').hidden = true; }
-  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(0); renderGoals(redGoals(), 0); setRings(goalN()); ringTint(0xf2b33d); updateGuide();
+  setMeter(0); updateMeterLbl(); renderGoals(redGoals(), 0); setRings(goalN()); ringTint(0xf2b33d); updateGuide();
   byId('tin').type = 'text'; byId('tin').value = '';
   if (m.extPhase) {
     M.phase = 'ext'; M.user = 'kali'; M.pwd = '/home/kali'; M.ustack = [];
@@ -1924,8 +1925,68 @@ function startRed(m) {
   if (PVP.on) { pvpUpdateOpp(); toast('⚔️ 대전 시작! 상대 방패보다 먼저 flag를 열어야 해요'); }
   else toast(m.extPhase ? '🔭 공격 머신에서 정찰을 시작하세요' : '📁 파일과 💻 터미널로 root까지의 길을 찾으세요');
 }
-function redTick() { if (!M || M.won || M.lost) return; const r = PVP.on ? M.rate * .05 : M.rate * .1; M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); if (M.trace >= 100) loseRed(); else autoSave(); }
-function noise(n) { M.trace = Math.min(100, M.trace + n * M.diff.noiseK); M.errs++; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시도 = 흔적 (난이도 반영)
+// ── 소음 기반 탐지 시계 ──
+// 실제 모의침투처럼, 타깃이 수상한 트래픽(스캔·브루트포스·공격)을 "탐지"해야만 추적이 시작된다.
+// 조용히 있으면 시계가 멈추고(잠복), 티를 낼수록(소음↑) 추적이 빨라진다.
+const NOISE_SCALE = 10;        // 소음→추적 속도 정규화 (작을수록 소음 1당 더 빨라짐)
+const NOISE_CAP = 80;          // 소음 누적 상한
+const NOISE_WEIGHTS = {        // 명령별 소음(흔적) 가중치 — 높을수록 시끄럽다
+  // 매우 시끄러움(능동 스캔·무차별 대입·공격)
+  masscan: 16, hydra: 18, medusa: 18, ncrack: 16, hping3: 12, sqlmap: 12,
+  nikto: 10, msfconsole: 10, wpscan: 9, nmap: 8, gobuster: 8, dirb: 8,
+  enum4linux: 7, 'snmp-check': 7, onesixtyone: 7, snmpwalk: 7, 'smtp-user-enum': 6,
+  // 보통(연결·로그인 시도·열거)
+  nbtscan: 5, nc: 4, smbclient: 4, ldapsearch: 4, whatweb: 4, netdiscover: 4,
+  ftp: 3, telnet: 3, ssh: 3, rpcinfo: 3, rusers: 3, traceroute: 3, mongo: 3, mongosh: 3,
+  rsh: 3, rlogin: 3, rexec: 3, crackmapexec: 4, cme: 4, ping: 2, finger: 2,
+  // 조용함(단일 요청·수동 프록시)
+  curl: 1, wget: 1, dig: 1, nslookup: 1, forward: 1, burpsuite: 1,
+  // 거의 무음(수동/오프라인/내 머신에서만 — 타깃에 흔적 거의 없음)
+  whois: 0, firefox: 0, browser: 0, searchsploit: 0, john: 0, hashcat: 0, sslscan: 1,
+  'jwt-crack': 0, jwt_tool: 0, base64: 0, intercept: 0, cookie: 0, tcpdump: 0, tshark: 0,
+  wireshark: 0, apt: 0, help: 0, clear: 0, whoami: 0, id: 0, uname: 0, echo: 0,
+  export: 0, history: 0, ifconfig: 0, ip: 0, cat: 0, ls: 0, pwd: 0,
+};
+function updateMeterLbl() {
+  if (!M || !M.def || M.def.side !== 'red') return;
+  const lbl = byId('meterLbl'); if (!lbl) return;
+  if (!M.diff.traceK) { lbl.textContent = '연습'; return; }
+  const n = Math.round(M.noise || 0);
+  const state = M.detected ? '추적 중' : (n > 0 ? '포착 중' : '잠복');
+  lbl.textContent = `탐지도 · ${state}` + (n > 0 ? ` 🔊${n}` : '');
+}
+function bumpNoise(add) { // 소음 누적(난이도 반영) + 첫 탐지 처리
+  if (!M || !M.diff.noiseK || add <= 0) return;
+  M.noise = Math.min(NOISE_CAP, (M.noise || 0) + add * M.diff.noiseK);
+  M.quietTicks = 0;
+  if (!M.detected && M.noise >= 6) {
+    M.detected = true; alarm = 1; shake = .5; SFX.err();
+    toast('⚠️ 타깃이 비정상 트래픽을 탐지했습니다 — 추적을 시작합니다', true);
+  }
+  updateMeterLbl();
+}
+function addNoise(c, arg) { // 외부 단계 명령 1건당 소음
+  if (!M || M.phase !== 'ext') return;
+  let w = NOISE_WEIGHTS[c]; if (w === undefined) w = 1;
+  if (c === 'nmap' && /\-s[SAXFN]|\-T[45]|\-A\b|\-p-|\-\-script/i.test(arg || '')) w = 12; // 공격적 스캔은 더 시끄럽게
+  if (c === 'dig' && /axfr/i.test(arg || '')) w = 6;                                        // zone transfer 시도는 로그에 남음
+  bumpNoise(w);
+}
+function redTick() {
+  if (!M || M.won || M.lost) return;
+  // 소음이 쌓인 만큼만 추적도가 흐른다 (소음 0 → 시계 정지). 티를 낼수록 가속.
+  if (M.noise > 0) {
+    const pvpK = PVP.on ? .5 : 1;
+    const r = M.rate * (M.noise / NOISE_SCALE) * pvpK * .1;
+    if (r > 0) { M.trace = Math.min(100, M.trace + r); setMeter(M.trace); pressure(M.trace); }
+    // 조용히 있으면(약 2초) 소음이 서서히 가라앉아 가속이 완화된다(스텔스 보상). 탐지 뒤엔 바닥 유지.
+    M.quietTicks = (M.quietTicks || 0) + 1;
+    if (M.quietTicks > 20) { M.noise = Math.max(M.detected ? 6 : 0, M.noise - 0.15); if (M.quietTicks % 5 === 0) updateMeterLbl(); }
+  }
+  if (M.trace >= 100) return loseRed();
+  autoSave();
+}
+function noise(n) { bumpNoise(n * 2); M.errs = (M.errs || 0) + 1; shake = .6; alarm = 1; SFX.err(); } // 거부당한 시끄러운 시도 = 흔적
 function redGoal(i) {
   if (M.goal > i) return; const G = redGoals(); M.goal = i + 1; renderGoals(G, M.goal); setRings(goalN() - M.goal);
   const prev = M.trace; M.trace = Math.max(0, M.trace - 5); setMeter(M.trace); SFX.brk();
@@ -2278,7 +2339,7 @@ function wafBlocked(s) {
   return /union\s+(all\s+)?select/i.test(s) || /\bor\b\s+\d+\s*=\s*\d+/i.test(s) || /'\s*or\s+/i.test(s) || /\band\b\s+(ascii|substring|substr|mid|length|char_length)\s*\(/i.test(s) || /\bsleep\s*\(/i.test(s);
 }
 function wafDeny() {
-  if (M.diff && M.diff.noiseK) { M.trace = Math.min(99, M.trace + 3 * M.diff.noiseK); setMeter(M.trace); }
+  bumpNoise(5); // WAF에 차단된 공격 시도 = 로그에 남는 시끄러운 흔적
   tprint(`HTTP/1.1 403 Forbidden\nContent-Type: text/html\nServer: Apache/2.4.52 (Ubuntu)\n\n<html><head><title>403 Forbidden</title></head><body>\n<h1>Access Denied</h1>\n<p>ModSecurity: Access denied with code 403 (phase 2).\nMatched rule 942100 (SQL Injection Attack Detected via libinjection).</p>\n</body></html>` + edu("\n\n💡 WAF(ModSecurity)가 공격 시그니처를 차단했어요.\n   난독화로 우회하세요: 인라인 주석 UN/**/ION SE/**/LECT, 대소문자 UnIoN sElEcT, URL 인코딩 %55NION."), 'w');
 }
 function execExt(cmd) {
@@ -2442,6 +2503,7 @@ function execExt(cmd) {
   }
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   if (rest.includes('--help') || (rest.length === 1 && rest[0] === '-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
+  addNoise(c, arg); // 소음 기반 탐지: 수상한 행위일수록 추적 시계가 빨리 흐른다
   if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n브라우저: firefox [URL] · browser  (사이트 둘러보기 + 소스 보기로 단서 찾기)\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프록시  : burpsuite · intercept on/off · cookie show/set · forward  (HTTP 프록시 쿠키 변조)\n스니핑  : tcpdump · tshark · wireshark  (수동 패킷 캡처·분석)\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
@@ -3229,7 +3291,7 @@ function execExt(cmd) {
     if (M.attackPath === 'blind_sqli' && M.blindSqliData && (t.includes('gallery') || t.includes('id='))) {
       const bsd = M.blindSqliData;
       const secret = ((bsd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
-      if (M.diff && M.diff.noiseK) { M.trace = Math.min(99, M.trace + 8 * M.diff.noiseK); setMeter(M.trace); }
+      // sqlmap 소음은 명령 디스패치에서 중앙 처리(addNoise, 가중치 12) — 여기서 중복 가산하지 않음
       if (arg.includes('--dump') || arg.includes('-T') || arg.includes('-D')) {
         out(banner + `\n[INFO] testing connection to the target URL\n[INFO] testing 'AND boolean-based blind - WHERE or HAVING clause'\n[INFO] parameter 'id' is 'AND boolean-based blind' injectable\n[INFO] testing 'MySQL >= 5.0.12 time-based blind'\n[INFO] parameter 'id' is 'MySQL time-based blind' injectable\n[INFO] retrieved: ${secret}\nDatabase: ${bsd.dbName}\nTable: ${bsd.table}\n[${bsd.users.length} entries]\n${'─'.repeat(60)}\n| ${bsd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${bsd.users.map(u => '| ' + bsd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}\n[*] 자동 추출 완료 — ${M.sshUser} / ${secret}` + edu(`\n\n💡 sqlmap은 수백 건의 참/거짓·시간지연 요청을 자동으로 보내\n   한 글자씩(Blind) 추출해 줍니다. 빠르지만 요청량이 많아 탐지(추적도)에 취약해요.\n   수동 Blind 추출이 더 조용합니다. 대책: Prepared Statement, WAF, 속도 제한.`), 'g');
         M.blindSqliStage = 4; if (M.blindExtract) { M.blindExtract.done = true; M.blindExtract.full = secret; }
@@ -4932,9 +4994,10 @@ function resumeRun() {
 function resumeRed(log) {
   const m = M.def, ext = M.phase === 'ext';
   M.trace = Math.min(99, Math.max(0, M.trace));
+  M.noise = Math.max(0, +M.noise || 0); M.detected = !!M.detected; M.quietTicks = 0; // 소음 상태 복원(구버전 저장 호환)
   byId('openSoc').hidden = true; byId('openTerm').hidden = false;
   if (M.net) { byId('openNet').hidden = false; renderNet(M.net); updateNet(); } else byId('openNet').hidden = true;
-  byId('meterLbl').textContent = M.diff.traceK ? '추적도' : '연습'; setMeter(M.trace); renderGoals(redGoals(), M.goal); setRings(goalN() - M.goal); ringTint(0xf2b33d); updateGuide();
+  updateMeterLbl(); setMeter(M.trace); renderGoals(redGoals(), M.goal); setRings(goalN() - M.goal); ringTint(0xf2b33d); updateGuide();
   byId('tin').type = 'text'; byId('tin').value = '';
   CMDS = ext ? CMDS_EXT : CMDS_INT; byId('openFiles').hidden = ext; byId('openBrowser').hidden = !ext;
   const chips = ext ? CHIPS_EXT : M.pivot && M.onArena ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT;
@@ -6294,6 +6357,6 @@ function boot() {
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       forceAdapt: () => { if (M && M.ir && M.ir.ai) { M.ir.ai.nextAdaptTick = M.ir.tick; irAttackerThink(); return M.ir.ai.adaptCount; } return 0; },
       state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
-    }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
+    }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, noise: M.noise, detected: M.detected, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
