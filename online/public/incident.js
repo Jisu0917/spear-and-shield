@@ -1040,7 +1040,7 @@ function genExtPhase(c) {
     : attackPath === 'sqli_login'
     ? [{ d: "🔎 웹 로그인 폼이 있어요. SQL Injection을 시도해 보세요. curl http://ubuntu-arena/login 으로 폼을 확인하세요." }, { d: "따옴표로 문자열을 닫고(') 항상 참 조건(OR 1=1)을 넣은 뒤 뒤쪽은 주석(-- -)으로 처리해요. 어려움 모드는 WAF(ModSecurity)가 naive 패턴을 막으니 인라인 주석(OR/**/1=1)·대소문자(oR)로 우회하세요." }, { d: '이 명령으로 로그인 폼에 SQLi를 시도해요.', cmd: "curl -d \"user=' OR 1=1 -- -&pass=x\" http://ubuntu-arena/login" }]
     : attackPath === 'sqli_union'
-    ? [{ d: '🔎 검색 페이지(/search?q=)가 있어요. 수동이라면 q에 \' 를 넣어 구문 오류(취약점)를 확인하세요. 자동화는 sqlmap(빠르지만 시끄러움).' }, { d: "수동: curl \"http://ubuntu-arena/search?q=x' ORDER BY 5-- -\" 로 컬럼 수를 찾고(오류 나는 숫자-1), 그 수만큼 컬럼을 UNION SELECT 하세요. 어려움은 WAF가 UNION SELECT를 막으니 UN/**/ION SE/**/LECT 로 우회. 자동화는 sqlmap -u ... --dump." }, { d: '수동으로 컬럼 수를 먼저 알아내요.', cmd: 'curl "http://ubuntu-arena/search?q=x\' ORDER BY 5-- -"', cmd2: 'sqlmap -u "http://ubuntu-arena/search?q=1" --dump' }]
+    ? [{ d: '🔎 검색 페이지(/search?q=)가 있어요. 수동이라면 q에 \' 를 넣어 구문 오류(취약점)를 확인하세요. 자동화는 sqlmap(빠르지만 시끄러움).' }, { d: "수동: curl \"http://ubuntu-arena/search?q=x' ORDER BY 4-- -\" 로 컬럼 수를 찾고(오류 나는 숫자-1 = 3개), q=x' UNION SELECT username,password,email FROM users-- - 로 password를 표시 컬럼에 끌어오세요. 어려움은 WAF가 UNION SELECT를 막으니 UN/**/ION SE/**/LECT 로 우회. 자동화는 sqlmap -u ... --dump." }, { d: '수동으로 컬럼 수를 먼저 알아내요.', cmd: 'curl "http://ubuntu-arena/search?q=x\' ORDER BY 4-- -"', cmd2: 'curl "http://ubuntu-arena/search?q=x\' UNION SELECT username,password,email FROM users-- -"' }]
     : attackPath === 'nosql_noauth'
     ? [{ d: '🔎 MongoDB(27017) 포트가 열려 있어요. mongo 명령으로 인증 없이 접속해 보세요.' }, { d: 'mongo --host ubuntu-arena 로 접속하면 인증 없이 DB에 들어갈 수 있어요.' }, { d: '이 명령으로 MongoDB에 접속해요.', cmd: 'mongo --host ubuntu-arena' }]
     : attackPath === 'db_pentest'
@@ -2342,6 +2342,196 @@ function wafDeny() {
   bumpNoise(5); // WAF에 차단된 공격 시도 = 로그에 남는 시끄러운 흔적
   tprint(`HTTP/1.1 403 Forbidden\nContent-Type: text/html\nServer: Apache/2.4.52 (Ubuntu)\n\n<html><head><title>403 Forbidden</title></head><body>\n<h1>Access Denied</h1>\n<p>ModSecurity: Access denied with code 403 (phase 2).\nMatched rule 942100 (SQL Injection Attack Detected via libinjection).</p>\n</body></html>` + edu("\n\n💡 WAF(ModSecurity)가 공격 시그니처를 차단했어요.\n   난독화로 우회하세요: 인라인 주석 UN/**/ION SE/**/LECT, 대소문자 UnIoN sElEcT, URL 인코딩 %55NION."), 'w');
 }
+/* ═══ 미니 SQL 엔진 — 주입된 쿼리를 정규식이 아니라 실제로 파싱·실행 (교육용 서브셋) ═══ */
+function sqlErr(near) { const e = new Error('sql'); e.sqlNear = (near || '').slice(0, 32); return e; }
+function sqlTokenize(s) {
+  const toks = []; let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i++; continue; }
+    if (c === '#') { while (i < s.length && s[i] !== '\n') i++; continue; }
+    if (c === "'" || c === '"') {
+      const q = c; let j = i + 1, str = '';
+      while (j < s.length) {
+        if (s[j] === '\\' && j + 1 < s.length) { str += s[j + 1]; j += 2; continue; }
+        if (s[j] === q) { if (s[j + 1] === q) { str += q; j += 2; continue; } break; }
+        str += s[j]; j++;
+      }
+      if (j >= s.length || s[j] !== q) throw sqlErr(s.slice(i));
+      toks.push({ t: 'str', v: str }); i = j + 1; continue;
+    }
+    if (c === '0' && (s[i + 1] === 'x' || s[i + 1] === 'X')) { let j = i + 2; while (j < s.length && /[0-9a-f]/i.test(s[j])) j++; toks.push({ t: 'num', v: parseInt(s.slice(i + 2, j), 16) || 0 }); i = j; continue; }
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(s[i + 1]))) { let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++; toks.push({ t: 'num', v: parseFloat(s.slice(i, j)) }); i = j; continue; }
+    if (c === '@' && s[i + 1] === '@') { let j = i + 2; while (j < s.length && /[a-z_]/i.test(s[j])) j++; toks.push({ t: 'at', v: s.slice(i, j).toLowerCase() }); i = j; continue; }
+    if (/[a-z_]/i.test(c)) { let j = i; while (j < s.length && /[a-z0-9_]/i.test(s[j])) j++; toks.push({ t: 'id', v: s.slice(i, j) }); i = j; continue; }
+    const two = s.substr(i, 2);
+    if (two === '<=' || two === '>=' || two === '<>' || two === '!=') { toks.push({ t: 'op', v: two }); i += 2; continue; }
+    if (c === '=' || c === '<' || c === '>') { toks.push({ t: 'op', v: c }); i++; continue; }
+    if ('(),*.;'.includes(c)) { toks.push({ t: 'punc', v: c }); i++; continue; }
+    throw sqlErr(s.slice(i));
+  }
+  return toks;
+}
+function SqlParser(toks) { this.toks = toks; this.i = 0; }
+SqlParser.prototype.peek = function () { return this.toks[this.i]; };
+SqlParser.prototype.next = function () { return this.toks[this.i++]; };
+SqlParser.prototype.isKw = function (w) { const t = this.peek(); return t && t.t === 'id' && t.v.toLowerCase() === w; };
+SqlParser.prototype.eatKw = function (w) { if (this.isKw(w)) { this.i++; return true; } return false; };
+SqlParser.prototype.expectPunc = function (p) { const t = this.next(); if (!t || t.t !== 'punc' || t.v !== p) throw sqlErr(t ? String(t.v) : 'EOF'); };
+SqlParser.prototype.parseSelect = function () {
+  if (!this.eatKw('select')) throw sqlErr(this.peek() ? String(this.peek().v) : 'EOF');
+  const cols = [];
+  do { if (this.peek() && this.peek().t === 'punc' && this.peek().v === '*') { this.i++; cols.push({ kind: 'star' }); } else cols.push(this.parseExpr()); }
+  while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
+  let from = null, where = null, orderBy = null, limit = null;
+  if (this.eatKw('from')) { const t = this.next(); if (!t || t.t !== 'id') throw sqlErr(t ? String(t.v) : 'EOF'); from = t.v.toLowerCase(); }
+  if (this.eatKw('where')) where = this.parseExpr();
+  if (this.isKw('order')) { this.i++; if (!this.eatKw('by')) throw sqlErr('order'); const t = this.next(); if (!t || t.t !== 'num') throw sqlErr(t ? String(t.v) : 'EOF'); orderBy = t.v; }
+  if (this.eatKw('limit')) { const a = this.next(); if (!a || a.t !== 'num') throw sqlErr('limit'); if (this.peek() && this.peek().t === 'punc' && this.peek().v === ',') { this.i++; const b = this.next(); limit = { off: a.v, cnt: b ? b.v : 0 }; } else limit = { off: 0, cnt: a.v }; }
+  let node = { kind: 'select', cols, from, where, orderBy, limit };
+  if (this.eatKw('union')) { this.eatKw('all'); node = { kind: 'union', left: node, right: this.parseSelect() }; }
+  return node;
+};
+SqlParser.prototype.parseExpr = function () { return this.parseOr(); };
+SqlParser.prototype.parseOr = function () { let l = this.parseAnd(); while (this.isKw('or')) { this.i++; l = { kind: 'or', l, r: this.parseAnd() }; } return l; };
+SqlParser.prototype.parseAnd = function () { let l = this.parseNot(); while (this.isKw('and')) { this.i++; l = { kind: 'and', l, r: this.parseNot() }; } return l; };
+SqlParser.prototype.parseNot = function () { if (this.isKw('not')) { this.i++; return { kind: 'not', e: this.parseNot() }; } return this.parseCmp(); };
+SqlParser.prototype.parseCmp = function () {
+  const l = this.parsePrimary(); const t = this.peek();
+  if (t && t.t === 'op') { this.i++; return { kind: 'cmp', op: t.v, l, r: this.parsePrimary() }; }
+  if (this.isKw('like')) { this.i++; return { kind: 'like', l, r: this.parsePrimary() }; }
+  if (this.isKw('is')) { this.i++; const neg = this.eatKw('not'); this.eatKw('null'); return { kind: 'isnull', l, neg }; }
+  return l;
+};
+SqlParser.prototype.parsePrimary = function () {
+  const t = this.peek(); if (!t) throw sqlErr('EOF');
+  if (t.t === 'num') { this.i++; return { kind: 'num', v: t.v }; }
+  if (t.t === 'str') { this.i++; return { kind: 'str', v: t.v }; }
+  if (t.t === 'at') { this.i++; return { kind: 'at', v: t.v }; }
+  if (t.t === 'punc' && t.v === '(') {
+    this.i++;
+    if (this.isKw('select')) { const sub = this.parseSelect(); this.expectPunc(')'); return { kind: 'subq', q: sub }; }
+    const e = this.parseExpr(); this.expectPunc(')'); return e;
+  }
+  if (t.t === 'punc' && t.v === '*') { this.i++; return { kind: 'star' }; }
+  if (t.t === 'id') {
+    this.i++;
+    if (this.peek() && this.peek().t === 'punc' && this.peek().v === '(') {
+      this.i++; const args = [];
+      if (!(this.peek() && this.peek().t === 'punc' && this.peek().v === ')')) {
+        do { if (this.peek() && this.peek().t === 'punc' && this.peek().v === '*') { this.i++; args.push({ kind: 'star' }); } else args.push(this.parseExpr()); }
+        while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
+      }
+      this.expectPunc(')'); return { kind: 'func', name: t.v.toLowerCase(), args };
+    }
+    let name = t.v;
+    if (this.peek() && this.peek().t === 'punc' && this.peek().v === '.') { this.i++; const c2 = this.next(); name = (c2 && c2.v) || name; }
+    const low = name.toLowerCase();
+    if (low === 'null') return { kind: 'null' };
+    if (low === 'true') return { kind: 'num', v: 1 };
+    if (low === 'false') return { kind: 'num', v: 0 };
+    return { kind: 'col', name: low };
+  }
+  throw sqlErr(String(t.v));
+};
+function sqlToNum(v) { if (typeof v === 'number') return v; if (v == null) return 0; const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function sqlLooksNum(v) { return typeof v === 'number' || (typeof v === 'string' && v !== '' && !isNaN(Number(v))); }
+function sqlTruthy(v) { if (v == null) return false; return sqlToNum(v) !== 0; }
+function sqlCmp(a, op, b) {
+  let r;
+  if (sqlLooksNum(a) && sqlLooksNum(b)) { const x = sqlToNum(a), y = sqlToNum(b); r = op === '=' ? x === y : op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y : op === '>=' ? x >= y : x !== y; }
+  else { const x = String(a), y = String(b); r = op === '=' ? x === y : op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y : op === '>=' ? x >= y : x !== y; }
+  return r ? 1 : 0;
+}
+function sqlEvalExpr(node, row, ctx) {
+  switch (node.kind) {
+    case 'num': return node.v;
+    case 'str': return node.v;
+    case 'null': return null;
+    case 'at': return node.v === '@@version' ? ctx.db.version : (node.v === '@@datadir' ? '/var/lib/mysql/' : '');
+    case 'col': { if (row && node.name in row) return row[node.name]; throw sqlErr(node.name); }
+    case 'or': return (sqlTruthy(sqlEvalExpr(node.l, row, ctx)) || sqlTruthy(sqlEvalExpr(node.r, row, ctx))) ? 1 : 0;
+    case 'and': return (sqlTruthy(sqlEvalExpr(node.l, row, ctx)) && sqlTruthy(sqlEvalExpr(node.r, row, ctx))) ? 1 : 0;
+    case 'not': return sqlTruthy(sqlEvalExpr(node.e, row, ctx)) ? 0 : 1;
+    case 'cmp': return sqlCmp(sqlEvalExpr(node.l, row, ctx), node.op, sqlEvalExpr(node.r, row, ctx));
+    case 'like': { const s = String(sqlEvalExpr(node.l, row, ctx)); const pat = String(sqlEvalExpr(node.r, row, ctx)); const re = new RegExp('^' + pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$'); return re.test(s) ? 1 : 0; }
+    case 'isnull': { const v = sqlEvalExpr(node.l, row, ctx); const n = v == null; return (node.neg ? !n : n) ? 1 : 0; }
+    case 'subq': { const r = sqlEvalSelect(node.q, ctx); if (!r.rows.length) return null; return r.rows[0][r.columns[0]]; }
+    case 'star': return 1;
+    case 'func': return sqlFunc(node, row, ctx);
+    default: throw sqlErr(node.kind);
+  }
+}
+function sqlFunc(node, row, ctx) {
+  const a = node.args, ev = n => sqlEvalExpr(n, row, ctx);
+  switch (node.name) {
+    case 'ascii': case 'ord': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); return s.length ? s.charCodeAt(0) : 0; }
+    case 'char': return String.fromCharCode(sqlToNum(ev(a[0])));
+    case 'substring': case 'substr': case 'mid': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); const pos = sqlToNum(ev(a[1])); const len = a[2] != null ? sqlToNum(ev(a[2])) : s.length; return s.substr(pos - 1, len); }
+    case 'length': case 'char_length': case 'len': { const v = ev(a[0]); return v == null ? 0 : String(v).length; }
+    case 'concat': return a.map(x => { const v = ev(x); return v == null ? '' : String(v); }).join('');
+    case 'count': return ctx._count != null ? ctx._count : 0;
+    case 'database': case 'schema': return ctx.db.name;
+    case 'version': return ctx.db.version;
+    case 'user': case 'current_user': case 'system_user': return 'app@localhost';
+    case 'if': return sqlTruthy(ev(a[0])) ? ev(a[1]) : ev(a[2]);
+    case 'sleep': { const n = Math.min(4, Math.max(0, sqlToNum(ev(a[0])))); ctx.delay = Math.max(ctx.delay, n); return 0; }
+    case 'benchmark': { ctx.delay = Math.max(ctx.delay, 2); return 0; }
+    default: throw sqlErr(node.name + '()');
+  }
+}
+function sqlEvalSelect(node, ctx) {
+  if (ctx.depth > 8) throw sqlErr('nested too deep');
+  ctx.depth++;
+  try {
+    if (node.kind === 'union') {
+      const L = sqlEvalSelect(node.left, ctx), R = sqlEvalSelect(node.right, ctx);
+      if (L.columns.length !== R.columns.length) { const e = sqlErr('union'); e.unionMismatch = true; throw e; }
+      return { columns: L.columns, rows: L.rows.concat(R.rows.map(r => { const o = {}; L.columns.forEach((c, k) => o[c] = r[R.columns[k]]); return o; })) };
+    }
+    let table = node.from ? ctx.db.tables[node.from] : null;
+    if (node.from && !table) { const e = sqlErr(node.from); e.noTable = node.from; throw e; }
+    let base = table ? table.slice() : [{}];
+    if (node.where) base = base.filter(r => sqlTruthy(sqlEvalExpr(node.where, r, ctx)));
+    if (node.orderBy != null) { const n = node.orderBy; if (n < 1 || n > node.cols.length) { const e = sqlErr('order'); e.badOrder = n; throw e; } }
+    if (node.limit) base = base.slice(node.limit.off, node.limit.off + node.limit.cnt);
+    const columns = [], colNodes = [];
+    node.cols.forEach((cexpr, idx) => {
+      if (cexpr.kind === 'star') { const names = table && table[0] ? Object.keys(table[0]) : (base[0] ? Object.keys(base[0]) : []); names.forEach(nm => { columns.push(nm); colNodes.push({ kind: 'col', name: nm }); }); }
+      else { columns.push(sqlColLabel(cexpr, idx)); colNodes.push(cexpr); }
+    });
+    const rows = base.map(r => { const o = {}; colNodes.forEach((cn, k) => { o[columns[k]] = sqlEvalExpr(cn, r, ctx); }); return o; });
+    return { columns, rows };
+  } finally { ctx.depth--; }
+}
+function sqlColLabel(cexpr, idx) { if (cexpr.kind === 'col') return cexpr.name; if (cexpr.kind === 'at') return cexpr.v; return 'c' + (idx + 1); }
+function sqlSplitStmts(toks) { const out = [[]]; for (const t of toks) { if (t.t === 'punc' && t.v === ';') out.push([]); else out[out.length - 1].push(t); } return out.filter(a => a.length); }
+// 메인 엔트리: 여러 ;-구분 구문 실행 → {results:[{columns,rows}|{error,...}], delay}
+function sqlRun(db, sql) {
+  const ctx = { db, delay: 0, depth: 0 }; const results = [];
+  let stmts;
+  try { stmts = sqlSplitStmts(sqlTokenize(sql)); }
+  catch (e) { return { results: [{ error: 'syntax', near: e.sqlNear || '' }], delay: 0 }; }
+  for (const toks of stmts) {
+    if (!toks.length) continue;
+    try { const p = new SqlParser(toks); const ast = p.parseSelect(); if (p.peek()) throw sqlErr(String(p.peek().v)); results.push(sqlEvalSelect(ast, ctx)); }
+    catch (e) { results.push({ error: e.unionMismatch ? 'union' : e.badOrder ? 'order' : e.noTable ? 'notable' : 'syntax', near: e.sqlNear || '', badOrder: e.badOrder, noTable: e.noTable }); }
+  }
+  if (!results.length) results.push({ error: 'syntax', near: '' });
+  return { results, delay: ctx.delay };
+}
+// 시나리오 데이터로 인메모리 DB 구성
+function sqlDb() {
+  const d = M.blindSqliData || M.sqliData || {};
+  const users = (d.users || []).map(u => ({ id: u.id, username: u.username, password: u.password, email: u.email }));
+  const gallery = [
+    { id: 1, title: '사내 야유회', image: 'derpy.png' },
+    { id: 2, title: '제품 소개', image: 'cat.png' },
+    { id: 3, title: '브랜드 로고', image: 'flag.png' },
+  ];
+  return { name: d.dbName || 'app_db', version: d.dbVersion || '5.7.42-0ubuntu0.18.04.1', tables: { users, gallery } };
+}
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   // 도메인(www.ubuntu-arena.com / ubuntu-arena.com)은 호스트 ubuntu-arena 로 해석(DNS)
@@ -2568,30 +2758,31 @@ function execExt(cmd) {
       out(`HTTP/1.1 401 Unauthorized\nContent-Type: text/html\n\n<h1>로그인 실패</h1><p>아이디 또는 비밀번호가 올바르지 않습니다.</p>` + edu("\n\n💡 이 포털은 Prepared Statement로 파라미터화되어 SQLi가 통하지 않아요(안전).\n   여기는 막다른 길입니다 — 다른 진입점을 찾으세요."), 'w');
       return;
     }
-    if (hasData && M.sqliData && M.attackPath === 'sqli_login') {
+    if (hasData && M.sqliData && M.attackPath === 'sqli_login' && url.includes('/login')) {
       const postBody = hasData[1];
-      if (url.includes('/login') && wafBlocked(postBody)) { wafDeny(); return; }
-      const uq = (postBody.match(/user=([^&]*)/) || [])[1] || postBody;
-      let sInj = uq; try { sInj = decodeURIComponent(uq.replace(/\+/g, ' ')); } catch (e) { sInj = uq.replace(/\+/g, ' '); }
-      sInj = sInj.replace(/\/\*.*?\*\//g, '');  // DB는 인라인 주석 무시 → WAF 우회 후 정상 파싱
-      const tautology = /'\s*(or|\|\|)\s+('?\w+'?|\d+)\s*=\s*('?\w+'?|\d+)/i.test(sInj) || /union\s+select/i.test(sInj);
-      const commented = /--|#/.test(sInj);
-      const quoted = /'/.test(sInj);
-      const isSqli = (M.diff && M.diff.key === 'hard')
-        ? (quoted && tautology && commented)
-        : (/['"]?\s*(OR|or)\s+\d+=\d+/.test(sInj) || /['"]?\s*--/.test(sInj) || /union\s+select/i.test(sInj));
-      if (url.includes('/login')) {
-        if (isSqli) {
-          const sd = M.sqliData;
-          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>로그인 성공!</h1>\n<p>환영합니다, admin</p>\n<pre>── ${sd.dbName} 사용자 테이블 덤프 ──\n${sd.cols.join(' | ')}\n${'─'.repeat(50)}\n${sd.users.map(u => sd.cols.map(col => u[col]).join(' | ')).join('\n')}\n</pre>` + edu(`\n\n💡 SQL Injection — ' OR 1=1 -- 패턴:\n   WHERE user='' OR 1=1 --' AND pass='…'\n   OR 1=1은 항상 참 → 모든 행이 반환 → 첫 번째 사용자(admin)로 로그인\n   -- 이후는 주석 처리 → 비밀번호 검증을 건너뜀\n   대책: Prepared Statement(매개변수 바인딩), WAF, 입력 검증.`), 'g');
-          M.sqliDone = true;
-          if (!M.enumDone) { M.enumDone = true; redGoal(1); }
-          return;
-        }
-        const partial = (M.diff && M.diff.key === 'hard') && (tautology || quoted);
-        out(`HTTP/1.1 401 Unauthorized\n\n<h1>로그인 실패</h1><p>사용자 이름 또는 비밀번호가 올바르지 않습니다.</p>` + (partial ? `\n-- SQL: ...WHERE user='${esc(sInj).slice(0, 28)}' AND pass='...'  (구문 오류 없음 → 주입 미완성)` : '') + edu('\n\n💡 일반적인 로그인 실패에요. SQL Injection을 시도해 보세요:\n   curl -d "user=\' OR 1=1 --&pass=x" http://ubuntu-arena/login\n   (따옴표로 문자열을 닫고 · 항상 참 조건 · 뒤는 -- 로 주석)'), 'w');
+      if (wafBlocked(postBody)) { wafDeny(); return; }
+      const sd = M.sqliData;
+      const uq = (postBody.match(/user=([^&]*)/) || [])[1] || '';
+      const pq = (postBody.match(/pass=([^&]*)/) || [])[1] || '';
+      let userInj = uq, passInj = pq;
+      try { userInj = decodeURIComponent(uq.replace(/\+/g, ' ')); } catch (e) { userInj = uq.replace(/\+/g, ' '); }
+      try { passInj = decodeURIComponent(pq.replace(/\+/g, ' ')); } catch (e) { passInj = pq.replace(/\+/g, ' '); }
+      userInj = userInj.replace(/\/\*.*?\*\//g, ''); passInj = passInj.replace(/\/\*.*?\*\//g, '');
+      const r = sqlRun(sqlDb(), "SELECT id, username, password FROM users WHERE username='" + userInj + "' AND password='" + passInj + "'");
+      const res = r.results[0];
+      if (res.error) {
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${esc(res.near || '')}' at line 1</p>` + edu("\n\n💡 구문 오류가 났어요 — 주입 지점은 맞습니다. 따옴표를 닫고 뒤를 주석 처리하세요.\n   예) user=' OR 1=1 -- &pass=x"), 'w');
         return;
       }
+      if ((res.rows || []).length > 0) {
+        const who = res.rows[0].username || 'admin';
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>로그인 성공!</h1>\n<p>환영합니다, ${esc(String(who))}</p>\n<pre>── ${sd.dbName} 사용자 테이블 ──\n${sd.cols.join(' | ')}\n${'─'.repeat(50)}\n${sd.users.map(u => sd.cols.map(col => u[col]).join(' | ')).join('\n')}\n</pre>` + edu(`\n\n💡 SQL Injection 인증 우회 — WHERE username='' OR 1=1 -- ' AND password='…'\n   OR 1=1은 항상 참 → 행이 반환됨 → 첫 사용자로 로그인, -- 로 비밀번호 검증을 주석 처리.\n   대책: Prepared Statement(매개변수 바인딩), WAF, 입력 검증.`), 'g');
+        M.sqliDone = true;
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      out(`HTTP/1.1 401 Unauthorized\n\n<h1>로그인 실패</h1><p>사용자 이름 또는 비밀번호가 올바르지 않습니다.</p>` + edu('\n\n💡 인증 실패(쿼리는 정상 실행, 일치 행 없음). WHERE 조건을 항상 참으로 만드세요:\n   curl -d "user=\' OR 1=1 -- &pass=x" http://ubuntu-arena/login\n   (따옴표로 문자열을 닫고 · OR 1=1 · 뒤는 -- 로 주석)'), 'w');
+      return;
     }
     if (M.blindSqliData && M.attackPath === 'blind_sqli' && /[?&]id=/i.test(url)) {
       const bsd = M.blindSqliData;
@@ -2599,169 +2790,75 @@ function execExt(cmd) {
       if (!M.blindExtract) M.blindExtract = { target: 'password', len: null, chars: [], done: false };
       const E = M.blindExtract;
       const imgs = ['derpy.png', 'cat.png', 'flag.png'];
-      // id 파라미터의 주입 문자열 추출 + URL 디코드
       let inj = (url.match(/[?&]id=([^&]*)/i) || [])[1] || '';
       try { inj = decodeURIComponent(inj.replace(/\+/g, ' ')); } catch (e) { inj = inj.replace(/\+/g, ' ').replace(/%27/gi, "'").replace(/%20/gi, ' '); }
+      const afterRaw = inj.replace(/^\s*\d+/, '');
+      if (afterRaw.trim() && wafBlocked(afterRaw)) { wafDeny(); return; }
+      const injClean = inj.replace(/\/\*.*?\*\//g, '');
       const baseId = parseInt((inj.match(/^\s*(\d+)/) || [])[1] || '0');
-      let after = inj.replace(/^\s*\d*/, '').trim();             // 숫자 id 뒤의 주입부
-      if (after && wafBlocked(after)) { wafDeny(); return; }
-      after = after.replace(/\/\*.*?\*\//g, '');                 // DB는 인라인 주석 무시 → WAF 우회 후 정상 파싱
-      const low = after.toLowerCase();
-      const baseExists = baseId >= 1 && baseId <= 3;
-      let m2;
+      const r = sqlRun(sqlDb(), 'SELECT title, image FROM gallery WHERE id=' + injClean);
+      const res = r.results[0];
       const normalRow = () => { const img = imgs[(baseId - 1) % imgs.length] || 'derpy.png'; return `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<img src="${img}" alt="${img}"><p>id=${baseId || 1} · 이미지: ${img}</p>`; };
       const emptyRow = () => `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p class="empty">조회 결과 없음 (0 rows)</p>`;
-      // 추출 진행 표시
-      const progress = () => {
-        const n = E.len != null ? E.len : Math.max(E.chars.length, 0);
-        if (!n && E.len == null) return '';
-        let shown = ''; for (let i = 0; i < (E.len != null ? E.len : E.chars.length); i++) shown += (E.chars[i] || '█');
-        return `\n[추출] 대상=${E.target}  길이=${E.len != null ? E.len : '?'}  값: ${shown || '(미상)'}`;
-      };
-      const tryComplete = () => {
-        if (E.done) return false;
-        if (E.len != null && E.len > 0) { let full = ''; for (let i = 0; i < E.len; i++) { if (E.chars[i] == null) return false; full += E.chars[i]; } if (full === secret) { E.done = true; E.full = full; return true; } }
-        return false;
-      };
-      const revealBlind = () => {
-        out(`\n[+] 추출 완료 — users.${E.target}: ${E.full}\n[+] 복원된 자격증명: ${M.sshUser} / ${E.full}` + edu("\n\n💡 Blind SQL Injection 으로 비밀번호를 한 글자씩 복원했어요.\n   ssh " + M.sshUser + "@ubuntu-arena 로 접속하세요.\n   대책: Prepared Statement(매개변수 바인딩), 서버측 입력 검증, DB 에러 메시지 억제."), 'g');
-        M.blindSqliStage = 4; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
-      };
-      // 대상 문자열(어떤 컬럼을 참조하는지)
-      const pickTarget = s => /@@version|version\s*\(\s*\)/i.test(s) ? { name: 'version', str: bsd.dbVersion } : /passw|pass\b/i.test(s) ? { name: 'password', str: secret } : /user\s*name|\busername\b|\blogin\b/i.test(s) ? { name: 'username', str: M.sshUser } : { name: 'password', str: secret };
-      // 단일 불리언 술어 평가 → {val, fill} | null (해석 실패)
-      function evalPred(p) {
+      const progress = () => { const shownLen = E.len != null ? E.len : E.chars.length; if (!shownLen && E.len == null) return ''; let shown = ''; for (let i = 0; i < shownLen; i++) shown += (E.chars[i] || '█'); return `\n[추출] 대상=${E.target}  길이=${E.len != null ? E.len : '?'}  값: ${shown || '(미상)'}`; };
+      const tryComplete = () => { if (E.done) return false; if (E.len != null && E.len > 0) { let full = ''; for (let i = 0; i < E.len; i++) { if (E.chars[i] == null) return false; full += E.chars[i]; } if (full === secret) { E.done = true; E.full = full; return true; } } return false; };
+      const revealBlind = () => { out(`\n[+] 추출 완료 — users.${E.target}: ${E.full}\n[+] 복원된 자격증명: ${M.sshUser} / ${E.full}` + edu("\n\n💡 Blind SQL Injection 으로 비밀번호를 한 글자씩 복원했어요.\n   ssh " + M.sshUser + "@ubuntu-arena 로 접속하세요.\n   대책: Prepared Statement(매개변수 바인딩), 서버측 입력 검증, DB 에러 메시지 억제."), 'g'); M.blindSqliStage = 4; if (!M.enumDone) { M.enumDone = true; redGoal(1); } };
+      const fillFromTruth = (hit) => {
+        if (!hit) return;
+        const tgtName = /passw/i.test(injClean) ? 'password' : /user\s*name|\busername\b/i.test(injClean) ? 'username' : /@@version|version\s*\(/i.test(injClean) ? 'version' : (E.target || 'password');
         let m;
-        // ASCII(SUBSTRING(inner,P,1)) <op> K
-        if ((m = p.match(/ascii\s*\(\s*(?:substring|substr|mid)\s*\((.*?),\s*(\d+)\s*,\s*1\s*\)\s*\)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/i))) {
-          const tgt = pickTarget(m[1]), pos = +m[2], op = m[3], k = +m[4];
-          const code = pos >= 1 && pos <= tgt.str.length ? tgt.str.charCodeAt(pos - 1) : 0;
-          const val = cmp(code, op, k);
-          const fill = (op === '=' && val) ? { pos, chr: String.fromCharCode(k), tgt } : null;
-          return { val, fill };
-        }
-        // SUBSTRING(inner,P,1) <op> 'X'  (또는 = 0xHH / CHAR(n))
-        if ((m = p.match(/(?:substring|substr|mid)\s*\((.*?),\s*(\d+)\s*,\s*1\s*\)\s*(=|like|<>|!=)\s*(?:'([^']?)'|0x([0-9a-f]{2})|char\s*\(\s*(\d+)\s*\))/i))) {
-          const tgt = pickTarget(m[1]), pos = +m[2], op = m[3];
-          let ch = m[4] != null ? m[4] : m[5] != null ? String.fromCharCode(parseInt(m[5], 16)) : m[6] != null ? String.fromCharCode(+m[6]) : '';
-          const actual = pos >= 1 && pos <= tgt.str.length ? tgt.str[pos - 1] : '';
-          let val = actual === ch; if (op === '<>' || op === '!=') val = !val;
-          const fill = ((op === '=' || op === 'like') && val) ? { pos, chr: ch, tgt } : null;
-          return { val, fill };
-        }
-        // LENGTH(inner) <op> K
-        if ((m = p.match(/(?:char_length|length|len)\s*\((.*?)\)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/i))) {
-          const tgt = pickTarget(m[1]), op = m[2], k = +m[3];
-          const val = cmp(tgt.str.length, op, k);
-          const fill = (op === '=' && val) ? { lenOf: tgt, len: k } : null;
-          return { val, fill };
-        }
-        // @@version LIKE 'x%'
-        if ((m = p.match(/@@version\s+like\s+'([^']+)'/i))) {
-          const pat = m[1].replace(/%/g, ''); return { val: bsd.dbVersion.indexOf(pat) === 0 || bsd.dbVersion.indexOf(pat) >= 0, fill: null };
-        }
-        // 전체 문자열 동등 비교: (SELECT password ...) = 'guess'
-        if ((m = p.match(/\)\s*(=|<>|!=)\s*'([^']{2,})'/i))) {
-          const tgt = pickTarget(p), op = m[1]; let val = tgt.str === m[2]; if (op !== '=') val = !val;
-          const fill = (op === '=' && val) ? { whole: tgt, str: m[2] } : null;
-          return { val, fill };
-        }
-        // 숫자 비교: N <op> M
-        if ((m = p.match(/(\d+)\s*(>=|<=|<>|!=|=|>|<)\s*(\d+)/))) return { val: cmp(+m[1], m[2], +m[3]), fill: null };
-        // true/false 리터럴
-        if (/\btrue\b/i.test(p)) return { val: true, fill: null };
-        if (/\bfalse\b/i.test(p)) return { val: false, fill: null };
-        return null;
-      }
-      function cmp(a, op, b) { return op === '=' ? a === b : op === '>' ? a > b : op === '<' ? a < b : op === '>=' ? a >= b : op === '<=' ? a <= b : (op === '<>' || op === '!=') ? a !== b : false; }
-      function applyFill(fill) {
-        if (!fill) return;
-        if (fill.pos) { E.target = fill.tgt.name; E.chars[fill.pos - 1] = fill.chr; }
-        else if (fill.len != null) { E.target = fill.lenOf.name; E.len = fill.len; }
-        else if (fill.whole) { E.target = fill.whole.name; E.len = fill.str.length; for (let i = 0; i < fill.str.length; i++) E.chars[i] = fill.str[i]; }
-      }
-
-      // ── 1) 홑따옴표만 삽입 → SQL 구문 오류 (취약점 확인) ──
-      if (/'\s*$/.test(after) && !/\b(and|or|union|select|sleep|substring|substr|mid|ascii|length|char_length|if|benchmark)\b/i.test(after)) {
-        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near ''' at line 1</p>` + edu("\n\n💡 홑따옴표(')로 구문 오류가 났어요 — SQL Injection 취약점 확인!\n   화면에 데이터가 바로 안 보이니(Blind), 참/거짓으로 한 글자씩 추출해야 해요.\n   먼저 ' AND 1=1-- - (참) 과 ' AND 1=2-- - (거짓) 의 응답 차이를 확인하세요."), 'w');
-        if (M.blindSqliStage < 1) M.blindSqliStage = 1;
-        return;
-      }
-      // ── 2) 직접 버전 노출(스택 쿼리 형태): ;select @@version ──
-      if (/;\s*select\s+@@version/i.test(after) || /union\s+select\s+@@version/i.test(after)) {
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p>${bsd.dbVersion}</p>` + edu("\n\n💡 DB 버전이 응답에 노출됐어요: MySQL " + bsd.dbVersion), 'g');
-        M.blindDbVersionRevealed = true; if (M.blindSqliStage < 3) M.blindSqliStage = 3;
-        return;
-      }
-      // ── 3) UNION SELECT → 컬럼 수 불일치(바로 덤프 금지, PR D에서 정교화) ──
-      if (/union\s+(all\s+)?select/i.test(after)) {
-        const cols = (after.match(/union\s+(?:all\s+)?select\s+([^-#]+)/i) || [])[1] || '';
-        const n = cols.split(',').length;
-        if (n !== bsd.cols.length) {
-          out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수가 안 맞아요(원본 쿼리는 ${bsd.cols.length}개 컬럼).\n   ORDER BY n-- - 로 컬럼 수를 먼저 알아내거나, Blind(참/거짓)로 추출하세요.`), 'w');
+        if ((m = injClean.match(/(?:substring|substr|mid)\s*\([^,]*,\s*(\d+)\s*,\s*1\s*\)\s*=\s*(?:'([^']?)'|char\s*\(\s*(\d+)\s*\)|0x([0-9a-f]{2}))/i))) { const pos = +m[1]; const ch = m[2] != null ? m[2] : m[3] != null ? String.fromCharCode(+m[3]) : m[4] != null ? String.fromCharCode(parseInt(m[4], 16)) : ''; E.target = tgtName; E.chars[pos - 1] = ch; }
+        else if ((m = injClean.match(/ascii\s*\(\s*(?:substring|substr|mid)\s*\([^,]*,\s*(\d+)\s*,\s*1\s*\)\s*\)\s*=\s*(\d+)/i))) { const pos = +m[1]; E.target = tgtName; E.chars[pos - 1] = String.fromCharCode(+m[2]); }
+        else if ((m = injClean.match(/(?:char_length|length|len)\s*\([^)]*\)\s*=\s*(\d+)/i))) { E.target = tgtName; E.len = +m[1]; }
+      };
+      const render = () => {
+        if (!M) return;
+        if (res.error) {
+          if (res.error === 'union') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수가 원본 쿼리(2개: title,image)와 안 맞아요. ORDER BY n-- - 로 컬럼 수를 먼저 확인하세요.`), 'w');
+          else if (res.error === 'order') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>Unknown column '${res.badOrder}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${res.badOrder} 오류 → 컬럼은 ${res.badOrder - 1}개예요(title,image).`), 'w');
+          else if (res.error === 'notable') out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1>\n<p>Table doesn't exist: ${esc(res.noTable || '')}</p>`, 'w');
+          else out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${esc(res.near || '')}' at line 1</p>` + edu("\n\n💡 홑따옴표(')나 잘못된 구문으로 SQL 오류가 났어요 — SQL Injection 취약점 확인!\n   Blind라 데이터가 안 보이니 ' AND 1=1-- - (참=정상) vs ' AND 1=2-- - (거짓=빈 응답) 차이로\n   ASCII(SUBSTRING((SELECT password FROM users LIMIT 1,1),N,1))>K 를 이진탐색해 한 글자씩 추출하세요."), 'w');
+          if (M.blindSqliStage < 1) M.blindSqliStage = 1;
           return;
         }
-        // 컬럼 수 일치 → 데이터 노출
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<pre>${bsd.cols.join(' | ')}\n${'─'.repeat(50)}\n${bsd.users.map(u => bsd.cols.map(c2 => u[c2]).join(' | ')).join('\n')}</pre>` + edu("\n\n💡 UNION 컬럼 수를 맞춰 데이터를 추출했어요."), 'g');
-        E.done = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
-        return;
-      }
-      // ── 4) ORDER BY n → 컬럼 수 탐지 ──
-      if ((m2 = after.match(/order\s+by\s+(\d+)/i))) {
-        const n = +m2[1];
-        if (n <= bsd.cols.length) out(`HTTP/1.1 200 OK\n\n<h1>갤러리</h1><img src="derpy.png"><p>정상</p>` + edu(`\n\n💡 ORDER BY ${n} 정상 — 컬럼이 최소 ${n}개 있어요. 숫자를 더 키워 보세요.`), 'g');
-        else out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>Unknown column '${n}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${n} 오류 — 컬럼은 ${n - 1}개예요. (UNION SELECT에 컬럼 ${n - 1}개를 맞추세요.)`), 'w');
-        return;
-      }
-      // ── 5) 시간 기반(Time-based) ──
-      if (/sleep\s*\(\s*\d+\s*\)|benchmark\s*\(/i.test(after)) {
-        let cond = true, condPred = null;
-        const ifm = after.match(/if\s*\((.+?),\s*sleep\s*\(\s*(\d+)\s*\)/i);
-        let sec = 0;
-        if (ifm) { condPred = evalPred(ifm[1]); cond = condPred ? condPred.val : false; sec = +ifm[2]; }
-        else { const sm = after.match(/sleep\s*\(\s*(\d+)\s*\)/i); sec = sm ? +sm[1] : 0; const pm = after.match(/and\s+(.+?)\s+and\s+sleep/i); if (pm) { condPred = evalPred(pm[1]); cond = condPred ? condPred.val : false; } else cond = true; }
-        const capped = Math.min(4, Math.max(1, sec));
-        if (cond) {
-          out(`[요청 전송] 응답 대기 중... (지연 감지 ~${capped}s)`, 'i');
-          later(() => { if (!M) return; if (condPred) applyFill(condPred.fill); out(`HTTP/1.1 200 OK  [응답 지연 ~${capped}s → 조건 참(TRUE)]` + progress(), 'g'); if (tryComplete()) revealBlind(); }, capped * 1000);
+        const rows = res.rows || [];
+        const verLeak = r.results.some(x => !x.error && (x.rows || []).some(rw => Object.values(rw).some(v => v === sqlDb().version)));
+        if (/@@version|version\s*\(/i.test(injClean) && verLeak) {
+          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p>${bsd.dbVersion}</p>` + edu("\n\n💡 DB 버전이 응답에 노출됐어요: MySQL " + bsd.dbVersion + "\n   이 버전으로 알려진 취약점을 검색하거나, Blind 기법으로 users.password 를 추출하세요."), 'g');
+          M.blindDbVersionRevealed = true; if (M.blindSqliStage < 3) M.blindSqliStage = 3; return;
+        }
+        if (/union\s+select/i.test(injClean)) {
+          const leaked = rows.some(rw => Object.values(rw).some(v => v === secret || bsd.users.some(u => u.password === v)));
+          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리 — 결과</h1>\n<pre>${res.columns.join(' | ')}\n${'─'.repeat(50)}\n${rows.map(rw => res.columns.map(c2 => rw[c2]).join(' | ')).join('\n')}</pre>` + edu(leaked ? "\n\n💡 UNION SELECT로 users 테이블 값을 표시 컬럼에 끌어와 자격증명을 추출했어요." : "\n\n💡 UNION은 통했지만 민감 컬럼을 고르지 않았어요. 예) 1 UNION SELECT username,password FROM users-- - 로 password를 표시 컬럼에 넣으세요."), 'g');
+          if (leaked) { E.done = true; E.full = secret; M.blindSqliStage = 4; if (!M.enumDone) { M.enumDone = true; redGoal(1); } }
+          else if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+          return;
+        }
+        const hit = rows.length > 0;
+        fillFromTruth(hit);
+        if (rows.length > 1) {
+          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리 — 전체</h1>\n<table><tr><th>title</th><th>image</th></tr>${rows.map(rw => `<tr><td>${esc(String(rw.title))}</td><td>${esc(String(rw.image))}</td></tr>`).join('')}</table>` + progress() + edu("\n\n💡 항상 참 조건으로 갤러리 전체 행이 보여요(가시적 SQLi). 단 자격증명은 users 테이블에 있어 Blind 추출(ASCII/SUBSTRING)이나 UNION으로 빼내야 해요."), 'g');
+        } else if (hit) {
+          const pureNum = /^\s*\d+\s*$/.test(inj);
+          out(normalRow() + progress() + (pureNum ? edu("\n\n💡 정상 조회. id 뒤에 ' 를 붙여(예: id=1') 취약점을 확인하거나, ' AND 1=1-- - / ' AND 1=2-- - 로 참·거짓 응답 차이를 확인하세요.") : ''), pureNum ? 'i' : 'g');
         } else {
-          out(`HTTP/1.1 200 OK  [즉시 응답 → 조건 거짓(FALSE)]`, 'w');
+          out(emptyRow() + progress(), 'w');
         }
+        if (M.blindSqliStage < 2 && !/^\s*\d+\s*$/.test(inj)) M.blindSqliStage = 2;
+        if (tryComplete()) revealBlind();
+      };
+      // 시간 기반(Time-based): SLEEP/BENCHMARK → 지연 여부가 곧 참/거짓 오라클
+      if (!res.error && /sleep\s*\(|benchmark\s*\(/i.test(injClean)) {
+        const delayed = r.delay > 0;
+        fillFromTruth(delayed);
         if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+        if (delayed) { out(`[요청 전송] 응답 대기 중... (지연 감지 ~${r.delay}s)`, 'i'); later(() => { if (!M) return; out(`HTTP/1.1 200 OK  [응답 지연 ~${r.delay}s → 조건 참(TRUE)]` + progress(), 'g'); if (tryComplete()) revealBlind(); }, r.delay * 1000); }
+        else out(`HTTP/1.1 200 OK  [즉시 응답 → 조건 거짓(FALSE)]` + progress(), 'w');
         return;
       }
-      // ── 6) 불리언 기반(Boolean-based) ──
-      if (/\b(and|or)\b/i.test(after) || /^\s*('|\))/.test(after)) {
-        // OR 1=1 특례: 모든 갤러리 행(비민감) 노출
-        if (/\bor\b\s+1\s*=\s*1\b/i.test(after)) {
-          out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리 — 전체</h1>\n<table><tr><th>id</th><th>image</th></tr><tr><td>1</td><td>derpy.png</td></tr><tr><td>2</td><td>cat.png</td></tr><tr><td>3</td><td>flag.png</td></tr></table>` + edu("\n\n💡 OR 1=1 → 항상 참 → 갤러리 모든 행이 보여요(가시적 SQLi 증명).\n   단, 자격증명은 users 테이블에 있어 이렇게는 안 나와요.\n   Blind 추출(SUBSTRING/ASCII) 또는 sqlmap 으로 users.password 를 빼내세요."), 'g');
-          if (M.blindSqliStage < 2) M.blindSqliStage = 2;
-          return;
-        }
-        // AND/OR 로 연결된 술어 평가
-        let pred = null, conn = 'and';
-        const am = after.match(/\band\s+(.+?)(?:\s*--|\s*#|$)/i), om = after.match(/\bor\s+(.+?)(?:\s*--|\s*#|$)/i);
-        if (am) { pred = evalPred(am[1]); conn = 'and'; }
-        else if (om) { pred = evalPred(om[1]); conn = 'or'; }
-        if (pred) {
-          const result = conn === 'and' ? (baseExists && pred.val) : (baseExists || pred.val);
-          if (pred.val) applyFill(pred.fill);
-          if (result) { out(normalRow() + progress(), 'g'); }
-          else { out(emptyRow() + progress(), 'w'); }
-          if (M.blindSqliStage < 2) M.blindSqliStage = 2;
-          if (tryComplete()) revealBlind();
-          return;
-        }
-        // 해석 못한 주입 → 일반 구문 오류
-        out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>You have an error in your SQL syntax near '${esc(after).slice(0, 24)}'</p>`, 'w');
-        return;
-      }
-      // ── 7) 순수 숫자 id (주입 없음) → 정상 레코드 ──
-      if (/^\d+$/.test(inj.trim())) {
-        if (baseExists) out(normalRow() + edu("\n\n💡 정상 조회. id 뒤에 ' 를 붙여(예: id=1') 취약점을 확인해 보세요."), 'i');
-        else out(emptyRow(), 'w');
-        return;
-      }
+      if (r.delay > 0) { out(`[요청 전송] 응답 대기 중... (지연 감지 ~${r.delay}s)`, 'i'); later(render, r.delay * 1000); }
+      else render();
+      return;
     }
     if (M.attackPath === 'cookie_hijack' && M.burpActive && M.interceptOn && M.cookieData && (hasData || url.includes('/login'))) {
       const cd = M.cookieData;
@@ -2857,39 +2954,30 @@ function execExt(cmd) {
     }
     // ── UNION SQLi 수동 공략: /search?q= 에 정확한 구문(따옴표 탈출·컬럼 수·주석) 요구 ──
     if (M.sqliData && M.attackPath === 'sqli_union' && url.includes('/search') && /[?&]q=/i.test(url)) {
-      const sd = M.sqliData, ncol = sd.cols.length;
+      const sd = M.sqliData;
+      const secret = ((sd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
       let q = (url.match(/[?&]q=([^&]*)/i) || [])[1] || '';
       try { q = decodeURIComponent(q.replace(/\+/g, ' ')); } catch (e) { q = q.replace(/\+/g, ' '); }
       if (wafBlocked(q)) { wafDeny(); return; }
-      q = q.replace(/\/\*.*?\*\//g, '');  // DB는 인라인 주석을 무시 → WAF 우회 후 정상 파싱(현실적)
-      const hasQuote = /'/.test(q);
-      const hasComment = /--|#/.test(q);
-      // 1) 따옴표만 → 구문 오류
-      if (hasQuote && /'\s*$/.test(q) && !/union|order\s+by|select/i.test(q)) {
-        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '''' at line 1</p>` + edu("\n\n💡 문자열 컨텍스트예요. ' 로 따옴표를 닫았더니 구문 오류가 났어요(취약).\n   ORDER BY n-- - 로 컬럼 수를 먼저 알아낸 뒤 UNION SELECT로 추출하세요."), 'w');
+      const qClean = q.replace(/\/\*.*?\*\//g, '');
+      const r = sqlRun(sqlDb(), "SELECT id, username, email FROM users WHERE username='" + qClean + "'");
+      const res = r.results[0];
+      if (res.error) {
+        if (res.error === 'union') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 원본 쿼리는 컬럼 3개(id,username,email)예요. ORDER BY n-- - 로 확인한 뒤 UNION SELECT에 3개를 맞추세요.`), 'w');
+        else if (res.error === 'order') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>Unknown column '${res.badOrder}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${res.badOrder} 오류 → 컬럼은 ${res.badOrder - 1}개예요. UNION SELECT에 ${res.badOrder - 1}개를 맞추세요.`), 'w');
+        else out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${esc(res.near || '')}' at line 1</p>` + edu("\n\n💡 문자열 컨텍스트예요. ' 로 문자열을 닫고 뒤쪽 따옴표는 -- - 로 주석 처리해야 해요.\n   예) q=x' ORDER BY 4-- -  로 컬럼 수를 찾고, q=x' UNION SELECT username,password,email FROM users-- - 로 덤프."), 'w');
         return;
       }
-      // 2) ORDER BY n → 컬럼 수 탐지(따옴표로 문자열을 닫아야 함)
-      let om;
-      if ((om = q.match(/order\s+by\s+(\d+)/i)) && hasQuote) {
-        const n = +om[1];
-        if (n <= ncol) out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>일치하는 직원이 없습니다.</p>` + edu(`\n\n💡 ORDER BY ${n} 정상 — 컬럼이 최소 ${n}개. 숫자를 키워 한계를 찾으세요.`), 'g');
-        else out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>Unknown column '${n}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${n} 오류 → 컬럼은 ${n - 1}개예요. UNION SELECT에 컬럼 ${n - 1}개(예: 1,2,3,...)를 맞추세요.`), 'w');
-        return;
-      }
-      // 3) UNION SELECT → 컬럼 수 일치해야 덤프
-      let um2;
-      if ((um2 = q.match(/union\s+(?:all\s+)?select\s+([^-#]+)/i))) {
-        if (!hasQuote) { out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>일치하는 직원이 없습니다.</p>` + edu("\n\n💡 숫자 컨텍스트가 아니에요(문자열 검색). ' 로 따옴표를 먼저 닫아야 UNION이 붙어요: q=x' UNION SELECT ...-- -"), 'w'); return; }
-        const items = um2[1].split(',').length;
-        if (items !== ncol) { out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수(${items})가 원본 쿼리(${ncol}개)와 안 맞아요. ORDER BY로 알아낸 ${ncol}개로 맞추세요.`), 'w'); return; }
-        if (!hasComment) { out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1><p>You have an error in your SQL syntax near the trailing quote</p>` + edu("\n\n💡 컬럼 수는 맞았는데 뒤 따옴표가 남아 구문 오류예요. 끝에 -- - 로 주석 처리하세요."), 'w'); return; }
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<pre>${sd.cols.join(' | ')}\n${'─'.repeat(50)}\n${sd.users.map(u => sd.cols.map(c2 => u[c2]).join(' | ')).join('\n')}</pre>` + edu(`\n\n💡 UNION SQL Injection 성공 — 컬럼 수(${ncol})를 맞추고 주석으로 뒤를 정리해 users 테이블을 추출했어요.\n   ${M.sshUser} / ${M.sshPw} 로 SSH 접속하세요. 대책: Prepared Statement, 최소 권한.`), 'g');
+      const rows = res.rows || [];
+      const leaked = /union\s+select/i.test(qClean) && rows.some(rw => Object.values(rw).some(v => v === secret || sd.users.some(u => u.password === v)));
+      if (leaked) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<pre>${res.columns.join(' | ')}\n${'─'.repeat(50)}\n${rows.map(rw => res.columns.map(c2 => rw[c2]).join(' | ')).join('\n')}</pre>` + edu(`\n\n💡 UNION SQL Injection 성공 — 원본과 컬럼 수(3)를 맞추고 password를 표시 컬럼에 끌어와 users 테이블을 덤프했어요.\n   ${M.sshUser} / ${M.sshPw} 로 SSH 접속하세요. 대책: Prepared Statement, 최소 권한.`), 'g');
         M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
         return;
       }
-      // 4) 주입 없는 일반 검색
-      if (!hasQuote && !/union|order\s+by/i.test(q)) { out(`HTTP/1.1 200 OK\n\n<h1>검색 결과</h1><p>"${esc(q).slice(0, 20)}" 검색 — 일치하는 직원이 없습니다.</p>` + edu("\n\n💡 검색 파라미터 q 에 ' 를 넣어 SQL 구문 오류가 나는지 확인해 보세요(취약점 탐지)."), 'i'); return; }
+      if (!rows.length) { out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<p>"${esc(qClean).slice(0, 24)}" — 일치하는 직원이 없습니다.</p>` + edu("\n\n💡 검색 파라미터 q 에 ' 를 넣어 SQL 구문 오류가 나는지 확인하세요(취약점 탐지). 이어서 ORDER BY n-- - 로 컬럼 수를 찾고 UNION SELECT로 추출."), 'i'); return; }
+      out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과 (${rows.length}건)</h1>\n<pre>${res.columns.join(' | ')}\n${'─'.repeat(50)}\n${rows.map(rw => res.columns.map(c2 => rw[c2]).join(' | ')).join('\n')}</pre>` + edu("\n\n💡 이 페이지는 id·username·email만 표시하고 password는 보여주지 않아요.\n   UNION SELECT로 password를 표시 컬럼에 끌어오세요: q=x' UNION SELECT username,password,email FROM users-- -"), 'g');
+      return;
     }
     const page = M.targetWeb[url] || M.targetWeb[url.replace(/\/$/, '')] || M.targetWeb[url + '/'];
     if (!page) { out(`curl: (7) Failed to connect to ${url} — 404 Not Found`, 'e'); return; }
