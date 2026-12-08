@@ -19,6 +19,7 @@
 ## [Unreleased]
 
 ### 추가
+- **online** 사건 조사실 BurpSuite·Wireshark GUI 창 — 터미널 텍스트 출력에서 별도 드래그 가능 패널로 전환; BurpSuite Proxy(인터셉트·Forward/Drop·Cookie Jar 편집·HTTP History), Wireshark(디스플레이 필터·프로토콜 색상·패킷 상세); 터미널 명령과 GUI 버튼 이중 제어 (#99)
 - **online** 이론 퀴즈 12-07 교안 10문항 추가 — OWASP Top 10(2017/2022/2025), BurpSuite 프록시, ZAP 크롤러, 웹 침투 도구; 총 110문항 (#95)
 - **online** 이론 퀴즈 모드 — 23개 교안 기반 95문항(4지선다·O/X·빈칸 채우기), 7개 카테고리, 난이도 필터, 타이머, 오답 복습, localStorage 진행률 저장; 메인 메뉴에 퀴즈 버튼 추가 (#94)
 - **online** BurpSuite 쿠키 변조 킬체인 — HTTP 프록시 가로채기→쿠키 변조→관리자 패널 접근(T1557/T1539); Wireshark/tshark 패킷 분석 강화 — 디스플레이 필터(-Y)로 HTTP 쿠키·FTP 자격증명 추출(T1040); 전략서 공격 해설 + 방어 카드 추가 (#93)
