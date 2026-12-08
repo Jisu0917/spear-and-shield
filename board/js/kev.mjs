@@ -12,7 +12,34 @@ export const SOURCES = Object.freeze([
 export const BROWSER_SOURCE = SOURCES[1];
 
 const CVE_RE = /^CVE-\d{4}-\d{4,}$/;
+const CWE_RE = /^CWE-\d{1,6}$/;
 const short = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+/** 길면 단어 경계에서 자르고 말줄임표를 붙인다(화면용 설명 필드). */
+function clip(s, n) {
+  if (typeof s !== 'string') return '';
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s.,;:]+$/, '')}…`;
+}
+
+/** notes 필드에서 제조사 공식 권고문 등 https URL만 뽑는다(최대 2개). 그 밖의 글은 버린다. */
+function advisoryUrls(notes) {
+  if (typeof notes !== 'string') return [];
+  const out = [];
+  for (const m of notes.matchAll(/https:\/\/[^\s;,)"'<>]+/g)) {
+    const u = m[0].replace(/[.,;]+$/, '');
+    if (u.length <= 300 && !out.includes(u)) out.push(u);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
+/** cwes 배열에서 CWE-숫자 형식만 남긴다(최대 3개). */
+function cweList(cwes) {
+  if (!Array.isArray(cwes)) return [];
+  return cwes.filter((c) => typeof c === 'string' && CWE_RE.test(c)).slice(0, 3);
+}
 
 /**
  * KEV 원본(JSON으로 읽은 객체)을 정규화한다. 형식이 약속과 다르면 던진다 → 호출한 쪽이 schema_error로 기록.
@@ -48,7 +75,11 @@ export function normalizeKev(raw, { source, fetchedAt, previousIds = null, rawSh
   const brief = (v) => ({
     cveID: v.cveID, vendorProject: short(v.vendorProject, 60), product: short(v.product, 80),
     vulnerabilityName: short(v.vulnerabilityName, 140), dateAdded: short(v.dateAdded, 10),
-    ransomware: short(v.knownRansomwareCampaignUse, 12)
+    ransomware: short(v.knownRansomwareCampaignUse, 12),
+    // 실무자용 맥락 — 전부 KEV 응답 안에 있는 값. 공격 명령어·악용 방법은 담지 않는다.
+    cwes: cweList(v.cwes), dueDate: short(v.dueDate, 10),
+    requiredAction: clip(v.requiredAction, 160), shortDescription: clip(v.shortDescription, 220),
+    advisories: advisoryUrls(v.notes)
   });
   // 가장 최근에 등재된 항목 몇 건(첫날처럼 비교할 전날 기록이 없을 때도 "지금 날아온 창"을 보여 주기 위한 맥락).
   const latest = [...raw.vulnerabilities].sort((a, b) => String(b.dateAdded).localeCompare(String(a.dateAdded))).slice(0, 5).map(brief);

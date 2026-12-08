@@ -55,8 +55,9 @@ function drawScene(host, { stale, spears, empty, staleText, quietText }) {
     el('div', { class: 'a-sky' }), el('div', { class: 'a-ground' }), img('a-castle', 'castle'),
     img('a-rogue', attack ? 'rogue-stab' : 'rogue-idle'),
     img('a-knight', stale ? 'knight-hit' : attack ? 'knight-block' : 'knight-idle'));
-  spears.slice(0, MAX_SPEARS).forEach((label, i) => {
-    const sp = el('div', { class: 'a-spear' }, el('span', { class: 'a-label', text: label }), img('a-shaft', 'spear'));
+  spears.slice(0, MAX_SPEARS).forEach((s, i) => {
+    const { label, hot } = typeof s === 'string' ? { label: s, hot: false } : s;
+    const sp = el('div', { class: `a-spear${hot ? ' is-hot' : ''}` }, el('span', { class: `a-label${hot ? ' hot' : ''}`, text: hot ? `${label} ⚠` : label }), img('a-shaft', 'spear'));
     sp.style.setProperty('--i', String(i)); sp.style.setProperty('--n', String(Math.min(spears.length, MAX_SPEARS)));
     root.append(sp);
   });
@@ -131,7 +132,7 @@ function renderPanel(ids, state, opts = {}) {
   // 창: 전날 기록에 없던 항목(실제) / 합성 재생에서는 전일 대비 증가분 한 자루
   let spears = [];
   if (opts.synthetic) { const c = last ? comparisonFor(rows, last) : null; if (c && c.state === 'comparable' && c.signed > 0) spears = [`+${fmtNum(c.magnitude)}${c.unit}`]; }
-  else if (ev && ev.added) spears = ev.added.map((a) => a.cveID);
+  else if (ev && ev.added) spears = ev.added.map((a) => ({ label: a.cveID, hot: a.ransomware === 'Known' }));
   drawScene($(ids.scene), { stale, empty: !last, spears, quietText: rows.length < 2 ? '첫 기록 · 다음 날짜부터 비교' : null, staleText: fail ? `${fail.badge} · 마지막 정상값 사수 중` : null });
   return { last, ev };
 }
@@ -144,6 +145,31 @@ function table(node, head, body) {
   node.replaceChildren(el('thead', {}, el('tr', {}, head.map((h) => el('th', { scope: 'col', text: h })))), el('tbody', {}, body));
 }
 
+// KEV 조치 기한이 임박(14일 이내)했거나 이미 지났는가 — 실무자가 먼저 봐야 할 항목 표시용.
+function dueSoon(d) { if (typeof d !== 'string' || !d) return false; const t = Date.parse(`${d}T00:00:00Z`); if (Number.isNaN(t)) return false; return (t - Date.now()) / 86400000 <= 14; }
+
+// KEV 항목 한 건 → 실무자용 카드. 값은 전부 KEV 응답 안에 있는 것이며, 공격 명령어·악용 수법은 담지 않는다.
+function spearCard(x) {
+  const hot = x.ransomware === 'Known';
+  const cveHref = `https://www.cve.org/CVERecord?id=${encodeURIComponent(x.cveID)}`;
+  const tags = el('div', { class: 'sc-tags' },
+    hot ? el('span', { class: 'tag ransom', text: '랜섬웨어 악용 확인' }) : null,
+    ...(x.cwes || []).map((c) => el('a', { class: 'tag cwe mono', href: `https://cwe.mitre.org/data/definitions/${encodeURIComponent(c.replace(/^CWE-/, ''))}.html`, target: '_blank', rel: 'noopener noreferrer', text: c })),
+    x.dueDate ? el('span', { class: `tag due${dueSoon(x.dueDate) ? ' soon' : ''}`, text: `조치 기한 ${x.dueDate}` }) : null);
+  const links = el('div', { class: 'sc-links small' },
+    el('a', { href: cveHref, target: '_blank', rel: 'noopener noreferrer', text: '취약점 상세 ↗' }),
+    ...(x.advisories || []).map((u, i) => el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: `제조사 권고문${(x.advisories.length > 1) ? ` ${i + 1}` : ''} ↗` })),
+    el('a', { href: `https://news.google.com/search?q=${encodeURIComponent(x.cveID)}`, target: '_blank', rel: 'noopener noreferrer', text: '뉴스 검색 ↗' }));
+  return el('li', { class: `scard${hot ? ' is-hot' : ''}` },
+    el('div', { class: 'sc-head' },
+      el('a', { class: 'mono cve', href: cveHref, target: '_blank', rel: 'noopener noreferrer', text: x.cveID }),
+      el('span', { class: 'sc-vp', text: `${x.vendorProject} · ${x.product}` })),
+    (hot || (x.cwes && x.cwes.length) || x.dueDate) ? tags : null,
+    x.shortDescription ? el('p', { class: 'sc-desc muted small', text: x.shortDescription }) : null,
+    x.requiredAction ? el('p', { class: 'sc-action small' }, el('b', { text: '권장 조치 — ' }), x.requiredAction) : null,
+    links);
+}
+
 function renderLive() {
   const { last, ev } = renderPanel(LIVE, ledger, { onRetry: () => { $('probeBtn').click(); $('probeTitle').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, emptyText: '아직 실제 조회 기록이 없습니다. 첫 일별 조회가 돌면 여기에 나타납니다.' });
 
@@ -154,11 +180,12 @@ function renderLive() {
     const items = firstDay ? (ev.latest || []) : ev.added;
     a.append(el('p', { class: 'eyebrow', text: firstDay ? '가장 최근에 등재된 창 (비교할 전날 기록이 생기면 「새로 날아온 창」으로 바뀝니다)' : `전날 기록 이후 새로 날아온 창 ${items.length}건${ev.removed_count ? ` · 목록에서 빠진 항목 ${ev.removed_count}건` : ''}` }));
     if (!items.length) a.append(el('p', { class: 'muted', text: '새로 등재된 항목이 없습니다. 방패가 조용한 하루였습니다.' }));
-    else a.append(el('ul', { class: 'spears' }, items.slice(0, 12).map((x) => el('li', {},
-      el('a', { class: 'mono', href: `https://www.cve.org/CVERecord?id=${encodeURIComponent(x.cveID)}`, target: '_blank', rel: 'noopener noreferrer', text: x.cveID }),
-      el('span', { text: `${x.vendorProject} · ${x.product}` }),
-      el('span', { class: 'muted small', text: `등재 ${x.dateAdded}${x.ransomware === 'Known' ? ' · 랜섬웨어 악용 확인' : ''}` })))));
-    if (items.length > 12) a.append(el('p', { class: 'muted small', text: `외 ${items.length - 12}건` }));
+    else {
+      const hotCount = items.filter((x) => x.ransomware === 'Known').length;
+      if (hotCount) a.append(el('p', { class: 'small ransom-note', text: `이 중 ${hotCount}건은 랜섬웨어 공격에 악용된 것으로 확인된 창입니다. 먼저 막으세요.` }));
+      a.append(el('ul', { class: 'spearcards' }, items.slice(0, 12).map(spearCard)));
+    }
+    if (items.length > 12) a.append(el('p', { class: 'muted small', text: `외 ${items.length - 12}건 — 전체는 아래 「원천」 링크에서 확인하세요.` }));
   }
 
   // 원본 · 저장 · 화면 대조

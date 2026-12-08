@@ -69,13 +69,27 @@ test('자정 경계: record_date는 UTC가 아니라 Asia/Seoul 날짜', () => {
 });
 
 const kev = (n, released = '2026-12-04T18:49:17.5459Z') => ({ title: 'CISA Catalog of Known Exploited Vulnerabilities', catalogVersion: '2026.12.04', dateReleased: released, count: n,
-  vulnerabilities: Array.from({ length: n }, (_, i) => ({ cveID: `CVE-2026-${1000 + i}`, vendorProject: 'Synthetic', product: 'Test', vulnerabilityName: 'Synthetic test entry', dateAdded: '2026-12-04', knownRansomwareCampaignUse: 'Unknown' })) });
+  vulnerabilities: Array.from({ length: n }, (_, i) => ({ cveID: `CVE-2026-${1000 + i}`, vendorProject: 'Synthetic', product: 'Test', vulnerabilityName: 'Synthetic test entry', dateAdded: '2026-12-04',
+    knownRansomwareCampaignUse: i === 1 ? 'Known' : 'Unknown',
+    cwes: i === 1 ? ['CWE-78', 'not-a-cwe', 'CWE-22'] : [],
+    dueDate: '2026-12-25', requiredAction: 'Apply mitigations per vendor instructions.', shortDescription: 'Synthetic description for test.',
+    notes: i === 1 ? 'https://vendor.example/advisory/abc ; https://vendor.example/kb/2 extra prose here' : '' })) });
 
 test('KEV 정규화: 원본 count = 정규화 값, 형식이 다르면 던진다', () => {
   const out = normalizeKev(kev(3), { source: SOURCES[0], fetchedAt: '2026-12-07T08:00:00.000Z', previousIds: ['CVE-2026-1000'] });
   assert.equal(out.reading.normalized_value, 3); assert.equal(out.reading.unit, '건');
   assert.equal(out.reading.source_time, '2026-12-04T18:49:17.545Z'); assert.equal(out.reading.record_date, '2026-12-07');
   assert.deepEqual(out.evidence.added.map((a) => a.cveID), ['CVE-2026-1001', 'CVE-2026-1002']);
+  // 실무자용 맥락 필드: KEV 응답 안의 값만, 형식에 맞는 것만 통과
+  const hot = out.evidence.added.find((a) => a.cveID === 'CVE-2026-1001');
+  assert.equal(hot.ransomware, 'Known');
+  assert.deepEqual(hot.cwes, ['CWE-78', 'CWE-22']);           // CWE-숫자 형식만, 최대 3개
+  assert.equal(hot.dueDate, '2026-12-25');
+  assert.equal(hot.requiredAction, 'Apply mitigations per vendor instructions.');
+  assert.equal(hot.shortDescription, 'Synthetic description for test.');
+  assert.deepEqual(hot.advisories, ['https://vendor.example/advisory/abc', 'https://vendor.example/kb/2']); // https URL만, 최대 2개
+  const cold = out.evidence.added.find((a) => a.cveID === 'CVE-2026-1002');
+  assert.deepEqual([cold.cwes, cold.advisories, cold.ransomware], [[], [], 'Unknown']); // 비해당 항목은 빈 배열
   const src = { source: SOURCES[0], fetchedAt: '2026-12-07T08:00:00.000Z' };
   assert.throws(() => normalizeKev({ ...kev(3), count: 4 }, src), /다름/);
   assert.throws(() => normalizeKev({ ...kev(3), count: '3' }, src), /정수/);

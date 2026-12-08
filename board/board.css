@@ -105,6 +105,25 @@ h3{font-family:var(--body);font-size:15px;font-weight:700;margin:0 0 4px}
 .spears{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
 .spears li{display:flex;flex-direction:column;gap:1px;border-left:3px solid var(--red);background:var(--raise);border-radius:0 10px 10px 0;padding:8px 12px;min-width:0;overflow-wrap:anywhere}
 .added{display:flex;flex-direction:column;gap:8px}
+.ransom-note{color:#ffb4a6;font-weight:700;margin:0}
+.spearcards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.scard{display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--red);background:var(--raise);border-radius:0 12px 12px 0;padding:11px 14px;min-width:0;overflow-wrap:anywhere}
+.scard.is-hot{border-left-color:#ff6b57;background:linear-gradient(90deg,rgba(255,107,87,.12),var(--raise) 60%)}
+.sc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.sc-head .cve{font-size:13.5px;font-weight:700;color:var(--ink)}
+.sc-vp{font-size:13px;color:var(--ink);font-weight:600}
+.sc-tags{display:flex;flex-wrap:wrap;gap:5px;margin:1px 0}
+.sc-tags .tag{font-size:10.5px;padding:2px 8px;color:var(--muted);border-color:var(--line2)}
+.sc-tags .tag.ransom{color:#ffb4a6;border-color:rgba(255,107,87,.55);background:rgba(255,107,87,.1)}
+.sc-tags .tag.cwe{color:var(--blue);border-color:rgba(123,179,242,.45);text-decoration:none}
+.sc-tags .tag.cwe:hover{text-decoration:underline}
+.sc-tags .tag.due{color:var(--honey);border-color:rgba(242,179,61,.4)}
+.sc-tags .tag.due.soon{color:#ffb4a6;border-color:rgba(255,107,87,.55)}
+.sc-desc{margin:0}
+.sc-action{margin:0;color:var(--ink)}
+.sc-action b{color:var(--ok)}
+.sc-links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}
+.a-spear.is-hot .a-label.hot{color:#fff;background:rgba(120,20,12,.92);border-color:#ff6b57}
 
 /* 그림: 게임의 성 앞 전장 */
 .arena{position:relative;aspect-ratio:16/10;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);background:#16202f;container-type:inline-size}

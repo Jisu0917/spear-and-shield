@@ -59,6 +59,19 @@ const kev = (n) => JSON.stringify({ title: 'synthetic', catalogVersion: 'test', 
       const prev = ledger.daily_readings[ledger.daily_readings.length - 2];
       ok('C24', '전일 대비 = 저장된 두 값의 차', Number(await page.getAttribute('#liveDelta', 'data-signed')) === last.normalized_value - prev.normalized_value);
     }
+    // 새로 등재된 항목: 실무자용 카드(전부 KEV 응답 안의 값; 공격 수법·명령어는 없음)
+    const items = (last.evidence && (last.evidence.added || last.evidence.latest)) || [];
+    if (items.length) {
+      const nCards = await page.locator('#liveAdded .scard').count();
+      ok('card', '새 항목이 실무자용 카드로 렌더된다', nCards === Math.min(items.length, 12), `${nCards} cards`);
+      const everyCardLinked = await page.$$eval('#liveAdded .scard', (els) => els.every((e) => /CVERecord\?id=/.test(e.innerHTML) && /news\.google\.com\/search/.test(e.innerHTML)));
+      ok('card-link', '카드마다 취약점 상세·뉴스 검색 링크가 있다', everyCardLinked);
+      const dataHasCwe = items.some((x) => Array.isArray(x.cwes) && x.cwes.length);
+      if (dataHasCwe) ok('card-cwe', 'CWE 유형 배지가 표시된다', (await page.locator('#liveAdded .sc-tags .tag.cwe').count()) >= 1);
+      const dataHasRansom = items.some((x) => x.ransomware === 'Known');
+      if (dataHasRansom) ok('card-ransom', '랜섬웨어 악용 배지가 표시된다', (await page.locator('#liveAdded .tag.ransom').count()) >= 1);
+      ok('card-noexploit', '카드에 악용 명령어·수법은 담기지 않는다', !/(exploit|payload|reverse shell|msfconsole|\/bin\/sh)/i.test(await page.locator('#liveAdded').innerHTML()));
+    }
   }
   await shot('01-live');
 
