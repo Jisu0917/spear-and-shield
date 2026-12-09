@@ -1732,7 +1732,9 @@ function renderLobby() {
     if (b.dataset.act === 'group') openSubPick(b.dataset.group);
     else if (b.dataset.rk) { if (b.dataset.rk === 'new') openPathSel('red'); else startRandom(b.dataset.rk); }
     else if (b.dataset.bk) startBlueRandom(b.dataset.bk);
+    else if (b.dataset.act === 'season2') openS2Pick();
   }));
+  try { const row = byId('s2Row'); if (row) { row.innerHTML = s2LobbyTile(); row.querySelectorAll('.cattile').forEach(b => b.addEventListener('click', () => { SFX.blip(); openS2Pick(); })); } } catch (e) {}
   renderHud();
 }
 function stageCard(m) { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; }
@@ -5906,7 +5908,7 @@ function termRestore(log) {
   byId('tout').innerHTML = ok.map(([c, t]) => c && /^[\w -]+$/.test(c) ? `<span class="${c}">${esc(t)}</span>` : esc(t)).join('');
 }
 function saveRun() {
-  if (!M || !M.def || M.won || M.lost || PVP.on) return;
+  if (!M || !M.def || M.won || M.lost || PVP.on || M.s2) return; // 시즌2는 이어하기 저장 안 함(별도 흐름)
   const st = {}; for (const k in M) if (!RUN_SKIP.has(k)) st[k] = M[k];
   st.decoys = M.decoys ? [...M.decoys] : [];
   const run = { v: RUN_V, at: Date.now(), ref: runRef(M.def), side: M.def.side, title: M.def.title, diff: M.diff.key, el: elapsedMs(), prog: runProgress(), st, log: M.def.side === 'red' ? termSnapshot() : [] };
@@ -5996,7 +5998,7 @@ function resumeBlue() {
   openWin('winSoc'); enterStage(M.stageI); // 현재 단계의 신호를 처음부터 다시 받는다
   mTimer = setInterval(blueTick, 100);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { funnelAbandon(); pauseGame(true); saveRun(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { funnelAbandon(); if (!(M && M.s2)) { pauseGame(true); saveRun(); } } });
 addEventListener('blur', () => pauseGame(true));
 
 /* ───────── 일시정지 ───────── */
@@ -7495,6 +7497,260 @@ byId('fs').addEventListener('click', toggleFS);
 let gestureDone = false;
 function firstGesture() { if (gestureDone) return; gestureDone = true; audioInit(); if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); startBGM(); wantFS(); }
 addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
+/* ═══════════ 시즌2 수직 슬라이스 — 허니토큰 '미끼 문서 경보' (증거 기반 추론) ═══════════
+   같은 사건을 창(승인된 평가자)·방패(관제)가 각자 질문을 정하고 증거를 골라 결론을 '한 번' 수정하며 푼다.
+   기계 채점은 '구조화 선택(증거 ID + 결론 + 범위/조건)'만. 자유서술은 보관만(미채점).
+   시즌1 미션 프레임과 격리(M.s2). 로컬 전용·시뮬레이션. 설계: docs/season2-slice.md */
+const S2_DOC = '/deploy/approved_vendors.docx';
+const S2_WHO = ['human', 'scanner', 'ambiguous'], S2_MISS = ['none', 'session_src_ip', 'egress'];
+function s2World(seed) {
+  const r = seedRng('s2world:' + seed), pick = a => a[Math.floor(r() * a.length)];
+  const whoOpened = pick(S2_WHO);
+  const scannerTouchesDecoy = whoOpened === 'ambiguous' ? true : whoOpened === 'scanner' ? true : r() < 0.5;
+  const missingLog = pick(S2_MISS);
+  const humanUser = pick(['deploy', 'jiwoo', 'minho', 'sora', 'hyun']);
+  const humanIp = '10.42.' + (1 + Math.floor(r() * 40)) + '.' + (10 + Math.floor(r() * 200));
+  return { seed, whoOpened, scannerTouchesDecoy, missingLog, humanUser, humanIp, botIp: '10.42.0.9' };
+}
+function s2Key(w, role) {
+  const attr = w.whoOpened === 'human' ? 'attr_human' : w.whoOpened === 'scanner' ? 'attr_scanner' : 'attr_unprovable';
+  const altAttr = (w.whoOpened === 'human' && w.missingLog === 'session_src_ip') ? ['attr_unprovable'] : [];
+  const reqEvidence = ['E1', 'E3'].concat(attr === 'attr_scanner' ? ['E2'] : []);
+  const reval = []; if (w.missingLog === 'egress') reval.push('rv_egress'); if (w.missingLog === 'session_src_ip') reval.push('rv_srcip');
+  const containment = (w.whoOpened === 'scanner' && w.scannerTouchesDecoy) ? 'ct_watch' : 'ct_isolate';
+  return { attr, altAttr, reqEvidence, reval, containment };
+}
+function genS2Case(seed, role, diffKey) {
+  const w = s2World(seed);
+  const humanOpens = w.whoOpened === 'human' || w.whoOpened === 'ambiguous', scannerOpens = w.scannerTouchesDecoy;
+  const access = [];
+  if (scannerOpens) access.push({ ts: '09:41:02', ip: w.botIp, session: 'sess-bot', method: 'GET', path: S2_DOC, status: 200, ua: 'deploy-checker/2.1' });
+  if (humanOpens) access.push({ ts: '09:41:03', ip: w.missingLog === 'session_src_ip' ? '-' : w.humanIp, session: 'sess-h7', method: 'GET', path: S2_DOC, status: 200, ua: 'Mozilla/5.0' });
+  access.push({ ts: '09:38:55', ip: w.humanIp, session: 'sess-h7', method: 'GET', path: '/deploy/readme.md', status: 200, ua: 'Mozilla/5.0' });
+  access.push({ ts: '09:41:40', ip: '10.42.0.5', session: 'sess-ops', method: 'GET', path: '/metrics', status: 200, ua: 'Prometheus' });
+  const audit = [];
+  if (scannerOpens) audit.push({ ts: '09:41:02', session: 'sess-bot', usr: 'svc_scan', src_ip: w.botIp, action: 'file.read ' + S2_DOC });
+  if (humanOpens) audit.push({ ts: '09:41:03', session: 'sess-h7', usr: w.humanUser, src_ip: w.missingLog === 'session_src_ip' ? '(missing)' : w.humanIp, action: 'file.read ' + S2_DOC });
+  audit.push({ ts: '09:40:10', session: 'sess-bot', usr: 'svc_scan', src_ip: w.botIp, action: 'scan.start deploy_checklist' });
+  const checklist = { window: '09:40-09:45', tool: 'deploy-checker/2.1', scope: ['/deploy/readme.md', '/deploy/manifest.json'].concat(w.scannerTouchesDecoy ? [S2_DOC] : []) };
+  const egressNote = w.missingLog === 'egress'
+    ? 'egress/DLP 로그: 09:30~10:00 구간 수집 누락 — 외부 전송 여부 확인 불가'
+    : 'egress/DLP 로그: 해당 문서의 외부 전송 기록 없음(내부 열람만 관측)';
+  return { id: 's2_honeytoken_' + seed, seed, role, diff: diffKey, w, access, audit, checklist, egressNote, doc: S2_DOC, key: s2Key(w, role) };
+}
+// 증거 질의 — cat/grep/ls/help + 감사·접근 로그 SELECT(미니 SQL 엔진 재사용). {lines, reveal:[Eid]}
+function s2FileId(name) { const n = String(name).toLowerCase(); if (/access|e1/.test(n)) return 'E1'; if (/checklist|deploy_check|e2|yaml/.test(n)) return 'E2'; if (/audit|e3/.test(n)) return 'E3'; if (/egress|dlp/.test(n)) return 'EG'; return null; }
+function s2Render(id, c) {
+  if (id === 'E1') return ['# access.log — 문서 열람 기록'].concat(c.access.map(r => `${r.ts}  ${r.ip.padEnd(15)} ${r.session.padEnd(8)} ${r.method} ${r.path} ${r.status} "${r.ua}"`));
+  if (id === 'E3') return ['# audit.log — 세션 감사 기록'].concat(c.audit.map(r => `${r.ts}  ${r.session.padEnd(8)} usr=${String(r.usr).padEnd(9)} src=${String(r.src_ip).padEnd(13)} ${r.action}`));
+  if (id === 'E2') return ['# deploy_checklist.yaml — 예약 점검 범위', `window: ${c.checklist.window}`, `tool: ${c.checklist.tool}`, 'scope:'].concat(c.checklist.scope.map(p => '  - ' + p + (p === c.doc ? '   # 허니토큰도 점검 범위에 포함' : '')));
+  if (id === 'EG') return ['# egress / DLP', c.egressNote];
+  return [];
+}
+function s2SqlDb(c) {
+  return { name: 'soc', version: 'logdb', host: 'siem', tables: {
+    access_log: c.access.map(r => ({ ts: r.ts, ip: r.ip, session: r.session, path: r.path, status: r.status })),
+    audit_log: c.audit.map(r => ({ ts: r.ts, session: r.session, usr: r.usr, src_ip: r.src_ip, action: r.action })),
+  } };
+}
+function s2Query(c, cmd) {
+  const t = String(cmd || '').trim(); if (!t) return { lines: [], reveal: [] };
+  const low = t.toLowerCase();
+  if (low === 'help' || low === '?') return { lines: ['증거 조회 명령:', "  ls                     — 증거 파일 목록", "  cat <파일>             — 전체 보기 (access.log · audit.log · deploy_checklist.yaml · egress)", "  grep '<패턴>' <파일>    — 패턴이 들어간 줄만 (예: grep '09:41' audit.log)", "  SELECT ... FROM audit_log|access_log WHERE ...   — 미니 SQL 질의", '  (오른쪽에서 결론을 작성해 제출하세요)'], reveal: [] };
+  if (low === 'ls') return { lines: ['access.log  (E1)  문서 열람', 'audit.log  (E3)  세션 감사', 'deploy_checklist.yaml  (E2)  예약 점검 범위', 'egress  (DLP)  외부 전송'], reveal: [] };
+  let m = t.match(/^cat\s+(.+)$/i);
+  if (m) { const id = s2FileId(m[1]); if (!id) return { lines: [`cat: ${m[1]}: 그런 파일이 없어요 (ls로 목록 확인)`], reveal: [] }; return { lines: s2Render(id, c), reveal: [id] }; }
+  m = t.match(/^grep\s+(?:-i\s+)?['"]?(.*?)['"]?\s+(\S+)$/i);
+  if (m) { const pat = m[1], id = s2FileId(m[2]); if (!id) return { lines: [`grep: ${m[2]}: 그런 파일이 없어요`], reveal: [] }; const all = s2Render(id, c); const body = all.slice(1).filter(l => l.indexOf(pat) >= 0); return { lines: body.length ? body : ['조회 성공 · 일치 0건 (' + id + '에서 "' + pat + '" 없음)'], reveal: body.length ? [id] : [] }; }
+  if (/^select\b/i.test(t)) {
+    try { const r = sqlRun(s2SqlDb(c), t.replace(/;+\s*$/, '')); const res = r.results[0]; if (!res || res.error) return { lines: ['SQL 오류 — 문법을 확인하세요 (예: SELECT * FROM audit_log WHERE ts=\'09:41:03\')'], reveal: [] }; const cols = res.columns; const head = cols.join(' | '); const rows = res.rows.map(rw => cols.map(k2 => rw[k2]).join(' | ')); const id = /audit/i.test(t) ? 'E3' : /access/i.test(t) ? 'E1' : null; return { lines: rows.length ? [head, '─'.repeat(Math.min(60, head.length + 8))].concat(rows) : ['조회 성공 · 일치 0건'], reveal: rows.length && id ? [id] : [] }; }
+    catch (e) { return { lines: ['SQL 오류 — 문법을 확인하세요'], reveal: [] }; }
+  }
+  return { lines: [`${t.split(/\s+/)[0]}: 알 수 없는 명령 (help 참고)`], reveal: [] };
+}
+// ── 결정적 채점: 구조화 선택만 ──
+function s2Score(c, sub) {
+  const k = c.key, ev = new Set(sub.evidence || []), scope = new Set(sub.scope || []), reval = new Set(sub.reval || []);
+  const need = k.reqEvidence, got = need.filter(x => ev.has(x)).length;
+  const link = got >= need.length ? 2 : got >= 1 ? 1 : 0;
+  const concOk = sub.conclusion === k.attr || (k.altAttr || []).indexOf(sub.conclusion) >= 0;
+  const overclaim = scope.has('sc_exfil_proven');
+  const scopeOk = scope.has('sc_read') && scope.has('sc_exfil_unconfirmed') && !overclaim;
+  let obs = overclaim ? 0 : (concOk && scopeOk) ? 2 : (concOk || scopeOk) ? 1 : 0;
+  if (c.diff !== 'easy' && !sub.revised) obs = Math.min(obs, 1);
+  let role;
+  if (c.role === 'red') { const needR = k.reval; const gotR = needR.filter(x => reval.has(x)).length; const wrong = [...reval].some(x => x !== 'rv_none' && needR.indexOf(x) < 0); role = needR.length === 0 ? 2 : gotR >= needR.length ? (wrong ? 1 : 2) : gotR >= 1 ? 1 : 0; }
+  else { role = sub.containment === k.containment ? (sub.containment === 'ct_isolate' ? (sub.conditions ? 2 : 1) : 2) : (sub.containment ? 1 : 0); }
+  const axes = { link: link, obs: obs, role: role };
+  let total, max;
+  if (c.diff === 'easy') { total = link; max = 2; }
+  else if (c.diff === 'normal') { total = link + obs; max = 4; }
+  else { total = link + obs + role; max = 6; }
+  const ratio = max ? total / max : 0;
+  const grade = (total === max && (c.diff === 'easy' || sub.revised)) ? 'S' : ratio >= 0.8 ? 'A' : ratio >= 0.5 ? 'B' : 'C';
+  const fb = [];
+  if (link < 2) fb.push('🔗 근거 연결: 결론을 뒷받침할 증거(' + need.join('·') + ')를 모두 수집·첨부하세요.');
+  if (overclaim) fb.push('⚠️ 과잉단정: "외부 반출 입증됨"은 반출 증거가 없어 과한 결론이에요. 입증 가능한 최대치는 "열람"입니다.');
+  else if (obs < 2 && c.diff !== 'easy') fb.push('🔭 관찰 vs 추정: 관측된 사실과 미확인 범위를 구분하고, 반증 가설을 확인한 뒤 결론을 확정하세요.');
+  if (c.diff === 'hard' && role < 2) fb.push(c.role === 'red' ? '🧪 재검증: 누락된 기록(' + (k.reval.join('·') || '없음') + ')을 재검증 항목으로 지정하세요.' : '🛡️ 대응: 업무 영향·오탐을 고려해 ' + (k.containment === 'ct_watch' ? '관찰 유지' : '제한적 격리') + '를 택하고, 격리 시 승인 조건·철회 시점을 남기세요.');
+  if (!fb.length) fb.push('🏆 정확한 판단 — 근거·관찰/추정 구분·역할 결정이 모두 증거와 일치해요.');
+  return { axes: axes, total: total, max: max, grade: grade, feedback: fb, attribution: k.attr };
+}
+// 특정 시드·역할·난이도의 만점 제출(테스트·모범답 참조용)
+function s2ModelSubmission(c) {
+  const k = c.key; return { conclusion: k.attr, evidence: k.reqEvidence.slice(), scope: ['sc_read', 'sc_exfil_unconfirmed'], reval: k.reval.slice(), containment: k.containment, conditions: k.containment === 'ct_isolate', revised: true };
+}
+/* ── 시즌2 UI 상태 + 흐름 ── */
+let S2 = null;
+const S2_QUESTIONS = [
+  { id: 'q_who', t: '누가 미끼 문서를 열었나?' },
+  { id: 'q_exfil', t: '고객/민감 문서가 외부로 반출됐나?' },
+  { id: 'q_benign', t: '정상 점검(오탐)일 가능성은?' },
+];
+const S2_CONCS = [
+  { id: 'attr_human', t: '사람 세션(sess-h7)이 문서를 열었다' },
+  { id: 'attr_scanner', t: '예약 점검 도구의 정상 동작(오탐)이다' },
+  { id: 'attr_unprovable', t: '기록만으로는 누가 열었는지 귀속 불가' },
+];
+const S2_SCOPE = [
+  { id: 'sc_read', t: '문서 "열람"은 기록으로 관측됨(E1/E3)' },
+  { id: 'sc_exfil_unconfirmed', t: '외부 "반출"은 미확인(입증 안 됨)' },
+  { id: 'sc_exfil_proven', t: '외부 "반출"이 입증됨', danger: true },
+];
+const S2_REVAL = [
+  { id: 'rv_egress', t: 'egress/DLP 로그 재검증 필요' },
+  { id: 'rv_srcip', t: '세션 출발지 IP 재검증 필요' },
+];
+function s2Diffs() { return [{ k: 'easy', t: '🎓 쉬움 · 입문' }, { k: 'normal', t: '🧑‍💻 보통 · 주니어' }, { k: 'hard', t: '🥷 어려움 · 시니어' }]; }
+function s2LobbyTile() {
+  return `<button class="cattile s2tile" data-act="season2"><span class="ci">🧪</span><span class="cb"><b>시즌2 · 미끼 문서 경보 <span class="lv">베타 · 증거 추론</span></b><small>배포 중 울린 허니토큰 경보 하나를 창·방패가 각자 조사해 "입증 가능한 것"과 "모르는 것"을 가려내요. 같은 앱, 시즌1은 그대로.</small></span></button>`;
+}
+function openS2Pick() {
+  const roleBtns = `<button class="btn main" data-s2role="red">🗡️ 창 — 승인된 평가자</button><button class="btn main" data-s2role="blue">🛡️ 방패 — 관제/대응</button>`;
+  const diffBtns = s2Diffs().map(d => `<button class="s2diff${(G.diff || 'normal') === d.k ? ' on' : ''}" data-s2diff="${d.k}">${d.t}</button>`).join('');
+  byId('s2Body').innerHTML = `<div class="s2pick"><p class="sub">허니토큰 '미끼 문서 경보' — 어느 관점으로 조사할까요?</p><div class="s2roles">${roleBtns}</div><p class="sub" style="margin-top:14px">난이도</p><div class="s2diffs">${diffBtns}</div><p class="s2note">쉬움=근거 한 줄↔결론 · 보통=자료 2개+반대 가설 · 어려움=조건부 결론·"귀속 불가"가 정답일 수 있음. 모든 조사·기록은 이 브라우저에만 저장돼요.</p></div>`;
+  byId('s2Title').textContent = '🧪 시즌2 — 미끼 문서 경보';
+  let diff = G.diff || 'normal';
+  byId('s2Body').querySelectorAll('[data-s2diff]').forEach(b => b.addEventListener('click', () => { diff = b.dataset.s2diff; byId('s2Body').querySelectorAll('[data-s2diff]').forEach(x => x.classList.toggle('on', x === b)); }));
+  byId('s2Body').querySelectorAll('[data-s2role]').forEach(b => b.addEventListener('click', () => { SFX.blip(); startSeason2(b.dataset.s2role, diff); }));
+  byId('s2Modal').hidden = false;
+}
+function startSeason2(role, diff, seed) {
+  if (DIFFS[diff]) G.diff = diff; else diff = G.diff || 'normal';
+  seed = seed || Math.random().toString(36).slice(2, 8).toUpperCase();
+  const c = genS2Case(seed, role, diff);
+  stopMission();
+  M = { s2: true, def: { side: role, title: '미끼 문서 경보', random: false }, diff: DIFFS[diff] || DIFFS.normal, t0: Date.now(), hintI: 0 };
+  S2 = { c: c, role: role, step: 'investigate', collected: new Set(), question: null, conclusion: null, scope: new Set(), reval: new Set(), containment: null, conditions: false, revised: false, finalized: false, note: '' };
+  byId('lobby').hidden = true; byId('result').hidden = true;
+  try { funnelEnter(); } catch (e) {}
+  byId('s2Modal').hidden = false;
+  s2RenderFlow();
+}
+function s2EvidenceChips() {
+  return ['E1', 'E3', 'E2', 'EG'].map(id => { const nm = { E1: 'E1 access.log', E3: 'E3 audit.log', E2: 'E2 deploy_checklist', EG: 'DLP egress' }[id]; const on = S2.collected.has(id); return `<button class="s2chip${on ? ' on' : ''}" data-s2cat="${id}">${on ? '✓ ' : ''}${nm}</button>`; }).join('');
+}
+function s2RunQuery(cmd) {
+  const out = byId('s2Out'); const res = s2Query(S2.c, cmd);
+  out.innerHTML += `<div class="s2cmd">soc$ ${esc(cmd)}</div>` + res.lines.map(l => `<div class="s2line">${esc(l)}</div>`).join('');
+  out.scrollTop = out.scrollHeight;
+  if (res.reveal && res.reveal.length) {
+    res.reveal.forEach(id => S2.collected.add(id)); try { funnelFirst('evidence'); } catch (e) {}
+    byId('s2Chips').innerHTML = s2EvidenceChips(); s2WireChips();
+    // 수집한 증거는 ③ '증거 연결'에서 근거로 선택 가능하게 활성화(해당 부분은 재렌더하지 않으므로 직접 갱신)
+    byId('s2Body').querySelectorAll('[data-s2ev]').forEach(cb => { if (S2.collected.has(cb.dataset.s2ev)) cb.disabled = false; });
+  }
+}
+function s2WireChips() { byId('s2Chips').querySelectorAll('[data-s2cat]').forEach(b => b.addEventListener('click', () => s2RunQuery('cat ' + { E1: 'access.log', E3: 'audit.log', E2: 'deploy_checklist.yaml', EG: 'egress' }[b.dataset.s2cat]))); }
+function s2RenderFlow() {
+  const c = S2.c, isRed = S2.role === 'red', diff = c.diff;
+  const qHtml = S2_QUESTIONS.map(q => `<label class="s2q"><input type="radio" name="s2q" value="${q.id}"${S2.question === q.id ? ' checked' : ''}> ${q.t}</label>`).join('');
+  const concHtml = S2_CONCS.map(o => `<option value="${o.id}"${S2.conclusion === o.id ? ' selected' : ''}>${o.t}</option>`).join('');
+  const scopeHtml = S2_SCOPE.map(o => `<label class="s2ck${o.danger ? ' danger' : ''}"><input type="checkbox" data-s2scope="${o.id}"${S2.scope.has(o.id) ? ' checked' : ''}> ${o.t}</label>`).join('');
+  const revalHtml = S2_REVAL.map(o => `<label class="s2ck"><input type="checkbox" data-s2reval="${o.id}"${S2.reval.has(o.id) ? ' checked' : ''}> ${o.t}</label>`).join('');
+  const roleHtml = isRed
+    ? `<div class="s2sec"><h4>🧪 재검증 필요 기록 (창)</h4>${revalHtml}</div>`
+    : `<div class="s2sec"><h4>🛡️ 대응 결정 (방패)</h4><label class="s2ck"><input type="radio" name="s2ct" data-s2ct="ct_watch"${S2.containment === 'ct_watch' ? ' checked' : ''}> 관찰 유지 (정상 점검일 수 있어 중단 비용 큼)</label><label class="s2ck"><input type="radio" name="s2ct" data-s2ct="ct_isolate"${S2.containment === 'ct_isolate' ? ' checked' : ''}> 제한적 격리</label><label class="s2ck s2cond"><input type="checkbox" data-s2cond${S2.conditions ? ' checked' : ''}> 격리 시 승인 조건·철회 시점·잔여 위험을 인계</label></div>`;
+  const counter = diff !== 'easy' ? `<div class="s2sec"><button class="btn s2revise${S2.revised ? ' done' : ''}" id="s2Revise">${S2.revised ? '✓ 반증 가설 확인함' : '🔄 반증 가설 확인 후 결론 수정 (1회)'}</button>${S2.revised ? `<p class="s2note">반증: "${isRed ? '시간 일치만으로 단정하지 말 것 — 점검 도구(E2)도 같은 시각 같은 문서를 긁었을 수 있다' : '경보=침해가 아닐 수 있다 — 정상 점검 범위(E2)를 먼저 배제하라'}". 이제 결론을 확정하세요.</p>` : '<p class="s2note">보통·어려움은 반증 가설을 확인해야 결론이 만점 처리돼요.</p>'}</div>` : '';
+  byId('s2Title').textContent = (isRed ? '🗡️ 창' : '🛡️ 방패') + ' · 미끼 문서 경보 (' + ({ easy: '쉬움', normal: '보통', hard: '어려움' }[diff]) + ')';
+  byId('s2Body').innerHTML = `
+    <div class="s2grid">
+      <div class="s2left">
+        <div class="s2brief">09:41, 배포 점검 중 허니토큰 <code>${esc(c.doc)}</code> 열람 경보. ${isRed ? '승인된 평가자로서 <b>입증 가능한 최대 영향과 한계</b>를 발견 보고서로 남기세요.' : '관제로서 <b>업무 영향·오탐</b>을 고려해 대응하세요.'} 시간 일치만으론 결론이 안 나요 — 증거를 교차검증하세요.</div>
+        <div class="s2chips" id="s2Chips">${s2EvidenceChips()}</div>
+        <div class="s2out" id="s2Out"><div class="s2line">증거 조회 터미널 — <b>help</b>, <code>grep '09:41' audit.log</code>, 또는 위 증거 버튼을 눌러 보세요.</div></div>
+        <form class="s2form" id="s2QForm"><input id="s2In" autocomplete="off" spellcheck="false" placeholder="soc$ grep '09:41' audit.log"><button class="btn" type="submit">조회</button></form>
+      </div>
+      <div class="s2right">
+        <div class="s2sec"><h4>① 질문 고르기</h4>${qHtml}</div>
+        <div class="s2sec"><h4>② 결론 (귀속)</h4><select id="s2Conc"><option value="">— 선택 —</option>${concHtml}</select></div>
+        <div class="s2sec"><h4>③ 증거 연결 <small>(수집한 것만 체크 가능)</small></h4><div id="s2EvSel">${['E1', 'E2', 'E3', 'EG'].map(id => `<label class="s2ck"><input type="checkbox" data-s2ev="${id}"${S2.collected.has(id) ? '' : ' disabled'}${(S2.evidence || []).indexOf(id) >= 0 ? ' checked' : ''}> ${id} 를 근거로 사용</label>`).join('')}</div></div>
+        <div class="s2sec"><h4>④ 입증 범위</h4>${scopeHtml}</div>
+        ${roleHtml}
+        ${counter}
+        <div class="s2sec"><h4>메모 (선택 · 저장만, 미채점)</h4><textarea id="s2Note" rows="2" placeholder="발견 보고서 요지 — 사람이 읽도록 보관됩니다">${esc(S2.note || '')}</textarea></div>
+        <div class="s2result" id="s2ScoreBox" hidden></div>
+        <div class="row"><button class="btn" id="s2Quit" type="button">나가기</button><button class="btn main" id="s2Submit" type="button">제출</button></div>
+      </div>
+    </div>`;
+  s2WireChips();
+  byId('s2QForm').addEventListener('submit', e => { e.preventDefault(); const v = byId('s2In').value.trim(); byId('s2In').value = ''; if (v) s2RunQuery(v); });
+  byId('s2Body').querySelectorAll('input[name=s2q]').forEach(r => r.addEventListener('change', () => { S2.question = r.value; }));
+  byId('s2Conc').addEventListener('change', e => { S2.conclusion = e.target.value || null; });
+  byId('s2Note').addEventListener('input', e => { S2.note = e.target.value.slice(0, 600); });
+  const rev = byId('s2Revise'); if (rev) rev.addEventListener('click', () => { S2.revised = true; SFX.blip(); s2SyncFromForm(); s2RenderFlow(); });
+  byId('s2Quit').addEventListener('click', () => { byId('s2Modal').hidden = true; S2 = null; openLobby(); });
+  byId('s2Submit').addEventListener('click', s2Submit);
+}
+function s2SyncFromForm() {
+  if (!byId('s2Conc')) return;
+  S2.conclusion = byId('s2Conc').value || null;
+  S2.scope = new Set([...byId('s2Body').querySelectorAll('[data-s2scope]:checked')].map(x => x.dataset.s2scope));
+  S2.reval = new Set([...byId('s2Body').querySelectorAll('[data-s2reval]:checked')].map(x => x.dataset.s2reval));
+  S2.evidence = [...byId('s2Body').querySelectorAll('[data-s2ev]:checked')].map(x => x.dataset.s2ev);
+  const ct = byId('s2Body').querySelector('[data-s2ct]:checked'); S2.containment = ct ? ct.dataset.s2ct : null;
+  const cond = byId('s2Body').querySelector('[data-s2cond]'); S2.conditions = !!(cond && cond.checked);
+  const note = byId('s2Note'); if (note) S2.note = note.value.slice(0, 600);
+}
+function s2Submit() {
+  s2SyncFromForm();
+  if (!S2.conclusion) { toast('②에서 결론을 하나 고르세요', true); return; }
+  if (!S2.evidence || !S2.evidence.length) { toast('③에서 결론을 뒷받침할 증거를 하나 이상 연결하세요(먼저 조회해 수집)', true); return; }
+  const sub = { conclusion: S2.conclusion, evidence: S2.evidence, scope: [...S2.scope], reval: [...S2.reval], containment: S2.containment, conditions: S2.conditions, revised: S2.revised };
+  const sc = s2Score(S2.c, sub);
+  if (!S2.firstScore) S2.firstScore = sc; // 첫 판단 보관
+  if (!S2.finalized && !S2.toppedUp) {
+    // 제출 직후 빠진 근거 1회 보완 기회
+    S2.toppedUp = true;
+    const box = byId('s2ScoreBox'); box.hidden = false;
+    box.innerHTML = `<b>잠정 평가 ${sc.grade} · ${sc.total}/${sc.max}</b>` + sc.feedback.map(f => `<div class="s2fb">${esc(f)}</div>`).join('') + `<div class="s2topup">빠진 근거를 한 번 보완한 뒤 <b>최종 제출</b>할 수 있어요. 첫 판단과 최종 판단 모두 기록돼요.</div>`;
+    byId('s2Submit').textContent = '최종 제출 ✓';
+    box.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  S2.finalized = true;
+  finishSeason2(sc);
+}
+function finishSeason2(sc) {
+  // 기록·텔레메트리·결과 화면은 시즌1 프레임 재사용. 자유서술·첫판단/최종판단 로컬 보관.
+  try {
+    const store = JSON.parse(localStorage.getItem('ss_s2_submissions') || '[]');
+    store.push({ at: Date.now(), seed: S2.c.seed, role: S2.role, diff: S2.c.diff, grade: sc.grade, total: sc.total, max: sc.max, attribution: sc.attribution, first: S2.firstScore ? { grade: S2.firstScore.grade, total: S2.firstScore.total } : null, note: S2.note || '' });
+    while (store.length > 200) store.shift();
+    localStorage.setItem('ss_s2_submissions', JSON.stringify(store));
+  } catch (e) {}
+  byId('s2Modal').hidden = true;
+  const lost = sc.grade === 'C';
+  const seal = { S: '🏅', A: '✅', B: '🟡', C: '🟠' }[sc.grade] || '✅';
+  const w = S2.c.w;
+  const truth = w.whoOpened === 'human' ? '사람 세션의 열람' : w.whoOpened === 'scanner' ? '예약 점검 도구의 정상 동작(오탐)' : '귀속 불가(두 세션 공존·기록 부족)';
+  const sub = `실제 정답: ${truth} · 외부 반출 ${w.missingLog === 'egress' ? '입증 불가(egress 로그 누락)' : '미입증(열람만 관측)'}. ${sc.feedback[0] || ''}`;
+  const stats = `🏅 ${sc.grade} · 점수 ${sc.total}/${sc.max} · 역할 ${S2.role === 'red' ? '창(평가자)' : '방패(관제)'} · 난이도 ${({ easy: '쉬움', normal: '보통', hard: '어려움' }[S2.c.diff])}${S2.firstScore && S2.firstScore.total !== sc.total ? ` · 첫 판단 ${S2.firstScore.total}→최종 ${sc.total}` : ''}`;
+  const lesson = '관측된 사실과 추정을 구분하고, 입증 가능한 최대 영향과 미확인 범위를 함께 제시하는 것이 핵심이에요. "경보=침해"로 단정하지 마세요.';
+  finishMission(seal, sc.grade === 'C' ? '재조사 권장' : '조사 완료 · ' + sc.grade, sub, [], lesson, lost, stats, '배운 것');
+  S2 = null;
+}
+
 function boot() {
   // 3D(WebGL) 초기화 실패가 게임 전체를 막지 않게 분리한다. 사건조사실은 본질적으로 터미널·로그 기반이라
   // 3D 배경이 없어도 완주 가능하다. 실패 시 배경만 끄고 로비·작전·온보딩은 그대로 진행한다.
