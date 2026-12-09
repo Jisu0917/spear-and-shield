@@ -6387,7 +6387,14 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
 let zTop = 12;
-function openWin(id) { byId(id).hidden = false; raise(byId(id)); syncDock(); if (id === 'winTerm') focusTin(); }
+const NARROW = () => { try { return window.matchMedia('(max-width:760px)').matches; } catch (e) { return false; } };
+// 작은 화면: 창을 전체화면으로. 한 번에 하나만 전체화면이라 도구 전환이 곧 화면 교체가 된다.
+function setMax(id, on) {
+  const w = byId(id); if (!w) return;
+  if (on) document.querySelectorAll('.win.maximized').forEach(x => { if (x !== w) { x.classList.remove('maximized'); const b = x.querySelector('.wmax'); if (b) b.textContent = '□'; } });
+  w.classList.toggle('maximized', on); const btn = w.querySelector('.wmax'); if (btn) btn.textContent = on ? '❐' : '□';
+}
+function openWin(id) { byId(id).hidden = false; raise(byId(id)); if (NARROW()) setMax(id, true); syncDock(); if (id === 'winTerm') focusTin(); }
 function raise(w) { if (++zTop > 27) { document.querySelectorAll('.win').forEach(x => x.style.zIndex = ''); zTop = 13; } w.style.zIndex = zTop; }
 function resetWins() { document.querySelectorAll('.win').forEach(w => w.removeAttribute('style')); zTop = 12; applyTermSize(); }
 // 터미널 창 크기 조절 — 기본 크기가 최소, 모서리를 끌어 늘리고 줄인다(크기는 이 브라우저에 기억)
@@ -6525,9 +6532,7 @@ byId('brUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 /* ── 최대화 버튼 ── */
 document.querySelectorAll('.wmax').forEach(btn => btn.addEventListener('click', () => {
   const wid = btn.dataset.max; if (!wid) return;
-  const w = byId(wid); w.classList.toggle('maximized');
-  btn.textContent = w.classList.contains('maximized') ? '❐' : '□';
-  SFX.blip();
+  setMax(wid, !byId(wid).classList.contains('maximized')); SFX.blip();
 }));
 
 /* ── BurpSuite GUI ── */

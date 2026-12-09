@@ -314,10 +314,28 @@ body.kb-open .win.term.maximized{top:var(--vvtop,0)!important;height:var(--vvh,1
 @media (max-width:760px){
   .cols,.fcols{grid-template-columns:1fr}
   .brand{font-size:17px} .hud span:nth-child(n+2){display:none}
-  .mhud{top:54px;padding:9px 11px} .goals{display:none}
+  .goals{display:none}
+  /* 상태바(mhud): 상단 슬림 오버레이 — 탐지도 미터 + 조작을 한 줄로, 전체화면 창 위(z53)로 항상 보임 */
+  .mhud{top:calc(env(safe-area-inset-top,0px) + 46px);left:6px;right:6px;width:auto;z-index:53;display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;padding:7px 10px}
+  .mhud .mtitle{width:100%;margin:0;font-size:12px;line-height:1.3}
+  .mhud .meter{flex:1;min-width:120px;margin:0}
+  .mhud .mbtns{display:flex;gap:6px;margin:0}
+  .mhud .mbtns .pill{padding:5px 8px;font-size:11px}
+  .mhud .mguide{width:100%;margin-top:2px;font-size:11.5px}
+  /* 도구 독: 하단 컴팩트 스트립(가로 스크롤) — 전체화면 창 위(z52)로 떠서 항상 닿음 */
+  .dock{left:6px;right:6px;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);transform:none;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;gap:6px;padding:6px 7px;border-radius:14px;z-index:52}
+  .dock::-webkit-scrollbar{display:none}
+  .dock .tool{flex:none;flex-direction:row;gap:5px;padding:7px 10px;font-size:11.5px;min-height:40px;white-space:nowrap}
+  .dock .tool span{font-size:16px}
+  /* 비전체화면 폴백(거의 안 쓰임 — 모바일은 자동 전체화면) */
   .win,#winSoc,#winNet{left:8px;right:8px;width:auto;transform:none;bottom:88px;height:auto;max-height:min(46vh,400px)}
-  .hintbox{top:54px;bottom:auto;left:8px;right:8px;width:auto;z-index:30;max-height:min(120px,20vh);background:rgba(14,19,28,.96)}
-  .toast{top:auto;bottom:calc(196px + min(46vh,400px))}
+  /* 전체화면 창: 상단 상태바 아래에서 시작, 하단엔 독 높이만큼 패딩 → 입력·칩·키바가 독 위로 떠서 안 가림 */
+  .win.maximized{top:calc(env(safe-area-inset-top,0px) + 142px)!important;height:auto!important;bottom:0!important;max-height:none!important;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 62px)!important;border-radius:0!important}
+  .hintbox{top:54px;bottom:auto;left:8px;right:8px;width:auto;z-index:54;max-height:min(120px,20vh);background:rgba(14,19,28,.96)}
+  /* 키보드가 올라오면: 독 숨기고 전체화면 터미널을 보이는 영역 전체로(입력창이 키보드 바로 위) */
+  body.kb-open .dock{display:none}
+  body.kb-open .win.term.maximized{top:var(--vvtop,0)!important;height:var(--vvh,100dvh)!important;bottom:auto!important;padding-bottom:0!important}
+  .toast{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 80px)}
 }
 @media (max-width:480px){.top{gap:7px;padding:10px} .top .hud{display:none} #sound{margin-left:auto}}
 html.rm *{animation:none!important;transition:none!important} html.rm .confetti{display:none!important} html.rm .holding .hold{transition:width .6s linear!important}
