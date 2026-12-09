@@ -199,7 +199,7 @@ body.kb-open .win.term.maximized{top:var(--vvtop,0)!important;height:var(--vvh,1
 .ir-bad{color:#ff8f7d;font-weight:700}
 
 /* 모달 */
-.modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(5,7,11,.78);backdrop-filter:blur(3px);padding:16px;overflow:auto}
+.modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(5,7,11,.78);backdrop-filter:blur(3px);padding:16px;overflow:auto}
 .modal[hidden]{display:none}
 .sheet{background:var(--solid);border:1px solid var(--line);border-radius:18px;padding:22px;width:min(760px,100%);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .sheet h2{font-family:var(--display);font-weight:400;font-size:25px;margin:0 0 4px} .sheet h3{font-size:15px;margin:0 0 9px} .sheet h3.r{color:var(--red)} .sheet h3.b{color:var(--blue)}
@@ -283,11 +283,11 @@ body.kb-open .win.term.maximized{top:var(--vvtop,0)!important;height:var(--vvh,1
 .item{border:1px solid var(--line);border-radius:11px;padding:11px;text-align:center;background:var(--night)} .item.locked{opacity:.4}
 .item .ic{font-size:26px} .item .nm{font-weight:700;font-size:12.5px} .item .ds{font-size:11px;color:var(--muted)}
 .codexlist{margin:0;padding:0;list-style:none;font-size:13px} .codexlist li{margin:6px 0} .codexlist .c{color:var(--muted);font-size:12px}
-.toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;background:rgba(14,19,28,.95);border:1.5px solid var(--honey);border-radius:999px;padding:8px 17px;font-size:13px;font-weight:700;max-width:calc(100vw - 30px);text-align:center}
+.toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:76;background:rgba(14,19,28,.95);border:1.5px solid var(--honey);border-radius:999px;padding:8px 17px;font-size:13px;font-weight:700;max-width:calc(100vw - 30px);text-align:center}
 .toast[hidden]{display:none} .toast.bad{border-color:var(--red)}
-.confetti{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden} .confetti[hidden]{display:none}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:72;overflow:hidden} .confetti[hidden]{display:none}
 .confetti i{position:absolute;top:-14px;width:9px;height:14px;animation:fall linear forwards} @keyframes fall{to{transform:translateY(104vh) rotate(680deg);opacity:.2}}
-.loader{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#07090e;color:var(--muted);font-weight:700} .loader[hidden]{display:none}
+.loader{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#07090e;color:var(--muted);font-weight:700} .loader[hidden]{display:none}
 
 /* PvP 대전 */
 .pvpbtn{border-color:var(--honey);color:var(--honey)}
@@ -388,7 +388,12 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .gk-defs li::marker{color:var(--muted)}
 .gk-codex{grid-column:1/-1;padding:8px 10px;border-radius:6px;background:rgba(242,179,61,.08);border:1px solid rgba(242,179,61,.2);font-size:12px;line-height:1.5;color:var(--ink)}
 .gk-codex b{color:var(--honey)}
-@media(max-width:600px){.gk-inner{grid-template-columns:1fr}}
+/* 전략서 미션 중 호출: 명령 구문을 탭해서 터미널로 */
+.gk-tip{font-weight:400;font-size:10.5px;color:var(--honey);background:rgba(242,179,61,.12);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+.gk-ins{font-family:var(--mono);font-size:12px;color:var(--ok);background:rgba(111,212,154,.1);border:1px solid rgba(111,212,154,.35);border-radius:7px;padding:3px 9px;margin:1px 0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.gk-ins:hover,.gk-ins:active{background:rgba(111,212,154,.22);border-color:var(--ok)}
+.gk-rest{color:var(--muted);font-size:12px}
+@media(max-width:600px){.gk-inner{grid-template-columns:1fr} .gk-ins{font-size:13px;padding:5px 11px;display:inline-block}}
 
 /* ── BurpSuite 창 ── */
 .win.burp{--burp-accent:#ff6633;--burp-bg:#1a1a2e;background:var(--burp-bg);border-color:#333}

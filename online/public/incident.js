@@ -1850,6 +1850,8 @@ function missionChrome(m) {
   syncChips();
   byId('mtitle').textContent = (m.side === 'red' ? '🗡️ ' : '🛡️ ') + m.title + (m.random ? '' : ` · LV.${m.lvl}`);
   byId('mhud').hidden = false; byId('dock').hidden = false; byId('pauseBtn').hidden = PVP.on; resetWins();
+  // 전략서: 쉬움·보통에서만 미션 중 호출(어려움 '봐주지 않음' 유지). 창(red) 전용.
+  byId('playbookBtn').hidden = !(m.side === 'red' && M && M.diff && M.diff.key !== 'hard' && !PVP.on);
 }
 byId('bGo').addEventListener('click', beginMission);
 byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
@@ -7462,22 +7464,50 @@ byId('cClose').addEventListener('click', () => { byId('recv').hidden = true; ope
 byId('trophyX').addEventListener('click', () => byId('trophyModal').hidden = true);
 
 /* ───────── 킬체인 해설집 ───────── */
+// 미션 중 전략서를 열면(guideInsert=true) 명령 구문을 탭해서 터미널로 가져올 수 있다. 정답이 아니라 <대상>·파라미터가 빈 '틀'이다.
+let guideInsert = false;
+const GUIDE_CMDSET = new Set(CMDS_EXT.concat(CMDS_INT));
+function guideStepCmd(s) { // '→' 앞을 명령 후보로. 첫 토큰이 알려진 명령일 때만 삽입 템플릿으로 인정.
+  const arrowI = String(s).indexOf('→'); const left = (arrowI >= 0 ? String(s).slice(0, arrowI) : String(s)).trim();
+  const tok = left.split(/\s+/)[0]; if (!tok || !GUIDE_CMDSET.has(tok.toLowerCase())) return null;
+  if (left.length < 2 || left.length > 80) return null; return left;
+}
 function renderGuide(tab) {
   const src = tab === 'ext' ? KC_EXT : KC_FLAW;
   const atkMap = tab === 'ext' ? null : FLAW_TECH;
+  const canIns = guideInsert && M && M.def && M.def.side === 'red';
   byId('guideBody').innerHTML = Object.entries(src).map(([k, v]) => {
     const atkKeys = v.atk || (atkMap && atkMap[k] ? [atkMap[k]] : []);
     const atkHtml = atkKeys.map(a => ATTACK[a] ? `<span class="gk-atk">${esc(ATTACK[a].id)} ${esc(ATTACK[a].nm)}</span>` : '').join(' ');
     const codexK = tab === 'flaw' && FLAWS[k] ? FLAWS[k].codex : null;
     const codexHtml = codexK && CODEX[codexK] ? `<div class="gk-codex"><b>📚 ${esc(CODEX[codexK].nm)}</b> — ${esc(CODEX[codexK].c)}</div>` : '';
+    const stepsHtml = v.steps.map(s => {
+      const cmd = canIns ? guideStepCmd(s) : null;
+      if (!cmd) return `<li>${esc(s)}</li>`;
+      const arrowI = String(s).indexOf('→'); const rest = arrowI >= 0 ? String(s).slice(arrowI) : '';
+      return `<li><button type="button" class="gk-ins" data-ins="${esc(cmd)}" title="터미널에 넣기">${esc(cmd)} ⤵</button>${rest ? ' <span class="gk-rest">' + esc(rest) + '</span>' : ''}</li>`;
+    }).join('');
     return `<details class="gk-card"><summary class="gk-head"><span class="gk-nm">${esc(v.nm)}</span>${atkHtml ? `<span class="gk-atks">${atkHtml}</span>` : ''}</summary>`
-      + `<div class="gk-inner"><div class="gk-col"><h4 class="gk-r">🗡️ 공격 단계</h4><ol class="gk-steps">${v.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>`
+      + `<div class="gk-inner"><div class="gk-col"><h4 class="gk-r">🗡️ 공격 단계${canIns ? ' <span class="gk-tip">명령을 탭하면 터미널로</span>' : ''}</h4><ol class="gk-steps">${stepsHtml}</ol></div>`
       + `<div class="gk-col"><h4 class="gk-b">🛡️ 방어 대책</h4><ol class="gk-defs">${v.def.map(d => `<li>${esc(d)}</li>`).join('')}</ol></div>`
       + codexHtml
       + `</div></details>`;
   }).join('');
 }
+// 미션 중 전략서 호출(창 HUD 버튼) — 명령 삽입 가능 모드로 연다.
+byId('playbookBtn').addEventListener('click', () => {
+  if (!M || M.def.side !== 'red') return; guideInsert = true;
+  byId('guideModal').querySelectorAll('.gtab').forEach(t => t.classList.toggle('on', t.dataset.gt === 'ext'));
+  renderGuide('ext'); byId('guideModal').hidden = false; SFX.blip();
+});
+// 전략서의 명령 구문을 탭하면 터미널로 가져온다(틀만 — <대상>·파라미터는 직접 채움).
+byId('guideBody').addEventListener('click', e => {
+  const b = e.target.closest('.gk-ins'); if (!b) return;
+  byId('guideModal').hidden = true; typeCmd(b.dataset.ins);
+  toast('전략서에서 명령 틀을 가져왔어요 — <대상>·파라미터를 채워 실행하세요');
+});
 byId('guideBtn').addEventListener('click', () => {
+  guideInsert = false;
   byId('guideModal').querySelectorAll('.gtab').forEach(t => t.classList.toggle('on', t.dataset.gt === 'ext'));
   renderGuide('ext'); byId('guideModal').hidden = false;
 });
@@ -7485,7 +7515,7 @@ byId('guideModal').querySelectorAll('.gtab').forEach(t => t.addEventListener('cl
   byId('guideModal').querySelectorAll('.gtab').forEach(b => b.classList.toggle('on', b === t));
   renderGuide(t.dataset.gt); SFX.blip();
 }));
-byId('guideX').addEventListener('click', () => byId('guideModal').hidden = true);
+byId('guideX').addEventListener('click', () => { byId('guideModal').hidden = true; guideInsert = false; });
 
 /* ───────── 온라인 대전 (PvP) ───────── */
 const PVP = { on: false, ws: null, role: null, side: null, code: null, peer: false, seed: null, opGoal: 0, opStage: 0 };
