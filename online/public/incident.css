@@ -655,3 +655,31 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .tm-diff{display:flex;gap:7px;justify-content:center}
 .tm-diff b{flex:1;border:1.5px solid var(--line);border-radius:9px;padding:8px 4px;font-size:11.5px;text-align:center;color:var(--muted)} .tm-diff b.on{border-color:var(--honey);color:var(--honey);background:rgba(242,179,61,.12)}
 @media(max-width:560px){.onb-choices{grid-template-columns:1fr} .tm-dock{gap:6px}}
+
+/* ───────── 시즌2 — 미끼 문서 경보 ───────── */
+.s2row{margin:14px 0 0}
+.s2tile .ci{background:rgba(242,179,61,.14)}
+.s2panel{max-width:920px;width:min(920px,calc(100vw - 28px))}
+.s2pick .s2roles{display:flex;gap:10px;flex-wrap:wrap}.s2pick .s2roles .btn{flex:1;min-width:200px}
+.s2diffs{display:flex;gap:8px;flex-wrap:wrap}
+.s2diff{border:1.5px solid var(--line);background:var(--solid);border-radius:9px;padding:7px 12px;font-weight:700;font-size:13px;color:var(--ink)}
+.s2diff.on{border-color:var(--honey);background:rgba(242,179,61,.16);color:var(--honey)}
+.s2note{font-size:11.5px;color:var(--muted);line-height:1.5;margin:8px 0 0}
+.s2grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:720px){.s2grid{grid-template-columns:1fr}}
+.s2brief{font-size:12.5px;line-height:1.55;color:var(--muted);border-left:3px solid var(--honey);padding:6px 10px;background:rgba(242,179,61,.06);border-radius:4px 9px 9px 4px;margin-bottom:9px}
+.s2brief code,.s2cmd code,.s2note code{font-family:var(--mono);font-size:11.5px;color:var(--honey)}
+.s2chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.s2chip{border:1px solid var(--line);background:var(--night);border-radius:7px;padding:5px 9px;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.s2chip.on{border-color:var(--ok);color:var(--ok)}
+.s2out{height:200px;overflow-y:auto;background:#070a0f;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-family:var(--mono);font-size:12px;line-height:1.5;color:#dfe6ef;white-space:pre-wrap;word-break:break-word}
+.s2cmd{color:#6fd49a;margin-top:4px}.s2line{color:#cdd6e2}
+.s2form{display:flex;gap:6px;margin-top:7px}.s2form input{flex:1;background:var(--night);border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--ink);font-family:var(--mono);font-size:12px}
+.s2sec{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:9px}
+.s2sec h4{margin:0 0 7px;font-size:12.5px;color:var(--honey)}.s2sec h4 small{color:var(--muted);font-weight:400}
+.s2sec select,.s2sec textarea{width:100%;background:var(--night);border:1px solid var(--line);border-radius:7px;padding:7px 9px;color:var(--ink);font:inherit;font-size:12.5px}
+.s2q,.s2ck{display:flex;gap:7px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:var(--ink);padding:3px 0;cursor:pointer}
+.s2ck.danger{color:var(--red)}.s2ck.s2cond{color:var(--muted);font-size:11.5px}
+.s2revise{width:100%;font-size:12.5px}.s2revise.done{border-color:var(--ok);color:var(--ok)}
+.s2result{border:1px solid var(--honey);border-radius:10px;padding:10px 12px;margin-bottom:9px;background:rgba(242,179,61,.07)}
+.s2result b{color:var(--honey)}.s2fb{font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.s2topup{font-size:11.5px;color:var(--ink);margin-top:7px}

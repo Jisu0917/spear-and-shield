@@ -280,6 +280,7 @@
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
       <div><h3 class="b">🛡️ 방패 · 관제/대응 작전</h3><div class="cards" id="blueCards"></div></div>
     </div>
+    <div class="s2row" id="s2Row"></div>
     <div class="subpick" id="subPick" hidden>
       <div class="subpick-head"><button class="btn" id="subPickBack" type="button">← 뒤로</button><h3 id="subPickTitle"></h3></div>
       <div class="cards subpick-body" id="subPickBody"></div>
@@ -379,6 +380,7 @@
   <p class="pzkey">Esc로 계속 · 멈춘 동안 추적도·침투도·신호·시간이 모두 정지해요 · 진행은 자동 저장돼요</p>
 </div></div>
 <div class="modal" id="recModal" hidden role="dialog" aria-modal="true" aria-labelledby="recT"><div class="sheet recpanel"><h2 id="recT">📊 플레이 기록 · 사건 조사실</h2><p class="sub">끝낸 작전마다 결과·걸린 시간·난이도가 이 브라우저에 자동으로 쌓여요 (최근 200판). 아래 요약·CSV는 모두 이 브라우저에만 저장되고 어디로도 전송되지 않아요.</p><div id="funnelSummary"></div><div id="recBody"></div><div class="row"><button class="btn" id="recCard" type="button">최근 기록으로 카드 만들기</button><button class="btn" id="recCsv" type="button">CSV 내보내기</button><button class="btn" id="recFunnelCsv" type="button">퍼널 CSV</button><button class="btn" id="recClear" type="button">기록 지우기</button><button class="btn main" id="recX" type="button">닫기</button></div></div></div>
+<div class="modal" id="s2Modal" hidden role="dialog" aria-modal="true"><div class="sheet s2panel"><h2 id="s2Title">🧪 시즌2 — 미끼 문서 경보</h2><div id="s2Body"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <div class="confetti" id="confetti" hidden></div>
 <div class="loader" id="loader">작전실로 들어가는 중…</div>
