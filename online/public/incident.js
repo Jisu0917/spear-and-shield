@@ -4660,7 +4660,7 @@ function startBlueIR(m) {
   const surgeBase = ({ easy: 1.25, normal: 1.4, hard: 1.6 })[diff.key] || 1.4;
   M.ir = {
     type: m.irType, exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0,
-    contain, triage, fp: 0, console: null, inc,
+    contain, triage, fp: 0, availability: 100, overCount: 0, console: null, inc,
     rate: def.rateByDiff[diff.key] || 3.0,
     strict: diff.key === 'hard', guide: !!diff.guide,
     // 적응형 공격자 AI: 봉쇄에 반응해 우회·가속. 근본 원인을 고쳐야만 완전히 멈춘다.
@@ -4693,9 +4693,10 @@ function blueIRTick() {
   ir.exfil = Math.min(100, ir.exfil + ir.rate * def.rateFactor(ir.contain) * surge * dt);
   ir.phase = ir.exfil >= 90 ? 4 : ir.exfil >= 55 ? 3 : ir.exfil >= 25 ? 2 : 1;
   setMeter(ir.exfil); pressure(ir.exfil); ringHeat(ir.exfil / 100);
-  byId('meterLbl').textContent = def.meterBase + ' · ' + def.phaseLabel(ir.exfil);
+  updateMeterLblIR();
   ir.tick++;
   if (ir.tick - ir.lastEmit >= ir.emitEvery) { ir.lastEmit = ir.tick; irEmit(def.nextLine(ir)); }
+  if (ir.tick % 22 === 0) irEmit(irLegitLine());   // 정상 트래픽 트리클 — 가용성 맥락
   if (ir.ai && ir.tick >= ir.ai.nextAdaptTick) irAttackerThink();
   if (ir.exfil >= 100) return loseBlueIR();
 }
@@ -4730,6 +4731,16 @@ function irAttackerThink() {
   } else {
     irEmit({ src: 'suricata', sev: 'high', k: 'attack', pivot: true, ioc: [], t: `[**] 공격 가속 — ${pivot} **]` });
   }
+}
+function irLegitLine() {
+  const u = 10 + Math.floor(Math.random() * 230);
+  const pool = [
+    `10.66.1.${u} - - "GET /dashboard HTTP/1.1" 200 — 정상 사용자 접속`,
+    `10.66.1.${u} - - "POST /api/login HTTP/1.1" 200 — 정상 로그인 성공`,
+    `10.66.1.${u} - - "GET /api/profile HTTP/1.1" 200 — 정상 API 호출`,
+    `10.66.1.${u} - - "GET /products HTTP/1.1" 200 — 정상 페이지뷰`,
+  ];
+  return { src: 'access', sev: 'info', k: 'normal', t: pool[Math.floor(Math.random() * pool.length)] };
 }
 let irTs = 9 * 3600 + 14 * 60;
 function irEmit(s) {
@@ -4857,38 +4868,80 @@ function irSim(samples, decide) {
   }
   return { ok: true };
 }
+// 공격 차단 여부와 정상 트래픽 영향(오탐)을 분리 집계 — 트레이드오프 판정용
+function irSimGraded(samples, decide) {
+  let attackFail = null, legitFail = null, legitBlocked = 0;
+  for (const s of samples) {
+    let d; try { d = decide(s.req); } catch (e) { return { err: true }; }
+    if (s.attack && d !== 'block' && !attackFail) attackFail = s.fail;
+    if (!s.attack && d !== 'allow') { legitBlocked++; if (!legitFail) legitFail = s.fail; }
+  }
+  return { attacksBlocked: !attackFail, attackFail, legitBlocked, legitFail };
+}
+// 가용성 차감 + 오탐 기록 + 정상 사용자 차단 로그
+function irAvailHit(n, logMsg) {
+  M.ir.availability = Math.max(0, M.ir.availability - n);
+  M.ir.fp++; M.ir.overCount++;
+  if (logMsg) irEmit({ src: 'access', sev: 'medium', k: 'normal', t: logMsg });
+  updateMeterLblIR();
+}
+// 구조화 콘솔의 트레이드오프 판정: 공격만 막으면 이상적(가용성 유지), 정상까지 막으면 과차단(가용성 비용)
+// 쉬움/보통: 과차단이어도 봉쇄(가용성 페널티) · 어려움: 과차단은 봉쇄 실패(재튜닝 필요)
+function irTradeoff(g, okMsg, name) {
+  if (g.err) return { ok: false, msg: '설정을 평가할 수 없어요.' };
+  if (!g.attacksBlocked) return { ok: false, msg: g.attackFail };     // 공격이 샌다 → 절대 봉쇄 아님
+  if (g.legitBlocked === 0) return { ok: true, msg: okMsg };          // 이상적: 공격 차단 + 정상 허용
+  const diff = M.diff.key, hit = diff === 'hard' ? 28 : diff === 'normal' ? 15 : 8;
+  if (diff === 'hard') {
+    irAvailHit(hit, `⚠️ ${name} 과차단 — 정상 사용자 다수 차단(오탐), 가용성 급락`);
+    return { ok: false, msg: `공격은 막았지만 정상 트래픽도 차단돼 가용성이 급락했어요(-${hit}%) — 범위를 좁혀 재시도하세요. ${g.legitFail || ''}` };
+  }
+  irAvailHit(hit, `⚠️ ${name} 과차단 — 정상 사용자 일부 차단(오탐), 가용성 -${hit}%`);
+  return { ok: true, over: true, msg: `공격은 차단됐지만 정상 트래픽 일부가 막혀 가용성이 ${hit}% 떨어졌어요(오탐) — ${g.legitFail || '범위를 더 좁히는 게 좋아요.'}` };
+}
+function updateMeterLblIR() {
+  if (!M || !M.ir) return; const def = irDef();
+  const av = Math.round(M.ir.availability);
+  byId('meterLbl').textContent = def.meterBase + ' · ' + def.phaseLabel(M.ir.exfil) + (av < 100 ? ` · 가용성 ${av}%` : '');
+}
 function irConWaf(inc) {
   irConsoleShell('🛡️ WAF 규칙 빌더 (ModSecurity / Cloudflare)', irWarn() + `
       <label class="ir-f">대상 필드 <select id="wafField"><option value="query">Query 파라미터</option><option value="uri">URI 전체</option><option value="body">Body</option></select></label>
       <label class="ir-f">파라미터 이름 <input id="wafParam" placeholder="예: id" autocomplete="off" spellcheck="false"></label>
       <label class="ir-f">매칭 <select id="wafMatch"><option value="sqli">SQLi 시그니처(libinjection)</option><option value="regex">정규식</option><option value="all">모든 요청</option></select></label>
+      <label class="ir-f">Paranoia Level <select id="wafPL"><option value="1">PL1 (느슨 — 변종 누락)</option><option value="2" selected>PL2 (권장)</option><option value="3">PL3 (엄격 — 오탐↑)</option></select></label>
       <label class="ir-f">동작 <select id="wafAction"><option value="block">Block(차단)</option><option value="challenge">Challenge</option><option value="log">Log only</option></select></label>
       <button type="button" class="ir-apply" id="wafApply">규칙 적용</button>
       <div class="ir-out" id="wafOut"></div>`);
   byId('wafApply').addEventListener('click', () => {
     const field = byId('wafField').value, param = byId('wafParam').value.trim(), match = byId('wafMatch').value, action = byId('wafAction').value;
-    const rule = `SecRule ARGS${field === 'query' ? ":" + (param || '?') : field === 'uri' ? ":REQUEST_URI" : "_POST"} "@detectSQLi" "id:942100,phase:2,${action === 'block' ? 'deny,status:403' : action === 'challenge' ? 'redirect:/challenge' : 'pass,log'}"`;
-    // 플레이어 설정 → 차단 판정기. 샘플(공격+정상)을 통과시켜 실제로 공격만 막는지 검증.
+    const pl = parseInt(byId('wafPL').value, 10) || 2;
+    const rule = `SecRule ARGS${field === 'query' ? ":" + (param || '?') : field === 'uri' ? ":REQUEST_URI" : "_POST"} "@detectSQLi" "id:942100,phase:2,paranoia:${pl},${action === 'block' ? 'deny,status:403' : action === 'challenge' ? 'redirect:/challenge' : 'pass,log'}"`;
+    // 플레이어 설정 → 차단 판정기. 샘플(공격+정상)을 통과시켜 공격만 막는지 + 정상은 살리는지 검증.
     const targets = req => (field === req.field && (field !== 'query' || param === req.param));
     const blocks = req => {
       if (action === 'log') return false;                       // 탐지만, 차단 X
       if (!targets(req)) return false;                           // 대상 필드/파라미터가 아니면 미적용
       if (match === 'all') return true;                          // 모든 요청 차단(정상 포함)
-      if (match === 'sqli') return !!req.sqli;                   // libinjection: 평문+인코딩 모두 탐지
+      if (req.sqlish) return pl >= 3;                            // SQL처럼 보이는 정상 입력 → PL3(엄격)에서만 과차단(오탐)
+      if (req.sneaky) return match === 'sqli' && pl >= 2;        // 교묘한 변종 → PL2+ 에서 탐지
+      if (match === 'sqli') return !!req.sqli;                   // libinjection: 평문+인코딩 탐지
       if (match === 'regex') return !!req.sqli && !req.encoded;  // 정규식: 인코딩/주석 우회에 취약
       return false;
     };
     const decide = req => blocks(req) ? 'block' : 'allow';
     const samples = [
-      { attack: true, req: { field: 'query', param: inc.param, sqli: true, encoded: false }, fail: `${inc.endpoint}?${inc.param}= 의 SQLi 요청이 차단되지 않았어요 — 대상=Query·파라미터=${inc.param}·매칭=SQLi·동작=Block 으로 겨냥하세요.` },
+      { attack: true, req: { field: 'query', param: inc.param, sqli: true }, fail: `${inc.endpoint}?${inc.param}= 의 SQLi 요청이 차단되지 않았어요 — 대상=Query·파라미터=${inc.param}·매칭=SQLi·동작=Block 으로 겨냥하세요.` },
       { attack: true, req: { field: 'query', param: inc.param, sqli: true, encoded: true }, fail: `인코딩·주석으로 난독화된 우회 페이로드가 통과했어요 — 정규식 대신 SQLi 시그니처(libinjection)를 쓰세요.` },
-      { attack: false, req: { field: 'query', param: inc.param, sqli: false, encoded: false }, fail: `정상 요청까지 403으로 막혔어요(오탐) — '모든 요청'이 아니라 SQLi 시그니처로 좁히세요.` },
-      { attack: false, req: { field: 'query', param: 'q', sqli: false, encoded: false }, fail: `관련 없는 정상 요청까지 영향을 받았어요(오탐).` },
+      { attack: true, req: { field: 'query', param: inc.param, sneaky: true }, fail: `교묘한 변종 페이로드가 통과했어요 — Paranoia Level을 2 이상으로 올려 변종까지 탐지하세요.` },
+      { attack: false, req: { field: 'query', param: inc.param, sqlish: true }, fail: `정상이지만 SQL처럼 보이는 입력(예: 이름 O'Brien)까지 막혔어요 — Paranoia Level이 과도해요(PL2 권장).` },
+      { attack: false, req: { field: 'query', param: inc.param }, fail: `정상 요청까지 403으로 막혔어요(오탐) — '모든 요청'이 아니라 SQLi 시그니처로 좁히세요.` },
+      { attack: false, req: { field: 'query', param: 'q' }, fail: `관련 없는 정상 요청까지 영향을 받았어요(오탐).` },
     ];
-    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 규칙을 엔드포인트에 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
-    if (res.fp) M.ir.fp++;
-    byId('wafOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.endpoint}?${inc.param}= 의 SQLi 요청만 403으로 차단되고 정상 트래픽은 통과합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
-    if (res.ok) irContain('waf', '🛡️ WAF 차단 적용 — 공격 요청이 막히기 시작했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity 활성 — ${inc.atkIp} 차단 시작(403)` });
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 규칙을 엔드포인트에 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' }
+      : irTradeoff(irSimGraded(samples, decide), `적용됨 — ${inc.endpoint}?${inc.param}= 의 SQLi·변종만 403으로 차단되고 정상 트래픽은 통과합니다.`, 'WAF');
+    byId('wafOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="${res.over ? 'warn' : 'good'}">${res.over ? '⚠️' : '✅'} ${res.msg}</span>` : `<span class="bad">❌ ${res.msg}</span>`);
+    if (res.ok) irContain('waf', '🛡️ WAF 차단 적용 — 공격 요청이 막히기 시작했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity 활성(PL${pl}) — ${inc.atkIp} 차단 시작(403)` });
   });
 }
 function irConVault(inc) {
@@ -4986,9 +5039,9 @@ function irConFw(inc) {
       { attack: true, req: { src: inc.atkIp }, fail: `공격자 IP(${inc.atkIp}) 트래픽이 차단되지 않았어요 — 그 IP를 DROP/REJECT 로 막으세요(LOG only는 차단이 아닙니다).` },
       { attack: false, req: { src: inc.legitIp }, fail: `내부/정상 IP(${inc.legitIp})까지 끊겼어요 — 광범위 대역(0.0.0.0, /24 등)이나 내부 IP 말고 공격자 단일 IP만 겨냥하세요.` },
     ];
-    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 공격자 IP를 특정하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
-    if (res.fp) M.ir.fp++;
-    byId('fwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.atkIp} 만 차단되고 내부/정상 트래픽은 영향받지 않습니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 공격자 IP를 특정하지 못했어요(로그의 🚨 라인을 먼저 분류).' }
+      : irTradeoff(irSimGraded(samples, decide), `적용됨 — ${inc.atkIp} 만 차단되고 내부/정상 트래픽은 영향받지 않습니다.`, '방화벽');
+    byId('fwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="${res.over ? 'warn' : 'good'}">${res.over ? '⚠️' : '✅'} ${res.msg}</span>` : `<span class="bad">❌ ${res.msg}</span>`);
     if (res.ok) irContain('fw', '🧱 방화벽 차단 적용 — 공격자 IP를 막았어요', { src: 'syslog', sev: 'low', k: 'normal', t: `kernel: iptables DROP SRC=${inc.atkIp} — 차단 시작` });
   });
 }
@@ -5072,9 +5125,9 @@ function irConGateway(inc) {
       { attack: false, req: { path: inc.adminPath, role: 'admin' }, fail: `관리자의 정상 ${inc.adminPath} 접근까지 막혔어요(가용성 저하) — Deny all 대신 role=admin Enforce 로.` },
       { attack: false, req: { path: '/api/users/own', role: 'user' }, fail: `일반 사용자의 정상 API까지 막혔어요(오탐) — 패턴을 관리자 경로로만 좁히세요.` },
     ];
-    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
-    if (res.fp) M.ir.fp++;
-    byId('gwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.adminPath} 는 role=admin 토큰만 통과하고, 일반 사용자의 다른 API는 정상 동작합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' }
+      : irTradeoff(irSimGraded(samples, decide), `적용됨 — ${inc.adminPath} 는 role=admin 토큰만 통과하고, 일반 사용자의 다른 API는 정상 동작합니다.`, '게이트웨이');
+    byId('gwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="${res.over ? 'warn' : 'good'}">${res.over ? '⚠️' : '✅'} ${res.msg}</span>` : `<span class="bad">❌ ${res.msg}</span>`);
     if (res.ok) irContain('gateway', '🚪 게이트웨이 인가 강제 — 관리자 경로를 역할로 막았어요', { src: 'access', sev: 'low', k: 'normal', t: `${inc.atkIp} - - "GET ${inc.adminPath} HTTP/1.1" 403 — gateway rbac(role=admin) 차단` });
   });
 }
@@ -5118,13 +5171,14 @@ function irConCloudflare(inc) {
       return 'allow';
     };
     const samples = [
-      { attack: true, req: { path: inc.loginPath, rpm: 600, bot: false }, fail: `단일 IP의 대량 로그인 폭주(분당 600회)가 억제되지 않았어요 — 임계값이 너무 높아요(지금 ${rate}). 분당 5~20로 낮추세요.` },
+      { attack: true, req: { path: inc.loginPath, rpm: 600, bot: false }, fail: `단일 IP의 대량 로그인 폭주(분당 600회)가 억제되지 않았어요 — 임계값이 너무 높아요(지금 ${rate}). 분당 5~60로 낮추세요.` },
       { attack: true, req: { path: inc.loginPath, rpm: 4, bot: true }, fail: `저속 분산 자동화 봇이 통과했어요 — 봇 관리(Managed Challenge)를 켜 자동화 요청을 걸러내세요.` },
-      { attack: false, req: { path: inc.loginPath, rpm: 3, bot: false }, fail: `정상 사용자의 로그인(분당 3회)까지 막혔어요(오탐) — 임계값 0/전체 차단 대신 5~20로.` },
+      { attack: false, req: { path: inc.loginPath, rpm: 3, bot: false }, fail: `정상 사용자의 로그인(분당 3회)까지 막혔어요(오탐) — 임계값 0/전체 차단 대신 5~60로.` },
+      { attack: false, req: { path: inc.loginPath, rpm: 4, bot: false }, fail: `정상 사용자의 연속 로그인(분당 4회)까지 막혔어요 — 임계값이 과도하게 낮아요(권장 5~60).` },
     ];
-    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 로그인 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
-    if (res.fp) M.ir.fp++;
-    byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.loginPath} 가 IP당 분당 ${rate}회로 제한되고 봇 챌린지가 자동화 요청을 거르며, 정상 사용자는 통과합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 로그인 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' }
+      : irTradeoff(irSimGraded(samples, decide), `적용됨 — ${inc.loginPath} 가 IP당 분당 ${rate}회로 제한되고 봇 챌린지가 자동화 요청을 거르며, 정상 사용자는 통과합니다.`, 'Rate limit');
+    byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="${res.over ? 'warn' : 'good'}">${res.over ? '⚠️' : '✅'} ${res.msg}</span>` : `<span class="bad">❌ ${res.msg}</span>`);
     if (res.ok) irContain('cf', '☁️ Cloudflare Rate limit·봇 차단 적용 — 폭주를 억제했어요', { src: 'access', sev: 'low', k: 'normal', t: `cloudflare · rate_limit ${inc.loginPath} 활성 — 봇 다수 429/challenge` });
   });
 }
@@ -5151,34 +5205,55 @@ function irConMfa(inc) {
       <div class="ir-vhint">스터핑의 근본 원인은 "비밀번호만으로 로그인" 이에요. <b>MFA(OTP)를 필수</b>로 걸고, <b>무차별 대입 보호(계정 잠금)</b>를 켜세요. 둘 다 적용해야 근본 차단됩니다.</div>
       <label class="ir-f">MFA(OTP) <select id="mfaOtp"><option value="required">Required(필수)</option><option value="off">사용 안 함</option></select></label>
       <label class="ir-f">무차별 대입 보호 <select id="mfaLock"><option value="on">On(N회 실패 시 계정 잠금)</option><option value="off">Off</option></select></label>
+      <label class="ir-f">잠금 임계값 (N회 실패) <input id="mfaLockN" type="number" placeholder="권장 5~10 (비우면 기본값)" autocomplete="off"></label>
       <button type="button" class="ir-apply" id="mfaApply">realm 정책 적용</button>
       <div class="ir-out" id="mfaOut"></div>`);
   byId('mfaApply').addEventListener('click', () => {
     const otp = byId('mfaOtp').value, lock = byId('mfaLock').value;
-    const rule = `$ kcadm.sh update realms/corp -s 'bruteForceProtected=${lock === 'on'}' -s 'otpPolicyType=totp'\n$ kcadm.sh update authentication/required-actions/CONFIGURE_TOTP -s 'defaultAction=${otp === 'required'}'`;
-    let msg, ok = false;
+    const lockN = byId('mfaLockN').value.trim() === '' ? null : parseInt(byId('mfaLockN').value, 10);
+    const rule = `$ kcadm.sh update realms/corp -s 'bruteForceProtected=${lock === 'on'}' -s 'failureFactor=${lockN == null ? 5 : lockN}' -s 'otpPolicyType=totp'\n$ kcadm.sh update authentication/required-actions/CONFIGURE_TOTP -s 'defaultAction=${otp === 'required'}'`;
+    let msg, ok = false, over = false;
     if (otp !== 'required') msg = `<span class="bad">❌ MFA가 필수가 아니면 유출 비밀번호만으로 로그인돼요 — OTP를 Required로 강제하세요.</span>`;
     else if (lock !== 'on') msg = `<span class="warn">⚠️ 무차별 대입 보호(계정 잠금)도 켜야 반복 시도를 늦춰요. On으로 바꾸세요.</span>`;
-    else { ok = true; msg = `<span class="good">✅ 적용됨 — MFA(OTP) 필수 + 계정 잠금 활성. 비밀번호가 맞아도 OTP 없이는 로그인 불가 — 스터핑이 근본 차단됩니다.</span>`; }
+    else if (lockN != null && lockN <= 2) {
+      // 잠금 임계값 과도하게 낮음 → 오타 몇 번에 정상 사용자가 잠김(셀프 DoS)
+      ok = true; over = true;
+      const hit = M.diff.key === 'hard' ? 28 : M.diff.key === 'normal' ? 15 : 8;
+      if (M.diff.key === 'hard') { ok = false; }
+      irAvailHit(hit, `⚠️ 잠금 임계값 과도(${lockN}회) — 정상 사용자가 오타로 대량 잠김(셀프 DoS), 가용성 -${hit}%`);
+      msg = M.diff.key === 'hard'
+        ? `<span class="bad">❌ 잠금 임계값이 너무 낮아(${lockN}회) 정상 사용자가 대거 잠겼어요(가용성 급락) — 5~10회로 완화해 재시도하세요.</span>`
+        : `<span class="warn">⚠️ 스터핑은 막았지만 잠금 임계값이 낮아(${lockN}회) 정상 사용자 일부가 잠겼어요(가용성 저하) — 5~10회 권장.</span>`;
+    } else { ok = true; msg = `<span class="good">✅ 적용됨 — MFA(OTP) 필수 + 계정 잠금(${lockN == null ? 5 : lockN}회). 비밀번호가 맞아도 OTP 없이는 로그인 불가 — 스터핑이 근본 차단되고 정상 사용자 잠금도 최소화됩니다.</span>`; }
     byId('mfaOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
-    if (ok) irContain('mfa', '🔐 MFA 강제·계정 잠금 적용 — 스터핑을 근본 차단했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · realm MFA required + bruteForceProtected — 비밀번호 일치해도 OTP 미제출 로그인 거부` });
+    if (ok) irContain('mfa', '🔐 MFA 강제·계정 잠금 적용 — 스터핑을 근본 차단했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `keycloak · realm MFA required + bruteForceProtected(failureFactor=${lockN == null ? 5 : lockN}) — 비밀번호 일치해도 OTP 미제출 로그인 거부` });
   });
 }
 function irCheckWin() {
   const def = irDef(), ct = M.ir.contain;
   if (def.containKeys.every(k => ct[k]) && !M.won && !M.lost) winBlueIR();
 }
+function irGrade() {
+  const av = Math.round(M.ir.availability), fp = M.ir.fp;
+  if (av >= 95 && fp === 0) return { g: 'S', nm: 'S (완벽 — 무중단·무오탐)' };
+  if (av >= 80) return { g: 'A', nm: 'A (양호)' };
+  if (av >= 55) return { g: 'B', nm: 'B (가용성 저하)' };
+  return { g: 'C', nm: 'C (과차단으로 서비스 영향 큼)' };
+}
 function irStats() {
   const def = irDef(), ct = M.ir.contain, done = def.consoles.filter(c => ct[c.key]).map(c => c.title);
-  return `⏱ ${fmtTime(elapsedMs())} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}%`;
+  const av = Math.round(M.ir.availability);
+  return `⏱ ${fmtTime(elapsedMs())} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · ✅ 가용성 ${av}% · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}% · 🏅 등급 ${irGrade().nm}`;
 }
 function winBlueIR() {
   if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a);
   irRenderGoals();
   const drops = []; randomDrops(drops);
-  if (M.ir.fp === 0) { const tk = gainTokens('bir_nofp_' + M.def.id, 1); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '무오탐 보너스' }); }
+  const grade = irGrade();
+  if (grade.g === 'S') { const tk = gainTokens('bir_nofp_' + M.def.id, 1); if (tk) drops.push({ di: '⚡', b: '통찰 토큰 +' + tk, s: '무중단·무오탐(S등급) 보너스' }); }
   persist();
-  finishMission('🛡️', '침해 봉쇄 성공!', irDef().winMsg(M.ir), drops, M.def.teach, false, irStats());
+  const sub = irDef().winMsg(M.ir) + `\n🏅 대응 등급: ${grade.nm} — 가용성 ${Math.round(M.ir.availability)}% · 오탐 ${M.ir.fp}회` + (grade.g === 'S' ? '' : '\n(공격은 막았지만 과차단으로 정상 사용자에게 영향이 있었어요 — 더 정밀하게 겨냥하면 S등급!)');
+  finishMission('🛡️', '침해 봉쇄 성공!', sub, drops, M.def.teach, false, irStats());
 }
 function loseBlueIR() {
   if (M.lost || M.won) return; M.lost = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); setRings(0); setMeter(100);
@@ -6635,7 +6710,7 @@ function boot() {
   window.__inc = { ir: {
       start: (seed, diff, type) => { if (diff && DIFFS[diff]) G.diff = diff; const s = seed || 'IRTEST'; const m = genBlueIRCase(s, { type: type || 'sqli' }); ALL_MISSIONS[m.id] = m; startMission(m.id); beginMission(); },
       tagAttacks: () => { [...document.querySelectorAll('#slog .sline.atk:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
-      waf: cfg => { cfg = cfg || {}; irOpenConsole('waf'); byId('wafField').value = cfg.field || 'query'; byId('wafParam').value = cfg.param !== undefined ? cfg.param : 'id'; byId('wafMatch').value = cfg.match || 'sqli'; byId('wafAction').value = cfg.action || 'block'; byId('wafApply').click(); return M.ir.contain.waf; },
+      waf: cfg => { cfg = cfg || {}; irOpenConsole('waf'); byId('wafField').value = cfg.field || 'query'; byId('wafParam').value = cfg.param !== undefined ? cfg.param : 'id'; byId('wafMatch').value = cfg.match || 'sqli'; if (byId('wafPL')) byId('wafPL').value = cfg.pl !== undefined ? String(cfg.pl) : '2'; byId('wafAction').value = cfg.action || 'block'; byId('wafApply').click(); return M.ir.contain.waf; },
       vault: (path) => { irOpenConsole('vault'); const sel = path || M.ir.inc.secret.path; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.path === sel); if (row) { row.querySelector('.ir-revoke').click(); row.querySelector('.ir-rotate').click(); } return M.ir.contain.vault; },
       fixCode: src => { irOpenConsole('code'); if (src !== undefined) byId('codeEdit').value = src; byId('codeApply').click(); return M.ir.contain.code; },
       session: (user) => { irOpenConsole('session'); const sel = user || M.ir.inc.victim; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.u === sel); if (row) row.querySelector('.ir-rotate').click(); return M.ir.contain.session; },
@@ -6646,10 +6721,10 @@ function boot() {
       opa: (text) => { irOpenConsole('opa'); if (text !== undefined) byId('opaEdit').value = text; byId('opaApply').click(); return M.ir.contain.opa; },
       cloudflare: (cfg) => { cfg = cfg || {}; irOpenConsole('cf'); byId('cfPath').value = cfg.path !== undefined ? cfg.path : M.ir.inc.loginPath; byId('cfRate').value = cfg.threshold !== undefined ? cfg.threshold : 10; byId('cfBot').value = cfg.bot || 'challenge'; byId('cfApply').click(); return M.ir.contain.cf; },
       tailscale: (cfg) => { cfg = cfg || {}; irOpenConsole('ts'); byId('tsIngress').value = cfg.ingress || 'remove'; byId('tsAcl').value = cfg.acl || 'admin'; byId('tsApply').click(); return M.ir.contain.ts; },
-      mfa: (cfg) => { cfg = cfg || {}; irOpenConsole('mfa'); byId('mfaOtp').value = cfg.otp || 'required'; byId('mfaLock').value = cfg.lockout || 'on'; byId('mfaApply').click(); return M.ir.contain.mfa; },
+      mfa: (cfg) => { cfg = cfg || {}; irOpenConsole('mfa'); byId('mfaOtp').value = cfg.otp || 'required'; byId('mfaLock').value = cfg.lockout || 'on'; if (byId('mfaLockN')) byId('mfaLockN').value = cfg.failN !== undefined ? cfg.failN : ''; byId('mfaApply').click(); return M.ir.contain.mfa; },
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       forceAdapt: () => { if (M && M.ir && M.ir.ai) { M.ir.ai.nextAdaptTick = M.ir.tick; irAttackerThink(); return M.ir.ai.adaptCount; } return 0; },
-      state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
+      state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, availability: M.ir.availability, grade: irGrade().g, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
     }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, noise: M.noise, detected: M.detected, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
