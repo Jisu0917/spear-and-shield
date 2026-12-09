@@ -1678,29 +1678,56 @@ function renderAnnounce() {
     + `<div class="ann-chains">${chains.map(ch => `<span class="ann-tag">${ch.icon} ${ch.name}</span>`).join('')}</div>`;
   el.querySelector('.ann-x').onclick = () => { el.hidden = true; G.annDismissed = true; persist(); };
 }
+// 라이브 침해대응 사고 5종 (서브 선택지)
+const LIVE_IR_LIST = [
+  { k: 'liveir',  ic: '🚨', t: 'SQLi 데이터 탈취',      tag: '실시간',     d: 'WAF·Vault·Secure coding으로 데이터 추출 전에 봉쇄해요.' },
+  { k: 'liveir2', ic: '🍪', t: '세션 쿠키 탈취',        tag: '실시간',     d: 'Keycloak 세션 강제 만료·방화벽·쿠키 하드닝으로 계정 장악을 막아요.' },
+  { k: 'liveir3', ic: '🔓', t: '권한 정책 우회',        tag: 'OWASP A01',  d: 'Keycloak 토큰 revoke·API 게이트웨이·OPA 정책으로 막아요.' },
+  { k: 'liveir4', ic: '🤖', t: '봇 크리덴셜 스터핑',     tag: '실시간',     d: 'Cloudflare Rate limit·Tailscale·Keycloak MFA로 봇넷을 막아요.' },
+  { k: 'liveir5', ic: '⚔️', t: '동시 다발 공격 (보스)', tag: '최고난도',   d: 'SQLi+스터핑 동시 — 6개 콘솔을 모두 봉쇄해야 끝나요.' },
+];
 function renderLobby() {
   renderAnnounce(); renderResume();
-  const card = m => { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; };
+  byId('subPick').hidden = true; byId('lobbyCols').hidden = false;
   const streak = G.daily && G.daily.streak, t = today();
-  const rnd = (side, open, k, title, tag, d) => `<button class="mcard rnd" data-${side} data-k="${k}" ${open ? '' : 'disabled'}><b>${title} <span class="lv">${tag}</span></b><small>${open ? d : '🔒 ' + (side === 'rside' ? '「열린 메모」' : '「관제탑 첫 근무」') + '를 먼저 해결하면 열려요'}</small></button>`;
   const rOpen = !!G.cleared.r1, rDay = !!G.ach['d_red_D' + t];
-  byId('redCards').innerHTML = RED.map(card).join('')
-    + rnd('rside', rOpen, 'daily', '📅 오늘의 사건', rDay ? '오늘 침투 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '오늘 하루 모두에게 똑같이 열리는 서버에 침투해요. 첫 해결에 통찰 토큰 +1.')
-    + rnd('rside', rOpen, 'new', '🎲 무한 작전', `해결 ${G.ops || 0}건`, '쇼핑몰·병원·게임사·연구실… 매번 다른 회사 서버가 만들어져요.');
   const bOpen = !!G.cleared.b1, bDay = !!G.ach['d_blue_D' + t];
-  byId('blueCards').innerHTML = BLUE.map(card).join('')
-    + rnd('bside', bOpen, 'liveir', '🚨 라이브 IR: SQLi 탈취', '실시간 · NEW', '실제 SOC처럼 — 끊임없이 쌓이는 로그에서 침입을 식별하고, 데이터 탈취 전에 WAF·Vault·코드를 손으로 고쳐 봉쇄해요.')
-    + rnd('bside', bOpen, 'liveir2', '🍪 라이브 IR: 세션 탈취', '실시간 · NEW', '탈취된 관리자 세션 쿠키 — Keycloak 세션 강제 만료·방화벽·쿠키 하드닝으로 계정 장악 전에 막아요.')
-    + rnd('bside', bOpen, 'liveir3', '🔓 라이브 IR: 권한 우회', '실시간 · NEW', '권한 정책 우회(OWASP A01) — Keycloak 토큰 revoke·API 게이트웨이 인가·OPA 정책 수정으로 데이터 탈취 전에 막아요.')
-    + rnd('bside', bOpen, 'liveir4', '🤖 라이브 IR: 봇 스터핑', '실시간 · NEW', '크리덴셜 스터핑 + 노출 서비스 — Cloudflare Rate limit·Tailscale 제로트러스트·Keycloak MFA 강제로 봇넷을 막아요.')
-    + rnd('bside', bOpen, 'liveir5', '⚔️ 라이브 IR: 동시 다발 (보스)', '실시간 · 최고난도', 'SQLi와 크리덴셜 스터핑이 동시에! 두 벡터를 병렬 트리아지하고 6개 콘솔을 모두 봉쇄해야 끝나요. 하나라도 열려 있으면 뚫려요.')
-    + rnd('bside', bOpen, 'daily', '📅 오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.')
-    + rnd('bside', bOpen, 'new', '🎲 무한 작전', `방어 ${G.ops || 0}건`, '같은 생성기로 만든 서버의 관제 신호를 읽고 실시간으로 막아요.');
-  document.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
-  document.querySelectorAll('.mcard[data-rside]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) { if (b.dataset.k === 'new') openPathSel('red'); else startRandom(b.dataset.k); } }));
-  document.querySelectorAll('.mcard[data-bside]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startBlueRandom(b.dataset.k); }));
+  const redDone = RED.filter(m => G.cleared[m.id]).length, blueDone = BLUE.filter(m => G.cleared[m.id]).length;
+  const lockMsg = side => '🔒 ' + (side === 'r' ? '「첫 모의 침투」' : '「관제탑 첫 근무」') + '를 먼저 해결하면 열려요';
+  const tile = (side, attrs, icon, title, tag, d, open) => `<button class="cattile" ${attrs} ${open ? '' : 'disabled'}><span class="ci">${icon}</span><span class="cb"><b>${title}${tag ? ` <span class="lv">${tag}</span>` : ''}</b><small>${open ? d : lockMsg(side)}</small></span></button>`;
+  byId('redCards').innerHTML =
+      tile('r', 'data-act="group" data-group="red-stage"', '🎯', '침투 미션 (단계)', `${redDone}/${RED.length}`, '입문부터 단계별로 — 열린 메모·sudo·DB·트로이 목마.', true)
+    + tile('r', 'data-act="start" data-rk="new"', '🎲', '무한 작전', `해결 ${G.ops || 0}건`, '매번 다른 회사 서버·경로를 직접 골라 침투해요(다중 호스트 측면이동 포함).', rOpen)
+    + tile('r', 'data-act="start" data-rk="daily"', '📅', '오늘의 사건', rDay ? '오늘 침투 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '하루 한 번, 모두에게 똑같이 열리는 서버. 첫 해결에 통찰 토큰 +1.', rOpen);
+  byId('blueCards').innerHTML =
+      tile('b', 'data-act="group" data-group="blue-live"', '🚨', '라이브 침해대응', '실시간 · 5종', '실제 SOC처럼 로그에서 침입을 식별하고 손으로 봉쇄해요(SQLi·세션·권한·봇·보스).', bOpen)
+    + tile('b', 'data-act="group" data-group="blue-stage"', '🗼', '관제 훈련 (단계)', `${blueDone}/${BLUE.length}`, '단계별 관제·대응 훈련 — 신호 분류와 올바른 방어 선택.', true)
+    + tile('b', 'data-act="start" data-bk="new"', '🎲', '무한 작전', `방어 ${G.ops || 0}건`, '매번 다른 서버의 관제 신호를 읽고 실시간으로 막아요.', bOpen)
+    + tile('b', 'data-act="start" data-bk="daily"', '📅', '오늘의 사건', bDay ? '오늘 방어 ✓' + (streak ? ` · 🔥${streak}일` : '') : '매일 새 서버', '창과 똑같은 오늘의 서버를 관제탑에서 막아요. 첫 방어에 통찰 토큰 +1.', bOpen);
+  document.querySelectorAll('.cattile').forEach(b => b.addEventListener('click', () => {
+    if (b.disabled) return; SFX.blip();
+    if (b.dataset.act === 'group') openSubPick(b.dataset.group);
+    else if (b.dataset.rk) { if (b.dataset.rk === 'new') openPathSel('red'); else startRandom(b.dataset.rk); }
+    else if (b.dataset.bk) startBlueRandom(b.dataset.bk);
+  }));
   renderHud();
 }
+function stageCard(m) { const open = unlocked(m), done = G.cleared[m.id]; return `<button class="mcard" data-m="${m.id}" ${open ? '' : 'disabled'}><b>${esc(m.title)} <span class="lv">LV.${m.lvl} ${m.lvlName}${done ? ' ✓' : ''}</span></b><small>${open ? esc(m.brief.slice(0, 64)) + '…' : '🔒 앞 단계를 먼저 해결하세요'}</small></button>`; }
+function openSubPick(group) {
+  const body = byId('subPickBody'); let cards = '';
+  if (group === 'red-stage') { byId('subPickTitle').textContent = '🗡️ 침투 미션 (단계)'; cards = RED.map(stageCard).join(''); }
+  else if (group === 'blue-stage') { byId('subPickTitle').textContent = '🛡️ 관제 훈련 (단계)'; cards = BLUE.map(stageCard).join(''); }
+  else if (group === 'blue-live') {
+    byId('subPickTitle').textContent = '🚨 라이브 침해대응 — 사고를 고르세요';
+    cards = `<button class="mcard rnd" data-bside data-k="liverand"><b>🎲 무작위 라이브 사고 <span class="lv">랜덤</span></b><small>아래 5가지 사고 중 하나가 무작위로 발생해요.</small></button>`
+      + LIVE_IR_LIST.map(x => `<button class="mcard rnd" data-bside data-k="${x.k}"><b>${x.ic} ${x.t} <span class="lv">${x.tag}</span></b><small>${x.d}</small></button>`).join('');
+  }
+  body.innerHTML = cards;
+  body.querySelectorAll('.mcard[data-m]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) startMission(b.dataset.m); }));
+  body.querySelectorAll('.mcard[data-bside]').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; const k = b.dataset.k; if (k === 'liverand') startBlueRandom(LIVE_IR_LIST[Math.floor(Math.random() * LIVE_IR_LIST.length)].k); else startBlueRandom(k); }));
+  byId('lobbyCols').hidden = true; byId('subPick').hidden = false;
+}
+function closeSubPick() { byId('subPick').hidden = true; byId('lobbyCols').hidden = false; }
 function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(); }
 
 /* ───────── 난이도 ───────── */
@@ -6617,6 +6644,7 @@ function renderTrophy() {
   byId('items').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div class="item${G.items[id] ? '' : ' locked'}"><div class="ic">${G.items[id] ? it.ic : '❔'}</div><div class="nm">${G.items[id] ? esc(it.nm) : '미획득'}</div><div class="ds">${esc(it.ds)}</div></div>`).join('');
   const got = Object.keys(G.codex).filter(id => CODEX[id]); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
 }
+byId('subPickBack').addEventListener('click', () => { SFX.blip(); closeSubPick(); });
 byId('trophyBtn').addEventListener('click', () => { renderTrophy(); byId('trophyModal').hidden = false; });
 byId('resetSave').addEventListener('click', () => { if (!confirm('클리어 기록·전리품·통찰 토큰·진행 중인 작전을 모두 지우고 처음 상태로 돌아갈까요?')) return; resetSaveData(); renderLobby(); toast('저장 데이터를 초기화했어요'); });
 // 도전장
