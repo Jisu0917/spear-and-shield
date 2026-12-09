@@ -2034,7 +2034,7 @@ function enterInternal(m) {
   toast(M.pivot ? '🔓 경유 서버 접속! 내부 서버로의 단서를 찾으세요' : '🔓 서버 접속 완료! 이제 root까지의 길을 찾으세요');
 }
 function startRed(m) {
-  M.hist = []; M.hi = 0; M.won = false; M.lost = false;
+  M.hist = []; M.histT = []; M.hi = 0; M.won = false; M.lost = false;
   M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK;
   M.noise = 0; M.detected = false; M.quietTicks = 0; M.errs = 0; // 소음 기반 탐지 시계
   M.pivot = !!m.pivotData; M.midChain = false;
@@ -2476,7 +2476,7 @@ function shRun(line) {
 }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
-  const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
+  const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); (M.histT || (M.histT = [])).push(elapsedMs()); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += promptHtml() + ' ' + colorize(esc(cmd)) + '\n';
   try { shRun(cmd); } catch (e) { _tcap = null; tprint('sh: ' + ((e && e.message) || '구문 오류'), 'e'); }
   const o = byId('tout'); o.scrollTop = o.scrollHeight;
@@ -5078,7 +5078,7 @@ function startBlueIR(m) {
   const surgeBase = 1 + (surgeBase0 - 1) * prof.surgeMult;
   M.ir = {
     type: m.irType, profile: prof, exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0, lastAtkTick: 0,
-    contain, triage, triageNeeds: needs, fp: 0, availability: 100, overCount: 0, console: null, inc,
+    contain, triage, triageNeeds: needs, fp: 0, availability: 100, overCount: 0, console: null, inc, aarLog: [],
     compromiseTick: null, triagedTick: null,
     // 다중소스 상관 상태: need 소스를 모두(got) 모아야 corr 키 완성. corrEvery 간격으로 증거 라인 보장 발행.
     corr: corrSrcs ? { need: new Set(corrSrcs), got: new Set(), srcs: corrSrcs, every: diff.key === 'hard' ? 24 : 30, nextTick: 14, i: 0 } : null,
@@ -5155,6 +5155,7 @@ function irAttackerThink() {
     return;
   }
   ai.adaptCount++;
+  irAAR('adapt', '공격자 적응 #' + ai.adaptCount + (irEdgeDone() ? ' — 엣지 우회 시도' : ''));
   const edge = irEdgeDone();
   const hold = ai.surgeHold || 1;
   // 공격자 피벗 대사 = 사건별 + 프로파일별 혼합
@@ -5217,6 +5218,7 @@ function irClassify(s, el) {
   if (!M || !M.ir || M.won || M.lost || el.dataset.t) return;
   if (s.k === 'attack') { irTag(s, el); return; }
   el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.ir.fp++;
+  irAAR('fp', '정상 신호를 공격으로 오분류(' + (s.src || '-') + ')');
   if ((M.diff && M.diff.key) === 'hard') { M.ir.availability = Math.max(0, M.ir.availability - 3); updateMeterLblIR(); }  // 어려움: 미끼 오분류에 가용성 비용
   toast('⚠️ 정상 신호를 공격으로 분류했어요(오탐) — 내용을 더 살펴 공격만 분류하세요', true);
 }
@@ -5229,11 +5231,12 @@ function irTag(s, el) {
   (s.ioc || []).forEach(i => {
     if (i.type === 'corr') { // 다중소스 상관: 서로 다른 소스 ≥2개를 모아야 'corr' 키 완성
       addIOC(i);
-      if (M.ir.corr) { M.ir.corr.got.add(i.val); if ([...M.ir.corr.need].every(x => M.ir.corr.got.has(x))) M.ir.triage.corr = true; }
+      if (M.ir.corr) { const wasC = M.ir.triage.corr; M.ir.corr.got.add(i.val); if ([...M.ir.corr.need].every(x => M.ir.corr.got.has(x))) { M.ir.triage.corr = true; if (!wasC) irAAR('corr', '교차검증 완료 — ' + [...M.ir.corr.got].join('·')); } }
       return;
     }
     addIOC(i); const k = def.triageFromIoc(i); if (k && M.ir.triageNeeds.indexOf(k) >= 0) M.ir.triage[k] = true;
   });
+  irAAR('triage', '공격 식별 — ' + (s.src || '-') + ' · ' + String(s.t || '').replace(/\s+/g, ' ').slice(0, 44));
   byId('sioc').hidden = false; irRenderGoals();
   if (!was && irTriaged()) { if (M.ir.triagedTick == null) M.ir.triagedTick = M.ir.tick; toast(def.triageToast(M.ir.inc) + ` · ⏳ 체류 ${irDwellSec()}s`); }
   if (M.ir.console) irOpenConsole(M.ir.console); // 콘솔 열려있으면 triage 상태 갱신
@@ -5286,9 +5289,13 @@ function irConsoleShell(title, bodyHtml) {
 }
 const IR_CONSOLES = { waf: irConWaf, vault: irConVault, code: irConCode, session: irConSession, fw: irConFw, cookie: irConCookie, token: irConToken, gateway: irConGateway, opa: irConOpa, cf: irConCloudflare, ts: irConTailscale, mfa: irConMfa };
 function irWarn() { return (M.ir.strict && !irTriaged()) ? `<div class="ir-warn">⚠️ 아직 공격을 식별하지 않았어요. 로그의 🚨 라인을 눌러 출발지·대상·기법을 확인하면 조치를 정확히 겨냥할 수 있어요.</div>` : ''; }
+// AAR용 경량 이벤트 로그(방패) — 추가만 하는 안전한 기록. 승패/점수/봉쇄 로직은 건드리지 않는다.
+function irAAR(kind, label) { try { if (M && M.ir && M.ir.aarLog) M.ir.aarLog.push({ tick: M.ir.tick || 0, kind, label: String(label || '') }); } catch (e) {} }
 function irContain(key, toastMsg, logLine) {
   if (M.ir.contain[key]) return;
   M.ir.contain[key] = true; SFX.ok(); toast(toastMsg);
+  const def = irDef(), con = (def.consoles || []).find(c => c.key === key);
+  irAAR('contain', (con ? con.title : key) + (def.rootKeys && def.rootKeys.indexOf(key) >= 0 ? ' (근본)' : ''));
   if (logLine) irEmit(logLine);
   irRenderGoals(); irCheckWin();
 }
@@ -6073,33 +6080,156 @@ addEventListener('pagehide', saveRun);
 function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
 function codexDrop(id) { const e = CODEX[id]; if (!e) return { di: '📖', b: '배운 것', s: '' }; return { di: '📖', b: '배운 것: ' + e.nm, s: e.c }; }
 function checkCrown(drops) { if (Object.keys(G.cleared).length >= (RED.length + BLUE.length) && unlock(G.items, 'crown')) drops.push(dropOf('crown')); }
-function buildAAR() {
-  if (!M || !M.hist) return '';
-  const used = new Set(M.hist.map(h => h.split(/\s+/)[0].toLowerCase()));
-  const AAR_DB = {
-    nmap: { tag: 'T1046', title: 'Network Service Discovery', desc: 'nmap으로 포트·서비스를 스캔했어요. -sV로 버전 탐지, -sS로 스텔스 SYN 스캔이 가능합니다.' },
-    nikto: { tag: 'T1595', title: 'Web Vulnerability Scanning', desc: 'nikto로 웹 서버의 알려진 취약점을 탐색했어요. .env 노출, 디버그 엔드포인트 등이 발견될 수 있습니다.' },
-    gobuster: { tag: 'T1083', title: 'Directory Enumeration', desc: 'gobuster로 숨겨진 URL 경로를 사전 대입했어요. /backup/, /admin/, /.git/ 등이 흔한 발견입니다.' },
-    curl: { tag: 'T1552.001', title: 'Credentials in Files', desc: 'curl로 웹 콘텐츠를 확인했어요. .env 파일이나 백업에서 평문 자격증명이 노출되는 경우가 많습니다.' },
-    hydra: { tag: 'T1110', title: 'Brute Force', desc: 'hydra로 온라인 비밀번호 공격을 수행했어요. fail2ban이 반복 실패를 차단할 수 있습니다.' },
-    ssh: { tag: 'T1021.004', title: 'Remote Service: SSH', desc: 'SSH로 원격 접속했어요. 웹에서 유출된 자격증명의 재사용이 주요 공격 벡터입니다.' },
-    searchsploit: { tag: 'T1588.006', title: 'Exploit DB Search', desc: 'searchsploit으로 알려진 취약점을 검색했어요. nmap -sV 결과를 바로 넣을 수 있습니다.' },
-    sudo: { tag: 'T1548.003', title: 'Sudo Abuse', desc: 'sudo -l로 허용된 명령을 확인했어요. GTFOBins에 sudo 우회 기법이 정리되어 있습니다.' },
-    su: { tag: 'T1078', title: 'Valid Accounts', desc: 'su로 사용자를 전환했어요. 서비스 간 비밀번호 재사용이 흔한 취약점입니다.' },
-    find: { tag: 'T1083', title: 'File Discovery', desc: 'find로 SUID 바이너리 등을 탐색했어요. SUID가 설정된 바이너리는 root 권한으로 실행됩니다.' },
-    docker: { tag: 'T1611', title: 'Container Escape', desc: 'docker 그룹 소속이면 root급 접근이 가능해요. 호스트 FS를 마운트하면 모든 파일을 읽을 수 있습니다.' },
-    xwd: { tag: 'T1113', title: 'Screen Capture', desc: 'xwd로 X11 화면을 원격 캡처했어요. xhost+이면 대상 디스플레이를 그대로 볼 수 있습니다.' },
-    xspy: { tag: 'T1056.001', title: 'Keylogging', desc: 'xspy로 X11 키 입력을 스니핑했어요. 비밀번호가 평문으로 캡처됩니다. 대책: Wayland 전환.' },
-    tcpdump: { tag: 'T1040', title: 'Network Sniffing', desc: 'tcpdump로 네트워크 패킷을 캡처했어요. 평문 프로토콜의 자격증명이 노출될 수 있습니다.' },
-    tshark: { tag: 'T1040', title: 'Packet Analysis', desc: 'tshark로 패킷을 분석했어요. 디스플레이 필터(-Y)로 특정 프로토콜만 골라볼 수 있습니다.' },
-    burpsuite: { tag: 'T1557', title: 'HTTP Proxy Intercept', desc: 'BurpSuite로 HTTP 요청을 가로채 쿠키를 변조했어요. 세션 쿠키 조작으로 권한 상승이 가능합니다.' },
-    skipfish: { tag: 'T1595.002', title: 'Web App Vulnerability Scan', desc: 'Skipfish로 웹 앱을 능동 크롤링하며 OWASP Top 10 취약점을 탐지했어요. HTML 보고서로 결과를 확인할 수 있습니다.' },
-    msfconsole: { tag: 'T1203', title: 'Exploitation Framework', desc: 'Metasploit으로 취약점 익스플로잇을 실행했어요. exploit+payload 조합으로 원격 코드 실행이 가능합니다.' },
+// ── 깊은 AAR: 명령 → ATT&CK 매핑(창 타임라인용) ──
+const AAR_DB = {
+  nmap: { tag: 'T1046', title: '네트워크 서비스 스캔', desc: 'nmap으로 포트·서비스를 스캔했어요. -sV로 버전 탐지, -sS로 스텔스 SYN 스캔이 가능합니다.' },
+  masscan: { tag: 'T1046', title: '대량 포트 스캔', desc: 'masscan으로 빠르게 포트를 훑었어요 — 매우 시끄럽습니다.' },
+  nikto: { tag: 'T1595', title: '웹 취약점 스캔', desc: 'nikto로 웹 서버의 알려진 취약점을 탐색했어요. .env 노출, 디버그 엔드포인트 등이 발견될 수 있습니다.' },
+  gobuster: { tag: 'T1083', title: '디렉터리 열거', desc: 'gobuster로 숨겨진 URL 경로를 사전 대입했어요. /backup/, /admin/, /.git/ 등이 흔한 발견입니다.' },
+  dirb: { tag: 'T1083', title: '디렉터리 열거', desc: 'dirb로 웹 경로를 사전 대입했어요.' },
+  whatweb: { tag: 'T1595', title: '웹 스택 식별', desc: 'whatweb으로 서버·프레임워크·CMS를 식별했어요.' },
+  curl: { tag: 'T1552.001', title: '파일 속 자격증명', desc: 'curl로 웹 콘텐츠를 확인했어요. .env·백업에서 평문 자격증명이 노출되는 경우가 많습니다.' },
+  wget: { tag: 'T1552.001', title: '파일 수집', desc: 'wget으로 노출된 파일을 내려받았어요.' },
+  sqlmap: { tag: 'T1190', title: 'SQL Injection', desc: 'sqlmap으로 SQLi를 자동화해 DB를 덤프했어요 — WAF 시그니처에 걸릴 수 있습니다.' },
+  hydra: { tag: 'T1110', title: '무차별 대입', desc: 'hydra로 온라인 비밀번호 공격을 수행했어요. fail2ban이 반복 실패를 차단할 수 있습니다.' },
+  ssh: { tag: 'T1021.004', title: '원격 접속(SSH)', desc: 'SSH로 원격 접속했어요. 웹에서 유출된 자격증명의 재사용이 주요 공격 벡터입니다.' },
+  searchsploit: { tag: 'T1588.006', title: '익스플로잇 검색', desc: 'searchsploit으로 알려진 취약점을 검색했어요.' },
+  sudo: { tag: 'T1548.003', title: 'sudo 권한 남용', desc: 'sudo -l로 허용된 명령을 확인했어요. GTFOBins에 sudo 우회 기법이 정리되어 있습니다.' },
+  su: { tag: 'T1078', title: '유효 계정', desc: 'su로 사용자를 전환했어요. 서비스 간 비밀번호 재사용이 흔한 취약점입니다.' },
+  find: { tag: 'T1083', title: '파일 탐색', desc: 'find로 SUID 바이너리 등을 탐색했어요. SUID가 설정된 바이너리는 root 권한으로 실행됩니다.' },
+  docker: { tag: 'T1611', title: '컨테이너 탈출', desc: 'docker 그룹 소속이면 root급 접근이 가능해요. 호스트 FS를 마운트하면 모든 파일을 읽을 수 있습니다.' },
+  xwd: { tag: 'T1113', title: '화면 캡처', desc: 'xwd로 X11 화면을 원격 캡처했어요. xhost+이면 대상 디스플레이를 그대로 볼 수 있습니다.' },
+  xspy: { tag: 'T1056.001', title: '키 입력 도청', desc: 'xspy로 X11 키 입력을 스니핑했어요. 비밀번호가 평문으로 캡처됩니다. 대책: Wayland 전환.' },
+  tcpdump: { tag: 'T1040', title: '네트워크 스니핑', desc: 'tcpdump로 네트워크 패킷을 캡처했어요. 평문 프로토콜의 자격증명이 노출될 수 있습니다.' },
+  tshark: { tag: 'T1040', title: '패킷 분석', desc: 'tshark로 패킷을 분석했어요. 디스플레이 필터(-Y)로 특정 프로토콜만 골라볼 수 있습니다.' },
+  burpsuite: { tag: 'T1557', title: 'HTTP 프록시 가로채기', desc: 'BurpSuite로 HTTP 요청을 가로채 쿠키를 변조했어요. 세션 쿠키 조작으로 권한 상승이 가능합니다.' },
+  skipfish: { tag: 'T1595.002', title: '웹앱 취약점 스캔', desc: 'Skipfish로 웹 앱을 능동 크롤링하며 OWASP Top 10 취약점을 탐지했어요.' },
+  msfconsole: { tag: 'T1203', title: '익스플로잇 프레임워크', desc: 'Metasploit으로 취약점 익스플로잇을 실행했어요. exploit+payload 조합으로 원격 코드 실행이 가능합니다.' },
+  mongo: { tag: 'T1190', title: 'NoSQL 무인증 접근', desc: '인증 없이 열린 MongoDB에 접속해 데이터를 덤프했어요.' },
+  mongosh: { tag: 'T1190', title: 'NoSQL 무인증 접근', desc: '인증 없이 열린 MongoDB에 접속해 데이터를 덤프했어요.' },
+  ldapsearch: { tag: 'T1087.002', title: 'LDAP 사용자 열거', desc: '익명 바인딩이 허용된 LDAP에서 계정을 열거했어요.' },
+  dig: { tag: 'T1596.001', title: 'DNS 정찰', desc: 'dig으로 DNS를 조회했어요. axfr로 zone transfer 시 내부 호스트가 통째로 노출됩니다.' },
+  'snmp-check': { tag: 'T1046', title: 'SNMP 열거', desc: 'SNMP community string으로 시스템·계정 정보를 수집했어요.' },
+  snmpwalk: { tag: 'T1046', title: 'SNMP 열거', desc: 'snmpwalk으로 SNMP 트리를 열거했어요.' },
+  enum4linux: { tag: 'T1087', title: 'SMB 열거', desc: 'enum4linux로 SMB 사용자·공유를 열거했어요.' },
+  linpeas: { tag: 'T1083', title: '권한상승 정찰', desc: 'linpeas로 로컬 권한상승 벡터(SUID·cron·설정)를 자동 탐색했어요.' },
+  crontab: { tag: 'T1053.003', title: 'Cron 점검', desc: 'crontab -l로 예약 작업을 확인했어요 — 쓰기 가능한 root cron은 권한상승·지속성 벡터입니다.' },
+};
+// ── ATT&CK(T-id) → D3FEND 방어 대책 매핑 ──
+const D3FEND = (() => {
+  const NTA = { id: 'D3-NTA', nm: '네트워크 트래픽 분석', ds: '스캔·열거·C2 트래픽을 IDS로 탐지하고 외부 노출을 최소화한다.' };
+  const OTF = { id: 'D3-OTF', nm: '아웃바운드 트래픽 필터링', ds: 'DLP·대용량 egress 탐지로 데이터 반출을 차단한다.' };
+  const ET = { id: 'D3-ET', nm: '암호화 전송', ds: '평문 프로토콜 폐기·TLS, 쿠키 Secure/HttpOnly/SameSite로 가로채기를 막는다.' };
+  const PH = { id: 'D3-PH', nm: '플랫폼 강화', ds: '최소 권한·SUID/capability 감사·커널 패치로 로컬 권한상승을 차단한다.' };
+  const CH = { id: 'D3-CH', nm: '자격증명 강화', ds: '평문 비밀 제거·비밀 금고(Vault)화·토큰 단기 만료, 강한 서명키.' };
+  const MFA = { id: 'D3-MFA', nm: '다중 인증', ds: 'MFA·계정 잠금·로그인 속도 제한으로 대입·스터핑을 차단한다.' };
+  const ACH = { id: 'D3-ACH', nm: '앱 구성 강화', ds: '입력 검증·Prepared Statement·WAF·패치로 주입·익스플로잇을 차단한다(근본).' };
+  const UBA = { id: 'D3-UBA', nm: '사용자 행위 분석', ds: '이상 로그인·계정 열거·횡이동을 탐지하고 세그먼트를 격리한다.' };
+  const FAPA = { id: 'D3-FAPA', nm: '파일 접근 패턴 분석', ds: '민감 파일·경로 접근을 탐지하고 소유자·권한을 최소화한다.' };
+  const DNSTA = { id: 'D3-DNSTA', nm: 'DNS 트래픽 분석', ds: 'zone transfer를 특정 IP로 제한하고 TSIG 인증을 적용한다.' };
+  const EAL = { id: 'D3-EAL', nm: '실행 허용목록', ds: '실행 전 검토·화이트리스트·실행 권한 제한으로 악성 실행을 막는다.' };
+  const FH = { id: 'D3-FH', nm: '파일 무결성 검증', ds: '해시·서명 검증으로 위장·변조 파일을 식별한다.' };
+  return {
+    T1595: NTA, T1046: NTA, T1589: NTA, T1590: NTA, T1071: NTA, T1135: NTA,
+    T1596: DNSTA, T1087: UBA, T1078: UBA, T1021: UBA, T1083: FAPA, T1222: FAPA, T1136: FAPA,
+    T1552: CH, T1550: CH, T1134: CH, T1003: PH, T1548: PH, T1053: PH, T1611: PH, T1068: PH,
+    T1056: PH, T1113: PH, T1574: PH, T1190: ACH, T1505: ACH, T1588: ACH, T1203: ACH,
+    T1005: OTF, T1041: OTF, T1105: OTF, T1110: MFA, T1040: ET, T1557: ET, T1539: ET,
+    T1566: UBA, T1204: EAL, T1036: FH,
+    T1133: { id: 'D3-ITF', nm: '인바운드 트래픽 필터링', ds: '노출된 원격 서비스를 제로트러스트(ACL·VPN)로 비공개화하고 공개 노출을 없앤다.' },
+    _: { id: 'D3-PH', nm: '플랫폼 강화', ds: '최소 권한·패치·모니터링으로 공격 표면을 줄인다.' },
   };
-  const order = ['nmap','masscan','nikto','gobuster','skipfish','msfconsole','curl','wget','searchsploit','hydra','ssh','sslscan','whatweb','sqlmap','tcpdump','tshark','burpsuite','xwd','xspy','xev','xdotool','sudo','su','find','cat','docker','crontab','linpeas'];
-  const steps = order.filter(c => used.has(c) && AAR_DB[c]).map(c => AAR_DB[c]);
-  if (!steps.length) return '';
-  return steps.map(s => `<div class="aar-step"><b>${esc(s.title)}</b><span class="att">${s.tag}</span><p>${esc(s.desc)}</p></div>`).join('');
+})();
+function d3fendFor(tid) { if (!tid) return D3FEND._; const t = String(tid); return D3FEND[t] || D3FEND[t.split('.')[0]] || D3FEND._; }
+// 사건 유형 → 공격 ATT&CK 벡터(방패 AAR용)
+const IR_ATTACK = {
+  sqli: [{ id: 'T1190', nm: 'SQL Injection' }, { id: 'T1005', nm: '데이터 수집' }, { id: 'T1041', nm: 'C2 경유 반출' }],
+  cookie: [{ id: 'T1539', nm: '세션 쿠키 탈취' }, { id: 'T1557', nm: '중간자 가로채기' }, { id: 'T1078', nm: '유효 계정' }],
+  bac: [{ id: 'T1190', nm: '공개 앱 악용(권한우회)' }, { id: 'T1548', nm: '권한 상승' }, { id: 'T1005', nm: '데이터 수집' }],
+  credstuff: [{ id: 'T1110', nm: '크리덴셜 스터핑' }, { id: 'T1133', nm: '노출된 원격 서비스' }, { id: 'T1078', nm: '유효 계정' }],
+  multivector: [{ id: 'T1190', nm: 'SQL Injection' }, { id: 'T1110', nm: '크리덴셜 스터핑' }, { id: 'T1133', nm: '노출된 원격 서비스' }, { id: 'T1041', nm: 'C2 경유 반출' }],
+};
+// 놓친 탐지(창): 남긴 소음·탐지 여부로 블루가 잡았을 흔적을 도출. (순수 함수)
+function aarRedMissed(st) {
+  const out = [], det = { nmap: 'IDS 포트스캔 경보', masscan: 'IDS 대량 스캔 경보', hydra: '인증 무차별 대입 알람(fail2ban)', medusa: '인증 무차별 대입 알람', ncrack: '인증 무차별 대입 알람', sqlmap: 'WAF SQLi 시그니처', nikto: 'WAF/웹 스캐너 탐지', gobuster: '웹 접근 폭주(404 급증)', dirb: '웹 접근 폭주(404 급증)', wpscan: 'WAF 스캐너 탐지', hping3: '비정상 패킷 탐지', snmpwalk: 'SNMP 접근 로그', 'snmp-check': 'SNMP 접근 로그', enum4linux: 'SMB 열거 로그' };
+  (st.noisyUsed || []).forEach(u => { if (det[u.c]) out.push(`${u.c} → ${det[u.c]} (소음 ${u.w})`); });
+  if (st.detected) out.unshift('🔴 방패에 탐지됨 — 흔적을 너무 많이 남겼어요. 더 조용한 경로(targeted 열거, -T2, 수동 요청)로 바꾸세요.');
+  else if ((st.noise || 0) >= 4) out.push('⚠️ 소음이 누적됐어요 — 조금만 더 시끄러웠으면 추적이 시작됩니다. 능동 스캔을 줄이세요.');
+  else out.push('👍 비교적 조용히 침투 — 탐지 흔적이 적었습니다.');
+  if (st.usedHint) out.push('💡 힌트를 사용했어요 — 실전에서는 정찰·열거로 스스로 벡터를 찾는 연습을 권장합니다.');
+  return out;
+}
+// 개선점(방패): dwell·오탐·엣지전용·가용성·상관 누락. (순수 함수)
+function aarBlueMissed(st) {
+  const out = []; let neg = 0;
+  if (st.dwell != null && st.threshold != null) out.push(st.dwell <= st.threshold ? `⏱ 체류 시간 ${st.dwell}s — 신속 탐지(기준 ${st.threshold}s 이내).` : (neg++, `🔴 체류 시간 ${st.dwell}s — 탐지가 늦었어요(기준 ${st.threshold}s). 더 빨리 식별하면 피해를 줄입니다.`));
+  if (st.fp > 0) { neg++; out.push(`🚨 오탐 ${st.fp}회 — 정상 신호를 공격으로 분류했어요. 내용을 더 살펴 공격만 분류하세요.`); }
+  if (st.edgeOnly && !st.rootDone) { neg++; out.push('🧱 엣지 차단만 했어요 — 근본 원인(root)을 고치지 않으면 공격자가 우회·재침투합니다.'); }
+  if (!st.rootDone) { neg++; out.push('🩹 근본 원인 미해결 — 재발을 막으려면 root 대책(코드 패치·정책·MFA 등)을 적용하세요.'); }
+  if ((st.availability != null) && st.availability < 100) { neg++; out.push(`📉 가용성 ${st.availability}% — 과차단으로 정상 사용자에 영향. 정밀하게 겨냥하세요.`); }
+  if (st.missingCorr && st.missingCorr.length) { neg++; out.push(`🔗 미수집 상관 소스: ${st.missingCorr.join('·')} — 교차검증을 완료하면 오탐 없이 확신할 수 있어요.`); }
+  if (st.untriaged > 0) { neg++; out.push(`🔍 미분류 공격 신호 ${st.untriaged}건 — 놓친 라인이 있어요.`); }
+  if (!neg) out.push('🏆 완벽한 대응 — 신속 식별·무오탐·근본 봉쇄·무중단.');
+  return out;
+}
+function buildAAR() {
+  try {
+    if (!M || !M.def) return '';
+    const atkName = id => { try { for (const k in ATTACK) if (ATTACK[k].id === id) return ATTACK[k].nm; } catch (e) {} return ''; };
+    const d3row = tid => { const d = d3fendFor(tid); return `<div class="aar-step"><b>${esc(tid)}${atkName(tid) ? ' · ' + esc(atkName(tid)) : ''}</b><span class="att d3">${esc(d.id)}</span><p><b>${esc(d.nm)}</b> — ${esc(d.ds)}</p></div>`; };
+    const mmss = sec => Math.floor(sec / 60) + ':' + String(Math.max(0, sec | 0) % 60).padStart(2, '0');
+    const sect = (t, body) => body ? `<div class="aar-sec"><h4>${t}</h4>${body}</div>` : '';
+
+    if (M.def.side === 'blue' && M.ir) {
+      // ── 방패 AAR ──
+      const ir = M.ir, type = ir.type, log = ir.aarLog || [];
+      const ICON = { triage: '🔍', fp: '⚠️', contain: '🛡️', corr: '🔗', adapt: '🤖' };
+      let tl = log.map(e => `<div class="aar-tl"><span class="aar-t">${mmss((e.tick || 0) / 10)}</span><span class="aar-k">${ICON[e.kind] || '•'}</span><span class="aar-l">${esc(e.label)}</span></div>`).join('');
+      if (!tl) tl = '<p class="aar-empty">기록된 대응 이벤트가 없어요.</p>';
+      const vecs = IR_ATTACK[type] || [{ id: 'T1190', nm: '공개 앱 악용' }];
+      const atkHtml = vecs.map(v => `<div class="aar-step"><b>${esc(v.nm)}</b><span class="att">${esc(v.id)}</span></div>`).join('');
+      const d3Html = [...new Set(vecs.map(v => v.id))].map(d3row).join('');
+      const diff = (M.diff && M.diff.key) || 'normal';
+      const threshold = { easy: 60, normal: 35, hard: 22 }[diff] || 35;
+      const missingCorr = ir.corr ? [...ir.corr.need].filter(x => !ir.corr.got.has(x)) : [];
+      let untriaged = 0; try { untriaged = document.querySelectorAll('#slog .sline[data-truth="a"]:not([data-t])').length; } catch (e) {}
+      const missed = aarBlueMissed({ dwell: irDwellSec(), threshold, fp: ir.fp, edgeOnly: irEdgeDone(), rootDone: irRootDone(), availability: Math.round(ir.availability), missingCorr, untriaged })
+        .map(m => `<div class="aar-miss">${esc(m)}</div>`).join('');
+      return sect('🧭 대응 타임라인', tl)
+        + sect('🎯 공격 기법 (MITRE ATT&CK)', atkHtml)
+        + sect('🛡️ 방어 대책 (MITRE D3FEND)', d3Html)
+        + sect('🔎 놓친 탐지 · 개선점', missed);
+    }
+
+    // ── 창 AAR ──
+    if (!M.hist || !M.hist.length) return '';
+    const hist = M.hist, histT = M.histT || [];
+    const tlSteps = [];
+    const seen = new Set();
+    hist.forEach((h, i) => {
+      const c = String(h).trim().split(/\s+/)[0].toLowerCase();
+      const db = AAR_DB[c]; if (!db) return;
+      const t = histT[i] != null ? fmtTime(histT[i]) : '';
+      tlSteps.push(`<div class="aar-tl"><span class="aar-t">${esc(t)}</span><span class="aar-k">⌨️</span><span class="aar-l"><b>${esc(db.title)}</b> <span class="att">${esc(db.tag)}</span><br>${esc(db.desc)}</span></div>`);
+      seen.add(db.tag);
+    });
+    // def.chain(ATT&CK 키) → id 추가
+    const chainTids = [];
+    (M.def.chain || []).forEach(k => { const a = ATTACK[k]; if (a && a.id) chainTids.push(a.id); });
+    const tids = [...new Set([...seen, ...chainTids])];
+    const d3Html = tids.length ? tids.map(d3row).join('') : '';
+    const tlHtml = tlSteps.length ? tlSteps.join('') : '<p class="aar-empty">기록된 명령이 없어요.</p>';
+    // 놓친 탐지(소음/탐지)
+    const noisyUsed = [];
+    const seenCmd = new Set();
+    hist.forEach(h => { const c = String(h).trim().split(/\s+/)[0].toLowerCase(); if (seenCmd.has(c)) return; seenCmd.add(c); const w = NOISE_WEIGHTS[c]; if (w >= 5) noisyUsed.push({ c, w }); });
+    const missed = aarRedMissed({ noisyUsed, detected: !!M.detected, noise: M.noise || 0, usedHint: !!M.usedHint })
+      .map(m => `<div class="aar-miss">${esc(m)}</div>`).join('');
+    if (!tlSteps.length && !tids.length) return '';
+    return sect('🧭 공격 타임라인', tlHtml)
+      + sect('🛡️ 방어 대책 (MITRE D3FEND)', d3Html)
+      + sect('🔎 놓친 탐지 · 개선점', missed);
+  } catch (e) { return ''; }
 }
 function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel) {
   logRun(lost ? 'lose' : 'win'); stopTimer(); byId('rSeal').textContent = seal; byId('rTitle').textContent = title; byId('rSub').textContent = sub; byId('rStats').textContent = stats || '';
