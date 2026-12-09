@@ -4635,6 +4635,37 @@ IR_INCIDENTS.multivector = (function () {
     loseMsg: '한 벡터를 막는 사이 다른 벡터가 뚫렸어요 — 동시 다발 공격은 모든 벡터의 근본 원인을 다 막아야 끝나요. 복기하고 다시 도전!',
   };
 })();
+// ── 적 다양성: 공격자 프로파일(실제 위협 행위자 유형) — 페이싱·로그 가시성(식별 난도)·적응·통제 효과를 변조 ──
+// RATE 계열(레이트리밋/봇·MFA 잠금)은 봇에 특히 효과적. EDGE(비근본) 통제는 내부자에게 덜 효과적.
+const IR_RATE_KEYS = new Set(['cf', 'mfa']);
+const IR_PROFILES = {
+  script_kiddie: { key: 'script_kiddie', nm: '스크립트 키디', icon: '🧒',
+    desc: '공개 도구를 그대로 쓰는 시끄러운 기회주의자 — 흔적이 명백해 식별이 쉽고, 빠르지만 단순',
+    rateMult: 1.15, visibility: 0.95, everyMult: 1.45, surgeMult: 0.7, surgeHold: 1,
+    lines: ['공개 익스플로잇 그대로 재시도', '스캐너 기본 설정으로 재스캔', '같은 페이로드 반복 전송'] },
+  apt: { key: 'apt', nm: 'APT (지능형 지속위협)', icon: '🥷',
+    desc: '은밀·다단계·끈질김 — 신호가 노이즈에 묻혀 식별이 어렵고, 엣지 차단을 조용히 우회',
+    rateMult: 0.82, visibility: 0.5, everyMult: 0.6, surgeMult: 1.3, surgeHold: 1.8,
+    lines: ['정상 트래픽으로 위장해 저속 침투', '탐지 회피 — 다른 경로로 재우회', 'C2 비콘 간격을 바꿔 재연결', 'Living-off-the-land 기법으로 흔적 최소화'] },
+  insider: { key: 'insider', nm: '내부자(Insider)', icon: '🕵️',
+    desc: '정규 자격증명으로 접근 — 정상 행위처럼 보여 식별이 어렵고, 경계(방화벽·WAF) 통제가 잘 안 통함',
+    rateMult: 0.9, visibility: 0.42, everyMult: 0.95, surgeMult: 1.0, surgeHold: 1.2,
+    lines: ['정규 계정으로 조용히 접근 확대', '내부에서 직접 민감 데이터 열람', '권한 범위를 슬쩍 넓힘'] },
+  bot: { key: 'bot', nm: '자동화 봇', icon: '🤖',
+    desc: '대량·반복 자동화 — 패턴이 뚜렷해 식별은 쉽지만 매우 빠름. 레이트리밋·봇관리에 특히 취약',
+    rateMult: 1.25, visibility: 0.98, everyMult: 1.0, surgeMult: 0.65, surgeHold: 1,
+    lines: ['봇넷 재투입 — 다음 노드에서 재개', '요청 레이트 유지하며 전면 공격', 'IP 풀 로테이션으로 지속'] },
+};
+function irPickProfile(rng, diffKey, forced) {
+  if (forced && IR_PROFILES[forced]) return forced;
+  const pools = {
+    easy:   ['script_kiddie', 'bot', 'script_kiddie', 'bot'],
+    normal: ['script_kiddie', 'bot', 'apt', 'insider'],
+    hard:   ['apt', 'insider', 'apt', 'insider'],
+  };
+  const pool = pools[diffKey] || pools.normal;
+  return pool[Math.floor(rng() * pool.length)];
+}
 function genBlueIRCase(seed, opt) {
   opt = opt || {};
   const core = caseCore(seed, opt);
@@ -4642,10 +4673,14 @@ function genBlueIRCase(seed, opt) {
   let type = opt.type;
   if (!type || !IR_INCIDENTS[type]) { const keys = Object.keys(IR_INCIDENTS); type = keys[Math.floor(rng() * keys.length)]; }
   const def = IR_INCIDENTS[type], inc = def.build(seed, rng, core);
+  const diffKey = (typeof G !== 'undefined' && G.diff) || 'normal';
+  const profKey = irPickProfile(rng, diffKey, opt.profile);
+  const prof = IR_PROFILES[profKey];
+  const brief = def.brief(core, inc) + `\n\n⚠️ 공격자 프로파일: ${prof.icon} ${prof.nm}\n   ${prof.desc}`;
   return {
-    id: 'bir_' + type + '_' + seed, side: 'blue', mode: 'liveir', irType: type, random: true, daily: !!opt.daily,
+    id: 'bir_' + type + '_' + seed, side: 'blue', mode: 'liveir', irType: type, irProfile: profKey, random: true, daily: !!opt.daily,
     seed, lvl: 0, lvlName: '라이브 IR', rise: 1,
-    title: def.title, brief: def.brief(core, inc), teach: def.teach,
+    title: def.title, brief, teach: def.teach,
     codex: def.codex, codexes: [def.codex], chain: null,
     org: core.org, route: def.route, incident: inc,
   };
@@ -4656,15 +4691,18 @@ function startBlueIR(m) {
   M.won = false; M.lost = false; M.fp = 0; M.wrong = 0;
   const contain = {}; def.containKeys.forEach(k => contain[k] = false);
   const triage = {}; def.triageNeeds.forEach(k => triage[k] = false);
-  const adaptEvery = ({ easy: 110, normal: 80, hard: 50 })[diff.key] || 80;
-  const surgeBase = ({ easy: 1.25, normal: 1.4, hard: 1.6 })[diff.key] || 1.4;
+  const prof = IR_PROFILES[m.irProfile] || IR_PROFILES.script_kiddie;
+  const adaptEvery0 = ({ easy: 110, normal: 80, hard: 50 })[diff.key] || 80;
+  const surgeBase0 = ({ easy: 1.25, normal: 1.4, hard: 1.6 })[diff.key] || 1.4;
+  const adaptEvery = Math.max(20, Math.round(adaptEvery0 * prof.everyMult));
+  const surgeBase = 1 + (surgeBase0 - 1) * prof.surgeMult;
   M.ir = {
-    type: m.irType, exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0,
+    type: m.irType, profile: prof, exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0, lastAtkTick: 0,
     contain, triage, fp: 0, availability: 100, overCount: 0, console: null, inc,
-    rate: def.rateByDiff[diff.key] || 3.0,
+    rate: (def.rateByDiff[diff.key] || 3.0) * prof.rateMult,
     strict: diff.key === 'hard', guide: !!diff.guide,
-    // 적응형 공격자 AI: 봉쇄에 반응해 우회·가속. 근본 원인을 고쳐야만 완전히 멈춘다.
-    ai: { adaptEvery, surgeBase, surge: 1, surgeUntil: 0, nextAdaptTick: adaptEvery, adaptCount: 0, lastPivot: '', guided: false, doublePivot: diff.key === 'hard' },
+    // 적응형 공격자 AI: 봉쇄에 반응해 우회·가속. 근본 원인을 고쳐야만 완전히 멈춘다. (프로파일이 빈도·강도·지속을 변조)
+    ai: { adaptEvery, surgeBase, surgeHold: prof.surgeHold || 1, surge: 1, surgeUntil: 0, nextAdaptTick: adaptEvery, adaptCount: 0, lastPivot: '', guided: false, doublePivot: diff.key === 'hard' },
   };
   byId('openFiles').hidden = true; byId('openTerm').hidden = true; byId('openSoc').hidden = false;
   byId('openBurp').hidden = true; byId('openShark').hidden = true; byId('openBrowser').hidden = true; byId('openZap').hidden = true; byId('openNet').hidden = true;
@@ -4675,9 +4713,10 @@ function startBlueIR(m) {
   byId('sfilter').querySelector('[data-src="all"]').classList.add('on');
   irRenderGoals();
   openWin('winSoc'); irDashboard();
+  irEmit({ src: 'wazuh', sev: 'info', k: 'normal', t: `[프로파일] 위협 인텔: ${prof.icon} ${prof.nm} — ${prof.desc}` });
   irEmit(def.initialAlert(inc));
   mTimer = setInterval(blueIRTick, 100);
-  toast('🚨 실시간 침해 경보! 로그에서 공격을 식별하고, 봉쇄하세요', true);
+  toast(`🚨 실시간 침해 경보! 공격자 프로파일: ${prof.icon} ${prof.nm}`, true);
 }
 function irRenderGoals() {
   const def = irDef(), ct = M.ir.contain;
@@ -4690,12 +4729,24 @@ function blueIRTick() {
   const ir = M.ir, def = irDef(), dt = 0.1;
   // 적응형 공격자: 서지(surge)가 활성이면 탈취 속도를 일시 가속. 단 근본 봉쇄(rateFactor)는 그대로 적용돼 root가 서지를 압도한다.
   const surge = (ir.ai && ir.tick < ir.ai.surgeUntil) ? ir.ai.surge : 1;
-  ir.exfil = Math.min(100, ir.exfil + ir.rate * def.rateFactor(ir.contain) * surge * dt);
+  let f = def.rateFactor(ir.contain);
+  // 프로파일별 통제 효과 변조(합집계): 내부자 → 엣지만으론 덜 막힘 / 봇 → 레이트 계열이 더 잘 막음.
+  const pk = ir.profile && ir.profile.key;
+  if (pk === 'insider' && !irRootDone() && irEdgeDone()) f = f + (1 - f) * 0.55;       // 엣지 통제 약화(근본 적용 시 페널티 소멸 → 승리 가능)
+  else if (pk === 'bot' && (ir.contain.cf || ir.contain.mfa)) f *= 0.6;                 // 레이트리밋·잠금이 봇에 특히 효과적
+  ir.exfil = Math.min(100, ir.exfil + ir.rate * f * surge * dt);
   ir.phase = ir.exfil >= 90 ? 4 : ir.exfil >= 55 ? 3 : ir.exfil >= 25 ? 2 : 1;
   setMeter(ir.exfil); pressure(ir.exfil); ringHeat(ir.exfil / 100);
   updateMeterLblIR();
   ir.tick++;
-  if (ir.tick - ir.lastEmit >= ir.emitEvery) { ir.lastEmit = ir.tick; irEmit(def.nextLine(ir)); }
+  if (ir.tick - ir.lastEmit >= ir.emitEvery) {
+    ir.lastEmit = ir.tick;
+    // 가시성(visibility): 은밀한 프로파일(APT·내부자)은 공격 라인 일부를 정상 노이즈로 덮어 식별을 어렵게 한다.
+    // 단, 바닥선(약 3.5초)마다 실제 공격 신호를 보장해 트리아지는 항상 가능.
+    const vis = (ir.profile && ir.profile.visibility != null) ? ir.profile.visibility : 1;
+    if (Math.random() < vis || (ir.tick - (ir.lastAtkTick || 0)) >= 35) { irEmit(def.nextLine(ir)); ir.lastAtkTick = ir.tick; }
+    else irEmit(irLegitLine());
+  }
   if (ir.tick % 22 === 0) irEmit(irLegitLine());   // 정상 트래픽 트리클 — 가용성 맥락
   if (ir.ai && ir.tick >= ir.ai.nextAdaptTick) irAttackerThink();
   if (ir.exfil >= 100) return loseBlueIR();
@@ -4715,19 +4766,21 @@ function irAttackerThink() {
   }
   ai.adaptCount++;
   const edge = irEdgeDone();
-  const lines = def.adaptLines || ['공격 경로 변경 시도'];
+  const hold = ai.surgeHold || 1;
+  // 공격자 피벗 대사 = 사건별 + 프로파일별 혼합
+  const lines = (def.adaptLines || ['공격 경로 변경 시도']).concat((ir.profile && ir.profile.lines) || []);
   const pivot = lines[(ai.adaptCount - 1) % lines.length];
   ai.lastPivot = pivot;
   // edge만 적용(근본 미적용) → 공격자가 우회하며 완전 서지. 아무것도 안 함 → 완만한 가속.
   ai.surge = edge ? ai.surgeBase : (1 + (ai.surgeBase - 1) * 0.5);
-  ai.surgeUntil = ir.tick + 30; // ~3초
+  ai.surgeUntil = ir.tick + Math.round(30 * hold); // ~3초 (프로파일 OPSEC이 지속을 연장: APT는 더 길게)
   shake = Math.max(shake || 0, .5); alarm = 1;
   if (edge) {
     irEmit({ src: 'suricata', sev: 'critical', k: 'attack', pivot: true, ioc: [], t: `[**] 공격자 적응 — ${pivot} (엣지 차단 우회) **]` });
     toast('⚠️ 공격자 적응: ' + pivot, true);
     if (!ai.guided && ir.guide) { ai.guided = true; later(() => { if (M && M.ir && !M.won && !M.lost) toast('엣지 차단만으론 부족해요 — 근본 원인(코드·정책·MFA 등)을 고쳐야 공격자가 멈춰요'); }, 1500); }
     // 어려움: 가끔 이중 피벗(추가 로그 + 서지 연장)
-    if (ai.doublePivot && Math.random() < 0.5) { const p2 = lines[ai.adaptCount % lines.length]; irEmit({ src: 'wazuh', sev: 'critical', k: 'attack', pivot: true, ioc: [], t: `[**] 2차 우회 — ${p2} **]` }); ai.surgeUntil = ir.tick + 45; }
+    if (ai.doublePivot && Math.random() < 0.5) { const p2 = lines[ai.adaptCount % lines.length]; irEmit({ src: 'wazuh', sev: 'critical', k: 'attack', pivot: true, ioc: [], t: `[**] 2차 우회 — ${p2} **]` }); ai.surgeUntil = ir.tick + Math.round(45 * hold); }
   } else {
     irEmit({ src: 'suricata', sev: 'high', k: 'attack', pivot: true, ioc: [], t: `[**] 공격 가속 — ${pivot} **]` });
   }
@@ -5243,7 +5296,8 @@ function irGrade() {
 function irStats() {
   const def = irDef(), ct = M.ir.contain, done = def.consoles.filter(c => ct[c.key]).map(c => c.title);
   const av = Math.round(M.ir.availability);
-  return `⏱ ${fmtTime(elapsedMs())} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · ✅ 가용성 ${av}% · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}% · 🏅 등급 ${irGrade().nm}`;
+  const prof = M.ir.profile ? `${M.ir.profile.icon} ${M.ir.profile.nm}` : '-';
+  return `⏱ ${fmtTime(elapsedMs())} · 🎭 공격자 ${prof} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · ✅ 가용성 ${av}% · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}% · 🏅 등급 ${irGrade().nm}`;
 }
 function winBlueIR() {
   if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a);
@@ -6708,7 +6762,7 @@ function boot() {
   if (saveRecovered) { persist(); toast('저장 데이터 일부가 손상돼 기본값으로 복구했어요', true); }
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
   window.__inc = { ir: {
-      start: (seed, diff, type) => { if (diff && DIFFS[diff]) G.diff = diff; const s = seed || 'IRTEST'; const m = genBlueIRCase(s, { type: type || 'sqli' }); ALL_MISSIONS[m.id] = m; startMission(m.id); beginMission(); },
+      start: (seed, diff, type, profile) => { if (diff && DIFFS[diff]) G.diff = diff; const s = seed || 'IRTEST'; const m = genBlueIRCase(s, { type: type || 'sqli', profile: profile }); ALL_MISSIONS[m.id] = m; startMission(m.id); beginMission(); },
       tagAttacks: () => { [...document.querySelectorAll('#slog .sline.atk:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
       waf: cfg => { cfg = cfg || {}; irOpenConsole('waf'); byId('wafField').value = cfg.field || 'query'; byId('wafParam').value = cfg.param !== undefined ? cfg.param : 'id'; byId('wafMatch').value = cfg.match || 'sqli'; if (byId('wafPL')) byId('wafPL').value = cfg.pl !== undefined ? String(cfg.pl) : '2'; byId('wafAction').value = cfg.action || 'block'; byId('wafApply').click(); return M.ir.contain.waf; },
       vault: (path) => { irOpenConsole('vault'); const sel = path || M.ir.inc.secret.path; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.path === sel); if (row) { row.querySelector('.ir-revoke').click(); row.querySelector('.ir-rotate').click(); } return M.ir.contain.vault; },
@@ -6724,7 +6778,7 @@ function boot() {
       mfa: (cfg) => { cfg = cfg || {}; irOpenConsole('mfa'); byId('mfaOtp').value = cfg.otp || 'required'; byId('mfaLock').value = cfg.lockout || 'on'; if (byId('mfaLockN')) byId('mfaLockN').value = cfg.failN !== undefined ? cfg.failN : ''; byId('mfaApply').click(); return M.ir.contain.mfa; },
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       forceAdapt: () => { if (M && M.ir && M.ir.ai) { M.ir.ai.nextAdaptTick = M.ir.tick; irAttackerThink(); return M.ir.ai.adaptCount; } return 0; },
-      state: () => M && M.ir && { type: M.ir.type, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, availability: M.ir.availability, grade: irGrade().g, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
+      state: () => M && M.ir && { type: M.ir.type, profile: M.ir.profile && M.ir.profile.key, rate: M.ir.rate, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, availability: M.ir.availability, grade: irGrade().g, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, atkLines: document.querySelectorAll('#slog .sline.atk').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, adaptEvery: M.ir.ai.adaptEvery, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
     }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, noise: M.noise, detected: M.detected, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));
