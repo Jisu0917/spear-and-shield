@@ -281,11 +281,32 @@
       <div class="subpick-head"><button class="btn" id="subPickBack" type="button">← 뒤로</button><h3 id="subPickTitle"></h3></div>
       <div class="cards subpick-body" id="subPickBody"></div>
     </div>
-    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><span class="lf"><button class="pill" id="guideBtn" type="button">📖 킬체인 해설집</button><button class="pill" id="stratBtn" type="button" onclick="window.open('/strategy.html','_blank')">📜 전략서</button><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button><button class="pill" id="recBtn" type="button">📊 플레이 기록</button><button class="pill" id="motionLobby" type="button"></button></span></div>
+    <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><span class="lf"><button class="pill howto" id="howtoBtn" type="button">❓ 사용법</button><button class="pill" id="guideBtn" type="button">📖 킬체인 해설집</button><button class="pill" id="stratBtn" type="button" onclick="window.open('/strategy.html','_blank')">📜 전략서</button><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button><button class="pill" id="recBtn" type="button">📊 플레이 기록</button><button class="pill" id="motionLobby" type="button"></button></span></div>
     <p class="savenote">💾 이 브라우저에 자동 저장돼요 — 진행 중인 작전(이어하기) · 클리어 기록 · 전리품·배운 것 · 통찰 토큰 · 난이도 · 플레이 기록. <button class="linkbtn" id="resetSave" type="button">저장 초기화</button></p>
     <p class="copy">© 2026 Jisu0917 · All rights reserved · <a href="https://github.com/Jisu0917/spear-and-shield/blob/main/LICENSE" target="_blank" rel="noopener">무단 복제·재배포 금지</a></p>
   </div>
 </div>
+
+<!-- 온보딩: 환영 / 진영 선택 -->
+<div class="modal" id="onboard" hidden><div class="sheet onbpanel">
+  <h2 id="onbTitle">사건 조사실에 오신 걸 환영해요</h2>
+  <p class="sub" id="onbSub">가상의 회사 서버에서 벌어지는 모의 공방전이에요. 어느 쪽부터 배워 볼까요? (언제든 아래 <b>❓ 사용법</b>에서 다시 볼 수 있어요)</p>
+  <div class="onb-choices">
+    <button class="onb-choice r" id="onbRed" type="button"><span class="oc-ic">🗡️</span><b>창 배우기</b><small>침투 — 터미널·도구로 보석(flag)까지 가는 길을 찾아요</small></button>
+    <button class="onb-choice b" id="onbBlue" type="button"><span class="oc-ic">🛡️</span><b>방패 배우기</b><small>관제 — 실시간 로그를 읽고 침입을 손으로 막아요</small></button>
+  </div>
+  <div class="row"><button class="btn" id="onbSkip" type="button">건너뛰기 — 바로 시작</button></div>
+</div></div>
+
+<!-- 온보딩: 단계별 튜토리얼 -->
+<div class="modal" id="tour" hidden><div class="sheet tourpanel">
+  <div class="tour-head"><span class="tour-badge" id="tourBadge"></span><span class="tour-count" id="tourCount"></span><button class="tour-x" id="tourX" type="button" aria-label="튜토리얼 닫기">✕</button></div>
+  <h2 id="tourTitle"></h2>
+  <div class="tour-mock" id="tourMock"></div>
+  <p class="tour-body" id="tourBody"></p>
+  <div class="tour-dots" id="tourDots"></div>
+  <div class="row tour-nav"><button class="btn" id="tourPrev" type="button">← 이전</button><button class="btn main" id="tourNext" type="button">다음 →</button></div>
+</div></div>
 
 <!-- 경로 선택 -->
 <div class="modal" id="pathSel" hidden><div class="sheet pspanel">
