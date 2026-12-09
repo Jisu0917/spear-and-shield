@@ -273,9 +273,13 @@
     <p class="sub">창은 보석까지의 길을 찾고, 방패는 그 길을 막아요. 쉬운 단계부터 차례로 열려요.</p>
     <div class="announce" id="announce" hidden></div>
     <div class="resume" id="resume" hidden></div>
-    <div class="cols">
+    <div class="cols" id="lobbyCols">
       <div><h3 class="r">🗡️ 창 · 침투 작전</h3><div class="cards" id="redCards"></div></div>
-      <div><h3 class="b">🛡️ 방패 · 관제 작전</h3><div class="cards" id="blueCards"></div></div>
+      <div><h3 class="b">🛡️ 방패 · 관제/대응 작전</h3><div class="cards" id="blueCards"></div></div>
+    </div>
+    <div class="subpick" id="subPick" hidden>
+      <div class="subpick-head"><button class="btn" id="subPickBack" type="button">← 뒤로</button><h3 id="subPickTitle"></h3></div>
+      <div class="cards subpick-body" id="subPickBody"></div>
     </div>
     <div class="lobbyfoot"><span class="lf"><button class="pill pvpbtn" id="pvpBtn" type="button">⚔️ 온라인 대전</button><button class="pill" id="forgeBtn" type="button">🏰 도전장 만들기</button><button class="pill" id="recvBtn" type="button">✉️ 도전장 받기</button></span><span class="lf"><button class="pill" id="guideBtn" type="button">📖 킬체인 해설집</button><button class="pill" id="stratBtn" type="button" onclick="window.open('/strategy.html','_blank')">📜 전략서</button><button class="pill" id="trophyBtn" type="button">🎖️ 전리품</button><button class="pill" id="recBtn" type="button">📊 플레이 기록</button><button class="pill" id="motionLobby" type="button"></button></span></div>
     <p class="savenote">💾 이 브라우저에 자동 저장돼요 — 진행 중인 작전(이어하기) · 클리어 기록 · 전리품·배운 것 · 통찰 토큰 · 난이도 · 플레이 기록. <button class="linkbtn" id="resetSave" type="button">저장 초기화</button></p>
