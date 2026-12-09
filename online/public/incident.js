@@ -2503,7 +2503,7 @@ function sqlTokenize(s) {
       if (j >= s.length || s[j] !== q) throw sqlErr(s.slice(i));
       toks.push({ t: 'str', v: str }); i = j + 1; continue;
     }
-    if (c === '0' && (s[i + 1] === 'x' || s[i + 1] === 'X')) { let j = i + 2; while (j < s.length && /[0-9a-f]/i.test(s[j])) j++; toks.push({ t: 'num', v: parseInt(s.slice(i + 2, j), 16) || 0 }); i = j; continue; }
+    if (c === '0' && (s[i + 1] === 'x' || s[i + 1] === 'X')) { let j = i + 2; while (j < s.length && /[0-9a-f]/i.test(s[j])) j++; const hx = s.slice(i + 2, j); let str = ''; for (let k = 0; k + 1 < hx.length; k += 2) str += String.fromCharCode(parseInt(hx.substr(k, 2), 16) || 0); toks.push({ t: 'str', v: str, hex: true }); i = j; continue; } // MySQL 16진 리터럴은 문자열 컨텍스트에서 바이트 문자열(0x7e='~')
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(s[i + 1]))) { let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++; toks.push({ t: 'num', v: parseFloat(s.slice(i, j)) }); i = j; continue; }
     if (c === '@' && s[i + 1] === '@') { let j = i + 2; while (j < s.length && /[a-z_]/i.test(s[j])) j++; toks.push({ t: 'at', v: s.slice(i, j).toLowerCase() }); i = j; continue; }
     if (/[a-z_]/i.test(c)) { let j = i; while (j < s.length && /[a-z0-9_]/i.test(s[j])) j++; toks.push({ t: 'id', v: s.slice(i, j) }); i = j; continue; }
@@ -2535,6 +2535,38 @@ SqlParser.prototype.parseSelect = function () {
   if (this.eatKw('union')) { this.eatKw('all'); node = { kind: 'union', left: node, right: this.parseSelect() }; }
   return node;
 };
+// 구문 디스패치: SELECT / INSERT / UPDATE (스택 쿼리·2차 주입용 DML)
+SqlParser.prototype.parseStmt = function () {
+  if (this.isKw('insert')) return this.parseInsert();
+  if (this.isKw('update')) return this.parseUpdate();
+  return this.parseSelect();
+};
+SqlParser.prototype.parseInsert = function () {
+  this.eatKw('insert'); if (!this.eatKw('into')) throw sqlErr('into');
+  const t = this.next(); if (!t || t.t !== 'id') throw sqlErr(t ? String(t.v) : 'EOF'); const table = t.v.toLowerCase();
+  let cols = null;
+  if (this.peek() && this.peek().t === 'punc' && this.peek().v === '(') {
+    this.i++; cols = [];
+    do { const c = this.next(); if (!c || c.t !== 'id') throw sqlErr(c ? String(c.v) : 'EOF'); cols.push(c.v.toLowerCase()); }
+    while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
+    this.expectPunc(')');
+  }
+  if (!this.eatKw('values')) throw sqlErr('values');
+  this.expectPunc('('); const vals = [];
+  do { vals.push(this.parseExpr()); } while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
+  this.expectPunc(')');
+  return { kind: 'insert', table, cols, vals };
+};
+SqlParser.prototype.parseUpdate = function () {
+  this.eatKw('update');
+  const t = this.next(); if (!t || t.t !== 'id') throw sqlErr(t ? String(t.v) : 'EOF'); const table = t.v.toLowerCase();
+  if (!this.eatKw('set')) throw sqlErr('set');
+  const sets = [];
+  do { const c = this.next(); if (!c || c.t !== 'id') throw sqlErr(c ? String(c.v) : 'EOF'); const col = c.v.toLowerCase(); const op = this.next(); if (!op || op.t !== 'op' || op.v !== '=') throw sqlErr(op ? String(op.v) : 'EOF'); sets.push({ col, val: this.parseExpr() }); }
+  while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
+  let where = null; if (this.eatKw('where')) where = this.parseExpr();
+  return { kind: 'update', table, sets, where };
+};
 SqlParser.prototype.parseExpr = function () { return this.parseOr(); };
 SqlParser.prototype.parseOr = function () { let l = this.parseAnd(); while (this.isKw('or')) { this.i++; l = { kind: 'or', l, r: this.parseAnd() }; } return l; };
 SqlParser.prototype.parseAnd = function () { let l = this.parseNot(); while (this.isKw('and')) { this.i++; l = { kind: 'and', l, r: this.parseNot() }; } return l; };
@@ -2558,14 +2590,36 @@ SqlParser.prototype.parsePrimary = function () {
   }
   if (t.t === 'punc' && t.v === '*') { this.i++; return { kind: 'star' }; }
   if (t.t === 'id') {
+    const low0 = t.v.toLowerCase();
+    // CASE WHEN cond THEN val [WHEN …] [ELSE val] END
+    if (low0 === 'case') {
+      this.i++;
+      const whens = [];
+      while (this.isKw('when')) { this.i++; const c = this.parseExpr(); if (!this.eatKw('then')) throw sqlErr('then'); whens.push({ c, v: this.parseExpr() }); }
+      if (!whens.length) throw sqlErr('case');
+      let els = null; if (this.eatKw('else')) els = this.parseExpr();
+      if (!this.eatKw('end')) throw sqlErr('end');
+      return { kind: 'case', whens, els };
+    }
     this.i++;
     if (this.peek() && this.peek().t === 'punc' && this.peek().v === '(') {
-      this.i++; const args = [];
+      this.i++;
+      // CAST(expr AS type) / CONVERT(expr, type) — type spec skipped
+      if (low0 === 'cast') {
+        const e = this.parseExpr(); this.eatKw('as');
+        let ty = ''; if (this.peek() && this.peek().t === 'id') ty = this.peek().v.toLowerCase();
+        let g = 0;
+        while (this.peek() && !(this.peek().t === 'punc' && this.peek().v === ')' && g === 0)) { const pk = this.peek(); if (pk.t === 'punc' && pk.v === '(') g++; else if (pk.t === 'punc' && pk.v === ')') g--; this.i++; }
+        this.expectPunc(')'); return { kind: 'func', name: 'cast', args: [e], castType: ty };
+      }
+      const args = [];
       if (!(this.peek() && this.peek().t === 'punc' && this.peek().v === ')')) {
         do { if (this.peek() && this.peek().t === 'punc' && this.peek().v === '*') { this.i++; args.push({ kind: 'star' }); } else args.push(this.parseExpr()); }
         while (this.peek() && this.peek().t === 'punc' && this.peek().v === ',' && (this.i++, true));
       }
-      this.expectPunc(')'); return { kind: 'func', name: t.v.toLowerCase(), args };
+      let sep = null;
+      if (low0 === 'group_concat' && this.isKw('separator')) { this.i++; sep = this.parseExpr(); }
+      this.expectPunc(')'); return { kind: 'func', name: low0, args, sep };
     }
     let name = t.v;
     if (this.peek() && this.peek().t === 'punc' && this.peek().v === '.') { this.i++; const c2 = this.next(); name = (c2 && c2.v) || name; }
@@ -2591,7 +2645,7 @@ function sqlEvalExpr(node, row, ctx) {
     case 'num': return node.v;
     case 'str': return node.v;
     case 'null': return null;
-    case 'at': return node.v === '@@version' ? ctx.db.version : (node.v === '@@datadir' ? '/var/lib/mysql/' : '');
+    case 'at': switch (node.v) { case '@@version': return ctx.db.version; case '@@version_comment': return 'MySQL Community Server (GPL)'; case '@@datadir': return '/var/lib/mysql/'; case '@@hostname': return ctx.db.host || 'db01'; default: return ''; }
     case 'col': { if (row && node.name in row) return row[node.name]; throw sqlErr(node.name); }
     case 'or': return (sqlTruthy(sqlEvalExpr(node.l, row, ctx)) || sqlTruthy(sqlEvalExpr(node.r, row, ctx))) ? 1 : 0;
     case 'and': return (sqlTruthy(sqlEvalExpr(node.l, row, ctx)) && sqlTruthy(sqlEvalExpr(node.r, row, ctx))) ? 1 : 0;
@@ -2600,6 +2654,7 @@ function sqlEvalExpr(node, row, ctx) {
     case 'like': { const s = String(sqlEvalExpr(node.l, row, ctx)); const pat = String(sqlEvalExpr(node.r, row, ctx)); const re = new RegExp('^' + pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$'); return re.test(s) ? 1 : 0; }
     case 'isnull': { const v = sqlEvalExpr(node.l, row, ctx); const n = v == null; return (node.neg ? !n : n) ? 1 : 0; }
     case 'subq': { const r = sqlEvalSelect(node.q, ctx); if (!r.rows.length) return null; return r.rows[0][r.columns[0]]; }
+    case 'case': { for (const w of node.whens) if (sqlTruthy(sqlEvalExpr(w.c, row, ctx))) return sqlEvalExpr(w.v, row, ctx); return node.els != null ? sqlEvalExpr(node.els, row, ctx) : null; }
     case 'star': return 1;
     case 'func': return sqlFunc(node, row, ctx);
     default: throw sqlErr(node.kind);
@@ -2613,13 +2668,33 @@ function sqlFunc(node, row, ctx) {
     case 'substring': case 'substr': case 'mid': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); const pos = sqlToNum(ev(a[1])); const len = a[2] != null ? sqlToNum(ev(a[2])) : s.length; return s.substr(pos - 1, len); }
     case 'length': case 'char_length': case 'len': { const v = ev(a[0]); return v == null ? 0 : String(v).length; }
     case 'concat': return a.map(x => { const v = ev(x); return v == null ? '' : String(v); }).join('');
-    case 'count': return ctx._count != null ? ctx._count : 0;
     case 'database': case 'schema': return ctx.db.name;
     case 'version': return ctx.db.version;
     case 'user': case 'current_user': case 'system_user': return 'app@localhost';
     case 'if': return sqlTruthy(ev(a[0])) ? ev(a[1]) : ev(a[2]);
+    case 'ifnull': { const v = ev(a[0]); return v == null ? (a[1] != null ? ev(a[1]) : null) : v; }
+    case 'coalesce': { for (const x of a) { const v = ev(x); if (v != null) return v; } return null; }
+    case 'nullif': { const x = ev(a[0]), y = ev(a[1]); return (x === y || String(x) === String(y)) ? null : x; }
+    case 'hex': { const v = ev(a[0]); const s = v == null ? '' : String(v); let h = ''; for (let i = 0; i < s.length; i++) h += s.charCodeAt(i).toString(16).toUpperCase().padStart(2, '0'); return h; }
+    case 'unhex': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); let o = ''; for (let i = 0; i + 1 < s.length; i += 2) o += String.fromCharCode(parseInt(s.substr(i, 2), 16) || 0); return o; }
+    case 'lower': case 'lcase': return String(ev(a[0]) == null ? '' : ev(a[0])).toLowerCase();
+    case 'upper': case 'ucase': return String(ev(a[0]) == null ? '' : ev(a[0])).toUpperCase();
+    case 'left': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); return s.slice(0, Math.max(0, sqlToNum(ev(a[1])))); }
+    case 'right': { const s = String(ev(a[0]) == null ? '' : ev(a[0])); const n = Math.max(0, sqlToNum(ev(a[1]))); return n ? s.slice(-n) : ''; }
+    case 'floor': return Math.floor(sqlToNum(ev(a[0])));
+    case 'round': { const n = a[1] != null ? sqlToNum(ev(a[1])) : 0; const f = Math.pow(10, n); return Math.round(sqlToNum(ev(a[0])) * f) / f; }
+    case 'rand': { if (ctx._rseed == null) ctx._rseed = ((a[0] != null ? sqlToNum(ev(a[0])) : 12345) >>> 0) || 1; ctx._rseed = (Math.imul(ctx._rseed, 1103515245) + 12345) >>> 0; return (ctx._rseed % 100000) / 100000; }
+    case 'cast': case 'convert': { const v = ev(a[0]); const ty = (node.castType || '').toLowerCase(); if (/int|signed|unsigned|dec|numeric|float|double/.test(ty)) return sqlToNum(v); return v == null ? null : String(v); }
+    case 'current_database': case 'current_schema': return ctx.db.name;
+    case 'pg_sleep': { const n = Math.min(4, Math.max(0, sqlToNum(ev(a[0])))); ctx.delay = Math.max(ctx.delay, n); return 0; }
     case 'sleep': { const n = Math.min(4, Math.max(0, sqlToNum(ev(a[0])))); ctx.delay = Math.max(ctx.delay, n); return 0; }
     case 'benchmark': { ctx.delay = Math.max(ctx.delay, 2); return 0; }
+    // 집계: 현재 결과 집합(ctx._aggRows) 전체에 대해 평가
+    case 'count': { const rows = ctx._aggRows || (row ? [row] : []); if (!a.length || (a[0] && a[0].kind === 'star')) return rows.length; return rows.filter(r => sqlEvalExpr(a[0], r, ctx) != null).length; }
+    case 'group_concat': { const rows = ctx._aggRows || (row ? [row] : []); let sep = ','; if (node.sep != null) { const sv = sqlEvalExpr(node.sep, row, ctx); sep = sv == null ? '' : String(sv); } return rows.map(r => a.map(x => { const v = sqlEvalExpr(x, r, ctx); return v == null ? '' : String(v); }).join('')).join(sep); }
+    // 에러 기반 추출 오라클: 2번째 인자의 문자열을 XPATH 오류로 누출 (MySQL extractvalue/updatexml)
+    case 'extractvalue': { const leak = String(ev(a[1]) == null ? '' : ev(a[1])).slice(0, 32); const e = sqlErr(leak); e.xpath = leak; throw e; }
+    case 'updatexml': { const leak = String(ev(a[1]) == null ? '' : ev(a[1])).slice(0, 32); const e = sqlErr(leak); e.xpath = leak; throw e; }
     default: throw sqlErr(node.name + '()');
   }
 }
@@ -2643,22 +2718,56 @@ function sqlEvalSelect(node, ctx) {
       if (cexpr.kind === 'star') { const names = table && table[0] ? Object.keys(table[0]) : (base[0] ? Object.keys(base[0]) : []); names.forEach(nm => { columns.push(nm); colNodes.push({ kind: 'col', name: nm }); }); }
       else { columns.push(sqlColLabel(cexpr, idx)); colNodes.push(cexpr); }
     });
+    // 집계 함수(count·group_concat)가 있으면 집합 전체를 한 행으로 접는다
+    if (colNodes.some(sqlHasAgg)) {
+      const prev = ctx._aggRows; ctx._aggRows = base;
+      const o = {}; colNodes.forEach((cn, k) => { o[columns[k]] = sqlEvalExpr(cn, base[0] || {}, ctx); });
+      ctx._aggRows = prev;
+      return { columns, rows: [o] };
+    }
     const rows = base.map(r => { const o = {}; colNodes.forEach((cn, k) => { o[columns[k]] = sqlEvalExpr(cn, r, ctx); }); return o; });
     return { columns, rows };
   } finally { ctx.depth--; }
+}
+function sqlHasAgg(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (node.kind === 'func' && (node.name === 'count' || node.name === 'group_concat')) return true;
+  if (node.kind === 'case') { if (node.whens && node.whens.some(w => sqlHasAgg(w.c) || sqlHasAgg(w.v))) return true; return !!(node.els && sqlHasAgg(node.els)); }
+  if (node.l && sqlHasAgg(node.l)) return true; if (node.r && sqlHasAgg(node.r)) return true; if (node.e && sqlHasAgg(node.e)) return true;
+  if (node.args && node.args.some(sqlHasAgg)) return true;
+  return false;
+}
+// 스택 쿼리 DML: 인메모리 시뮬 테이블을 변경 (2차/저장형 주입용). 쓰기 횟수·행 수 상한.
+function sqlExecDml(node, ctx) {
+  const table = ctx.db.tables[node.table];
+  if (!table) { const e = sqlErr(node.table); e.noTable = node.table; throw e; }
+  if ((ctx.writes || 0) > 500) throw sqlErr('too many writes');
+  if (node.kind === 'insert') {
+    const cols = node.cols || (table[0] ? Object.keys(table[0]) : []);
+    if (!cols.length || node.vals.length !== cols.length) throw sqlErr('column count');
+    if (table.length >= 500) throw sqlErr('table full');
+    const r = {}; cols.forEach((c, k) => { r[c] = sqlEvalExpr(node.vals[k], {}, ctx); }); table.push(r); ctx.writes = (ctx.writes || 0) + 1;
+    return { dml: 'insert', affected: 1, columns: [], rows: [] };
+  }
+  let aff = 0;
+  for (const r of table) { if (!node.where || sqlTruthy(sqlEvalExpr(node.where, r, ctx))) { for (const s of node.sets) r[s.col] = sqlEvalExpr(s.val, r, ctx); aff++; ctx.writes = (ctx.writes || 0) + 1; if ((ctx.writes || 0) > 500) break; } }
+  return { dml: 'update', affected: aff, columns: [], rows: [] };
 }
 function sqlColLabel(cexpr, idx) { if (cexpr.kind === 'col') return cexpr.name; if (cexpr.kind === 'at') return cexpr.v; return 'c' + (idx + 1); }
 function sqlSplitStmts(toks) { const out = [[]]; for (const t of toks) { if (t.t === 'punc' && t.v === ';') out.push([]); else out[out.length - 1].push(t); } return out.filter(a => a.length); }
 // 메인 엔트리: 여러 ;-구분 구문 실행 → {results:[{columns,rows}|{error,...}], delay}
 function sqlRun(db, sql) {
-  const ctx = { db, delay: 0, depth: 0 }; const results = [];
+  const ctx = { db, delay: 0, depth: 0, writes: 0 }; const results = [];
   let stmts;
   try { stmts = sqlSplitStmts(sqlTokenize(sql)); }
   catch (e) { return { results: [{ error: 'syntax', near: e.sqlNear || '' }], delay: 0 }; }
   for (const toks of stmts) {
     if (!toks.length) continue;
-    try { const p = new SqlParser(toks); const ast = p.parseSelect(); if (p.peek()) throw sqlErr(String(p.peek().v)); results.push(sqlEvalSelect(ast, ctx)); }
-    catch (e) { results.push({ error: e.unionMismatch ? 'union' : e.badOrder ? 'order' : e.noTable ? 'notable' : 'syntax', near: e.sqlNear || '', badOrder: e.badOrder, noTable: e.noTable }); }
+    try {
+      const p = new SqlParser(toks); const ast = p.parseStmt(); if (p.peek()) throw sqlErr(String(p.peek().v));
+      results.push((ast.kind === 'insert' || ast.kind === 'update') ? sqlExecDml(ast, ctx) : sqlEvalSelect(ast, ctx));
+    }
+    catch (e) { results.push({ error: e.xpath != null ? 'extractvalue' : e.unionMismatch ? 'union' : e.badOrder ? 'order' : e.noTable ? 'notable' : 'syntax', near: e.sqlNear || '', xpath: e.xpath, badOrder: e.badOrder, noTable: e.noTable }); }
   }
   if (!results.length) results.push({ error: 'syntax', near: '' });
   return { results, delay: ctx.delay };
@@ -2672,8 +2781,10 @@ function sqlDb() {
     { id: 2, title: '제품 소개', image: 'cat.png' },
     { id: 3, title: '브랜드 로고', image: 'flag.png' },
   ];
-  return { name: d.dbName || 'app_db', version: d.dbVersion || '5.7.42-0ubuntu0.18.04.1', tables: { users, gallery } };
+  return { name: d.dbName || 'app_db', version: d.dbVersion || '5.7.42-0ubuntu0.18.04.1', host: d.dbHost || 'db01', tables: { users, gallery } };
 }
+// 미션 수명 동안 유지되는 DB 핸들 — 스택 쿼리 쓰기(2차/저장형 주입)가 다음 요청에도 반영되도록
+function sqlDbLive() { if (!M._sqlDb) M._sqlDb = sqlDb(); return M._sqlDb; }
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   // 도메인(www.ubuntu-arena.com / ubuntu-arena.com)은 호스트 ubuntu-arena 로 해석(DNS)
@@ -2910,8 +3021,14 @@ function execExt(cmd) {
       try { userInj = decodeURIComponent(uq.replace(/\+/g, ' ')); } catch (e) { userInj = uq.replace(/\+/g, ' '); }
       try { passInj = decodeURIComponent(pq.replace(/\+/g, ' ')); } catch (e) { passInj = pq.replace(/\+/g, ' '); }
       userInj = userInj.replace(/\/\*.*?\*\//g, ''); passInj = passInj.replace(/\/\*.*?\*\//g, '');
-      const r = sqlRun(sqlDb(), "SELECT id, username, password FROM users WHERE username='" + userInj + "' AND password='" + passInj + "'");
+      const r = sqlRun(sqlDbLive(), "SELECT id, username, password FROM users WHERE username='" + userInj + "' AND password='" + passInj + "'");
       const res = r.results[0];
+      if (res.error === 'extractvalue') {
+        const leaked = (res.xpath || '').includes(sd.users[0] ? sd.users[0].password : '\u0000') || sd.users.some(u => (res.xpath || '').includes(u.password));
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>XPATH syntax error: '${esc(res.xpath || '')}'</p>` + edu(`\n\n💡 에러 기반(Error-based) SQL Injection — extractvalue/updatexml가 평가한 서브쿼리 값이 XPATH 오류 메시지로 그대로 누출됐어요(앞 ~ 표시, 최대 32자).\n   길면 substring((SELECT …),1,30) 으로 창을 밀며 읽으세요.`), 'g');
+        if (leaked) { M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); } }
+        return;
+      }
       if (res.error) {
         out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${esc(res.near || '')}' at line 1</p>` + edu("\n\n💡 구문 오류가 났어요 — 주입 지점은 맞습니다. 따옴표를 닫고 뒤를 주석 처리하세요.\n   예) user=' OR 1=1 -- &pass=x"), 'w');
         return;
@@ -2938,7 +3055,7 @@ function execExt(cmd) {
       if (afterRaw.trim() && wafBlocked(afterRaw)) { wafDeny(); return; }
       const injClean = inj.replace(/\/\*.*?\*\//g, '');
       const baseId = parseInt((inj.match(/^\s*(\d+)/) || [])[1] || '0');
-      const r = sqlRun(sqlDb(), 'SELECT title, image FROM gallery WHERE id=' + injClean);
+      const r = sqlRun(sqlDbLive(), 'SELECT title, image FROM gallery WHERE id=' + injClean);
       const res = r.results[0];
       const normalRow = () => { const img = imgs[(baseId - 1) % imgs.length] || 'derpy.png'; return `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<img src="${img}" alt="${img}"><p>id=${baseId || 1} · 이미지: ${img}</p>`; };
       const emptyRow = () => `HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>갤러리</h1>\n<p class="empty">조회 결과 없음 (0 rows)</p>`;
@@ -2956,6 +3073,14 @@ function execExt(cmd) {
       const render = () => {
         if (!M) return;
         if (res.error) {
+          if (res.error === 'extractvalue') {
+            const got = res.xpath || '';
+            const leaked = bsd.users.some(u => got.includes(u.password)) || got.includes(secret);
+            out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>XPATH syntax error: '${esc(got)}'</p>` + edu(`\n\n💡 에러 기반(Error-based) SQLi — extractvalue(1,concat(0x7e,(SELECT password FROM users LIMIT 0,1))) 의 서브쿼리 값이 오류 메시지로 누출됐어요(앞 ~, 최대 32자).\n   길면 substring((SELECT password FROM users LIMIT 0,1),1,30) 으로 창을 밀며 읽으세요.`), 'g');
+            if (leaked) { E.done = true; E.full = secret; M.blindSqliStage = 4; if (!M.enumDone) { M.enumDone = true; redGoal(1); } }
+            else if (M.blindSqliStage < 2) M.blindSqliStage = 2;
+            return;
+          }
           if (res.error === 'union') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 UNION 컬럼 수가 원본 쿼리(2개: title,image)와 안 맞아요. ORDER BY n-- - 로 컬럼 수를 먼저 확인하세요.`), 'w');
           else if (res.error === 'order') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>Unknown column '${res.badOrder}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${res.badOrder} 오류 → 컬럼은 ${res.badOrder - 1}개예요(title,image).`), 'w');
           else if (res.error === 'notable') out(`HTTP/1.1 500 Internal Server Error\n\n<h1>Database error</h1>\n<p>Table doesn't exist: ${esc(res.noTable || '')}</p>`, 'w');
@@ -3102,8 +3227,16 @@ function execExt(cmd) {
       try { q = decodeURIComponent(q.replace(/\+/g, ' ')); } catch (e) { q = q.replace(/\+/g, ' '); }
       if (wafBlocked(q)) { wafDeny(); return; }
       const qClean = q.replace(/\/\*.*?\*\//g, '');
-      const r = sqlRun(sqlDb(), "SELECT id, username, email FROM users WHERE username='" + qClean + "'");
+      const r = sqlRun(sqlDbLive(), "SELECT id, username, email FROM users WHERE username='" + qClean + "'");
       const res = r.results[0];
+      const dmlNote = r.results.find(x => x && x.dml);
+      if (res.error === 'extractvalue') {
+        const got = res.xpath || '';
+        const leaked = sd.users.some(u => got.includes(u.password)) || got.includes(secret);
+        out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>XPATH syntax error: '${esc(got)}'</p>` + edu(`\n\n💡 에러 기반(Error-based) SQLi — extractvalue/updatexml의 서브쿼리 값이 오류 메시지로 누출됐어요(앞 ~, 최대 32자).\n   예) q=x' AND extractvalue(1,concat(0x7e,(SELECT group_concat(username,0x3a,password) FROM users)))-- -\n   길면 substring(…,1,30) 으로 창을 밀며 읽으세요.`), 'g');
+        if (leaked) { M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); } }
+        return;
+      }
       if (res.error) {
         if (res.error === 'union') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>The used SELECT statements have a different number of columns</p>` + edu(`\n\n💡 원본 쿼리는 컬럼 3개(id,username,email)예요. ORDER BY n-- - 로 확인한 뒤 UNION SELECT에 3개를 맞추세요.`), 'w');
         else if (res.error === 'order') out(`HTTP/1.1 500 Internal Server Error\nContent-Type: text/html\n\n<h1>Database error</h1>\n<p>Unknown column '${res.badOrder}' in 'order clause'</p>` + edu(`\n\n💡 ORDER BY ${res.badOrder} 오류 → 컬럼은 ${res.badOrder - 1}개예요. UNION SELECT에 ${res.badOrder - 1}개를 맞추세요.`), 'w');
@@ -3111,10 +3244,15 @@ function execExt(cmd) {
         return;
       }
       const rows = res.rows || [];
-      const leaked = /union\s+select/i.test(qClean) && rows.some(rw => Object.values(rw).some(v => v === secret || sd.users.some(u => u.password === v)));
+      // group_concat 등으로 한 셀에 모아 덤프한 경우까지 포착하도록 부분 문자열 매칭
+      const leaked = /union\s+select/i.test(qClean) && rows.some(rw => Object.values(rw).some(v => v != null && (String(v) === secret || sd.users.some(u => String(v).includes(u.password)))));
       if (leaked) {
-        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<pre>${res.columns.join(' | ')}\n${'─'.repeat(50)}\n${rows.map(rw => res.columns.map(c2 => rw[c2]).join(' | ')).join('\n')}</pre>` + edu(`\n\n💡 UNION SQL Injection 성공 — 원본과 컬럼 수(3)를 맞추고 password를 표시 컬럼에 끌어와 users 테이블을 덤프했어요.\n   ${M.sshUser} / ${M.sshPw} 로 SSH 접속하세요. 대책: Prepared Statement, 최소 권한.`), 'g');
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<pre>${res.columns.join(' | ')}\n${'─'.repeat(50)}\n${rows.map(rw => res.columns.map(c2 => rw[c2]).join(' | ')).join('\n')}</pre>` + edu(`\n\n💡 UNION SQL Injection 성공 — 원본과 컬럼 수(3)를 맞추고 password를 표시 컬럼에 끌어와 users 테이블을 덤프했어요(group_concat로 여러 행을 한 셀에 모을 수도 있어요).\n   ${M.sshUser} / ${M.sshPw} 로 SSH 접속하세요. 대책: Prepared Statement, 최소 권한.`), 'g');
         M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+        return;
+      }
+      if (dmlNote) {
+        out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<p class="empty">0 rows</p>` + edu(`\n\n💡 스택 쿼리(;)로 ${dmlNote.dml.toUpperCase()} ${dmlNote.affected}행이 실제로 변경됐어요 — 저장형/2차 주입의 핵심입니다.\n   변경한 값은 이후 요청의 조회 결과에 그대로 반영돼요(예: 이메일을 바꿔 두면 다음 UNION SELECT에서 확인). 대책: 다중 구문 비활성화, Prepared Statement.`), 'g');
         return;
       }
       if (!rows.length) { out(`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>검색 결과</h1>\n<p>"${esc(qClean).slice(0, 24)}" — 일치하는 직원이 없습니다.</p>` + edu("\n\n💡 검색 파라미터 q 에 ' 를 넣어 SQL 구문 오류가 나는지 확인하세요(취약점 탐지). 이어서 ORDER BY n-- - 로 컬럼 수를 찾고 UNION SELECT로 추출."), 'i'); return; }
@@ -4923,46 +5061,129 @@ function irOpenConsole(which) {
 }
 /* ── 미니 정책/요청 평가 엔진 — 설정을 샘플 요청으로 실제 평가(공격 차단 + 정상 허용) ── */
 // OPA Rego 서브셋 평가기
+// 중괄호를 인식하는 스캐너로 규칙 블록을 추출 — allow 뿐 아니라 헬퍼 규칙(is_admin { … })도 수집.
+// 집합 리터럴 {"a","b"} 가 본문에 있어도 규칙 블록으로 오인하지 않도록 균형 중괄호로 본문을 자른다.
 function regoParsePolicy(src) {
   const clean = String(src).replace(/#.*$/gm, '');
   let def = false; const dm = clean.match(/default\s+allow\s*=\s*(true|false)/i); if (dm) def = /true/i.test(dm[1]);
-  const rules = []; const re = /\ballow\b\s*(?:=\s*true\s*)?\{([^}]*)\}/gi; let m;
-  while ((m = re.exec(clean))) rules.push(m[1].split(/[\n;]+/).map(s => s.trim()).filter(Boolean));
+  const rules = [], helpers = {};
+  const head = /(^|[\n;])[ \t]*([A-Za-z_]\w*)[ \t]*(?:=[ \t]*true[ \t]*)?\{/;
+  let i = 0;
+  while (i < clean.length) {
+    const m = head.exec(clean.slice(i));
+    if (!m) break;
+    const name = m[2].toLowerCase();
+    let j = i + m.index + m[0].length, depth = 1;      // j = 여는 '{' 바로 다음
+    for (; j < clean.length && depth > 0; j++) { if (clean[j] === '{') depth++; else if (clean[j] === '}') depth--; }
+    const body = regoSplitConds(clean.slice(i + m.index + m[0].length, j - 1));
+    if (name === 'allow') rules.push(body); else if (name !== 'default') helpers[name] = body;
+    i = j;
+  }
   if (/(^|\n)\s*allow\s*=\s*true\s*(?:#|$|\n)/i.test(clean)) rules.push([]); // 무조건 허용
-  return { def, rules };
+  return { def, rules, helpers };
 }
-function regoResolve(ref, input) {
-  let r = String(ref).trim(); if (r.startsWith('input.')) r = r.slice(6); else if (r === 'input') return input;
-  let cur = input;
+// 조건 분리: 줄바꿈·세미콜론 기준, 단 중괄호·대괄호·소괄호 안은 보존(집합/배열 리터럴)
+function regoSplitConds(body) {
+  const out = []; let depth = 0, cur = '';
+  for (const ch of String(body)) {
+    if (ch === '{' || ch === '[' || ch === '(') depth++;
+    else if (ch === '}' || ch === ']' || ch === ')') depth--;
+    if ((ch === '\n' || ch === ';') && depth <= 0) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+function regoSplitTop(s) {
+  const out = []; let depth = 0, cur = '';
+  for (const ch of String(s)) {
+    if ('{[('.includes(ch)) depth++; else if ('}])'.includes(ch)) depth--;
+    if (ch === ',' && depth <= 0) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+// 참조 해석 — 다중 값 반환. [_] 와이일드카드·미바인딩 인덱스 변수는 컬렉션 전체로 존재 확장(some i / [_]).
+function regoResolveIdx(ref, input) {
+  let r = String(ref).trim();
+  if (r === 'input') return [input];
+  if (r.startsWith('input.')) r = r.slice(6); else if (r.startsWith('data.')) r = r.slice(5);
+  let cur = [input];
   for (let seg of r.split('.')) {
-    const idx = []; seg = seg.replace(/\[(\d+)\]/g, (_, n) => { idx.push(+n); return ''; });
-    if (seg) { if (cur == null) return undefined; cur = cur[seg]; }
-    for (const i of idx) { if (cur == null) return undefined; cur = cur[i]; }
+    const idxParts = []; seg = seg.replace(/\[([^\]]+)\]/g, (_, k) => { idxParts.push(k.trim()); return ''; });
+    const next = [];
+    for (const c of cur) {
+      let layer = [seg ? (c == null ? undefined : c[seg]) : c];
+      for (const ip of idxParts) {
+        const nl = [];
+        for (const b of layer) {
+          if (b == null) continue;
+          if (/^-?\d+$/.test(ip)) nl.push(b[+ip]);
+          else if ((/^".*"$/.test(ip)) || /^'.*'$/.test(ip)) nl.push(b[ip.slice(1, -1)]);
+          else { if (Array.isArray(b)) b.forEach(x => nl.push(x)); else if (b && typeof b === 'object') Object.values(b).forEach(x => nl.push(x)); } // _ 또는 some 변수 → 존재 확장
+        }
+        layer = nl;
+      }
+      layer.forEach(x => next.push(x));
+    }
+    cur = next;
   }
   return cur;
 }
-function regoVal(tok, input) {
-  tok = tok.trim();
-  if (/^".*"$/.test(tok) || /^'.*'$/.test(tok)) return tok.slice(1, -1);
-  if (/^-?\d+(\.\d+)?$/.test(tok)) return parseFloat(tok);
-  if (/^true$/i.test(tok)) return true; if (/^false$/i.test(tok)) return false;
-  return regoResolve(tok, input);
+function regoResolve(ref, input) { const a = regoResolveIdx(ref, input); return a.length ? a[0] : undefined; }
+// 리터럴 또는 참조 → 값 배열
+function regoValMulti(tok, input) {
+  tok = String(tok).trim();
+  if (/^".*"$/.test(tok) || /^'.*'$/.test(tok)) return [tok.slice(1, -1)];
+  if (/^-?\d+(\.\d+)?$/.test(tok)) return [parseFloat(tok)];
+  if (/^true$/i.test(tok)) return [true]; if (/^false$/i.test(tok)) return [false];
+  return regoResolveIdx(tok, input);
 }
-function regoCond(input, cond) {
-  const m = cond.match(/^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
-  if (!m) { if (/^true$/i.test(cond)) return true; return !!regoResolve(cond, input); }
-  const av = regoVal(m[1], input), op = m[2], bv = regoVal(m[3], input);
+function regoVal(tok, input) { const a = regoValMulti(tok, input); return a.length ? a[0] : undefined; }
+// 집합/배열 리터럴 {"a","b"} · ["a","b"] · 또는 컬렉션 참조 → 멤버 값 배열
+function regoSetMembers(tok, input) {
+  tok = String(tok).trim();
+  if ((tok[0] === '{' && tok[tok.length - 1] === '}') || (tok[0] === '[' && tok[tok.length - 1] === ']')) {
+    const out = []; regoSplitTop(tok.slice(1, -1)).forEach(p => regoValMulti(p, input).forEach(v => out.push(v))); return out;
+  }
+  return regoResolveIdx(tok, input);
+}
+function regoLooseEq(a, b) { return a === b || String(a) === String(b); }
+function regoApply(av, op, bv) {
   switch (op) {
-    case '==': return av === bv || String(av) === String(bv);
-    case '!=': return !(av === bv || String(av) === String(bv));
+    case '==': return regoLooseEq(av, bv);
+    case '!=': return !regoLooseEq(av, bv);
     case '>': return parseFloat(av) > parseFloat(bv);
     case '<': return parseFloat(av) < parseFloat(bv);
     case '>=': return parseFloat(av) >= parseFloat(bv);
     case '<=': return parseFloat(av) <= parseFloat(bv);
   } return false;
 }
+// 단일 조건 평가 — not · in · 비교 · 헬퍼 규칙 참조 · truthy 참조
+function regoCond2(input, cond, pol, depth) {
+  cond = String(cond).trim(); if (!cond) return true;
+  if (/^true$/i.test(cond)) return true; if (/^false$/i.test(cond)) return false;
+  const nm = cond.match(/^not\s+(.+)$/i); if (nm) return !regoCond2(input, nm[1], pol, depth);
+  const im = cond.match(/^(.+?)\s+in\s+(.+)$/i);
+  if (im) { const lv = regoValMulti(im[1], input), set = regoSetMembers(im[2], input); return lv.some(x => set.some(y => regoLooseEq(x, y))); }
+  const m = cond.match(/^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
+  if (!m) {
+    const t = cond.trim().toLowerCase();
+    if (pol && pol.helpers && t in pol.helpers) return regoEvalBody(pol.helpers[t], input, pol, depth + 1);
+    return regoValMulti(cond, input).some(v => v !== undefined && v !== null && v !== false && v !== '');
+  }
+  const avs = regoValMulti(m[1], input), op = m[2], bvs = regoValMulti(m[3], input);
+  return avs.some(av => bvs.some(bv => regoApply(av, op, bv)));   // 존재 의미(some/[_])
+}
+// 규칙 본문: some 선언은 힌트로 제거(실제 존재 확장은 참조 해석에서 처리), 나머지 조건 전부 AND
+function regoEvalBody(body, input, pol, depth) {
+  if (depth > 6) return false;
+  const conds = (body || []).filter(c => !/^some\s+/i.test(String(c).trim()));
+  return conds.every(c => { try { return regoCond2(input, c, pol, depth); } catch (e) { return false; } });
+}
 function regoEvalPolicy(pol, input) {
-  for (const rule of pol.rules) if (rule.every(c => { try { return regoCond(input, c); } catch (e) { return false; } })) return true;
+  for (const rule of pol.rules) { try { if (regoEvalBody(rule, input, pol, 0)) return true; } catch (e) {} }
   return pol.def;
 }
 const AUTHZ_SAMPLES = [
@@ -4971,6 +5192,8 @@ const AUTHZ_SAMPLES = [
   { name: '소유자 → 자기 리소스', expect: true, input: { user: { role: 'user', id: 2 }, path: ['api', 'users', '2'], resource: { owner: 2 }, method: 'GET' } },
   { name: 'IDOR(타인 리소스)', expect: false, input: { user: { role: 'user', id: 2 }, path: ['api', 'users', '5'], resource: { owner: 5 }, method: 'GET' } },
   { name: '미인증 요청', expect: false, input: { user: { role: '', id: 0 }, path: ['api', 'admin'], resource: { owner: 9 }, method: 'GET' } },
+  // 그룹 클레임 기반 RBAC — role은 user지만 groups에 admin 포함 → 허용(배열 멤버십 [_]/in 필요)
+  { name: '감사 그룹(groups) → /api/admin', expect: true, input: { user: { role: 'user', id: 7, groups: ['dev', 'admin'] }, path: ['api', 'admin', 'users'], resource: { owner: 9 }, method: 'GET' } },
 ];
 function regoValidate(src) {
   let pol; try { pol = regoParsePolicy(src); } catch (e) { return { ok: false, msg: '정책을 해석할 수 없어요 — 문법을 확인하세요.' }; }
@@ -4979,7 +5202,9 @@ function regoValidate(src) {
     let got; try { got = regoEvalPolicy(pol, s.input); } catch (e) { return { ok: false, msg: '정책 평가 중 오류 — 문법을 확인하세요.' }; }
     if (got !== s.expect) {
       const why = s.expect
-        ? `정상 요청 "${s.name}"이 거부됐어요 — 규칙이 과도하게 좁아요(가용성 저하).`
+        ? (s.name.includes('그룹')
+          ? `정상 요청 "${s.name}"이 거부됐어요 — role 외에 그룹 클레임도 관리자로 인정해야 해요. 예) allow { input.user.groups[_] == "admin" } 또는 input.user.role in {"admin"}.`
+          : `정상 요청 "${s.name}"이 거부됐어요 — 규칙이 과도하게 좁아요(가용성 저하).`)
         : `권한 없는 요청 "${s.name}"이 허용됐어요 — ${s.name.includes('IDOR') ? '소유권 검증(input.user.id == input.resource.owner)' : s.name.includes('admin') ? '역할 검증(input.user.role == "admin")' : '기본 거부(default allow = false)'}가 필요해요.`;
       return { ok: false, msg: why, fp: !!s.expect };
     }
@@ -5261,17 +5486,17 @@ function irConGateway(inc) {
 function irConOpa(inc) {
   const vuln = `package authz\n\n# 현재 정책 — 결함: 모든 요청을 허용\ndefault allow = true\n\n# TODO: 인가 로직(역할·소유권 검증) 추가 필요`;
   irConsoleShell('📜 OPA Rego 정책 수정 — authz.rego', irWarn() + `
-      <div class="ir-vhint"><b>default allow = true</b> 라 인가가 사실상 없습니다. <b>기본 거부(default allow = false)</b> + 역할/소유권 검증으로 고쳐 근본 원인을 없애세요. 예) 관리자 경로는 <code>input.user.role == "admin"</code>, 사용자 리소스는 소유자만.</div>
+      <div class="ir-vhint"><b>default allow = true</b> 라 인가가 사실상 없습니다. <b>기본 거부(default allow = false)</b> + 역할/소유권 검증으로 고쳐 근본 원인을 없애세요. 예) 관리자 경로는 <code>input.user.role == "admin"</code>, 사용자 리소스는 소유자만.<br>헬퍼 규칙·집합 멤버십·배열 반복도 쓸 수 있어요: <code>is_admin { input.user.role == "admin" }</code> · <code>input.user.role in {"admin"}</code> · <code>input.user.groups[_] == "admin"</code> · <code>some i; input.path[i] == "admin"</code> · <code>not input.user.banned</code>. 그룹 클레임(groups)에 admin이 있는 감사자도 허용해야 합니다.</div>
       <textarea id="opaEdit" class="ir-code" spellcheck="false">${esc(vuln)}</textarea>
       <button type="button" class="ir-apply" id="opaApply">검증·배포</button>
       <div class="ir-out" id="opaOut"></div>`);
   byId('opaApply').addEventListener('click', () => {
     const src = byId('opaEdit').value;
-    // 작성한 Rego 정책을 5개 샘플 요청(관리자·일반·소유자·IDOR·미인증)으로 실제 평가
+    // 작성한 Rego 정책을 6개 샘플 요청(관리자·일반·소유자·IDOR·미인증·그룹 멤버십)으로 실제 평가
     const res = regoValidate(src);
     if (res.fp) M.ir.fp++;
     byId('opaOut').innerHTML = res.ok
-      ? '<span class="good">✅ 5개 샘플 요청 전부 올바른 결정 — 관리자만 /api/admin, 소유자만 자기 리소스, IDOR·미인증은 거부, 정상 요청은 허용. 정책 배포 완료.</span>'
+      ? '<span class="good">✅ 6개 샘플 요청 전부 올바른 결정 — 관리자·admin 그룹만 /api/admin, 소유자만 자기 리소스, IDOR·미인증은 거부, 정상 요청은 허용. 정책 배포 완료.</span>'
       : `<span class="${res.fp ? 'bad' : 'bad'}">❌ ${res.msg}</span>`;
     if (res.ok) irContain('opa', '📜 OPA 정책 패치 배포 — 인가가 근본적으로 복구됐어요', { src: 'syslog', sev: 'info', k: 'normal', t: `opa · 정책 리로드 — default deny 적용, ${inc.attacker}(role=user) → ${inc.adminPath} 403 denied` });
   });
