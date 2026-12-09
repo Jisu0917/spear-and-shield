@@ -2477,7 +2477,10 @@ function shRun(line) {
   if (/^for\s+[A-Za-z_]\w*\s+in\s+/i.test(t)) { if (shRunFor(t)) return; }
   shRunSegment(t);
 }
-function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
+// 터치 기기(모바일): 자동 포커스는 가상 키보드를 바로 띄워 화면을 덮으므로, 사용자가 입력창을 직접 누를 때만 키보드가 뜨게 한다.
+const COARSE = (() => { try { return (window.matchMedia && window.matchMedia('(pointer:coarse)').matches) || ('ontouchstart' in window); } catch (e) { return false; } })();
+function focusTin() { if (!COARSE) { try { byId('tin').focus(); } catch (e) {} } }
+function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; if (!COARSE) t.focus(); SFX.blip(); }
 function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; funnelFirst('cmd'); M.hist.push(cmd); (M.histT || (M.histT = [])).push(elapsedMs()); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += promptHtml() + ' ' + colorize(esc(cmd)) + '\n';
@@ -4652,8 +4655,43 @@ byId('tin').addEventListener('keydown', e => {
   else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); byId('tout').innerHTML = ''; }
 });
 byId('tin').addEventListener('input', () => SFX.key());
-byId('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode || M.paused) return; const c = b.dataset.c; if (c.endsWith(' ')) typeCmd(c); else if (!M.won && !M.lost) { SFX.enter(); runCmd(c); byId('tin').focus(); } });
-byId('tout').addEventListener('click', () => { if (!String(getSelection())) byId('tin').focus(); });
+byId('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode || M.paused) return; const c = b.dataset.c; if (c.endsWith(' ')) typeCmd(c); else if (!M.won && !M.lost) { SFX.enter(); runCmd(c); focusTin(); } });
+byId('tout').addEventListener('click', () => { if (!String(getSelection()) && !COARSE) byId('tin').focus(); });
+// ── 모바일 입력 보조 키바: 데스크톱의 Tab(자동완성)·↑(히스토리)·Enter와 치기 힘든 기호를 탭으로 제공(난이도 정체성 유지 — 정답을 주지 않음) ──
+(function setupMobileKeys() {
+  const bar = byId('mkeys'); if (!bar) return;
+  bar.innerHTML = '<button type="button" data-mk="complete" title="자동완성(Tab)">↹ 자동완성</button>'
+    + '<button type="button" data-mk="hist" title="지난 명령(↑)">↑</button>'
+    + '<button type="button" data-mk="bksp" title="지우기">⌫</button>'
+    + [['␣', ' '], ['/', '/'], ['-', '-'], ['.', '.'], ['~', '~'], ['\'', '\''], [':', ':'], ['*', '*'], ['|', ' | ']].map(p => `<button type="button" data-mk="ins" data-v="${esc(p[1])}">${esc(p[0])}</button>`).join('')
+    + '<button type="button" class="mk-run" data-mk="run" title="실행(Enter)">▶ 실행</button>';
+  // pointerdown 기본동작 차단: 버튼을 눌러도 입력창 포커스(키보드)가 닫히지 않게 유지
+  bar.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !M || M.def.side !== 'red' || M.pwMode || M.paused || M.won || M.lost) return;
+    const t = byId('tin'), a = b.dataset.mk;
+    if (a === 'complete') { if (typeof complete === 'function') complete(); }
+    else if (a === 'hist') { if (M.hist && M.hi > 0) t.value = M.hist[--M.hi]; }
+    else if (a === 'bksp') { t.value = t.value.slice(0, -1); SFX.key(); }
+    else if (a === 'run') { const v = t.value; t.value = ''; if (v) { SFX.enter(); runCmd(v); } }
+    else if (a === 'ins') { t.value += (b.dataset.v || ''); SFX.key(); }
+    else return;
+    SFX.blip();
+  });
+  if (COARSE) bar.hidden = false;
+})();
+// ── 가상 키보드 대응: VisualViewport로 보이는 높이/키보드 인셋을 CSS 변수로 노출해 입력창이 키보드 위로 떠오르게 한다 ──
+(function kbPin() {
+  const vv = window.visualViewport; if (!vv) return; const root = document.documentElement;
+  function upd() {
+    root.style.setProperty('--vvh', vv.height + 'px');
+    root.style.setProperty('--vvtop', (vv.offsetTop || 0) + 'px');
+    const kb = Math.max(0, (window.innerHeight || vv.height) - vv.height - (vv.offsetTop || 0));
+    root.style.setProperty('--kb', kb + 'px');
+    document.body.classList.toggle('kb-open', kb > 80);
+  }
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+})();
 function redStats() { return `⏱ ${fmtTime(elapsedMs())} · ⌨️ 명령 ${M.cmds}개 · 📢 소음 ${M.errs}회 · 💡 힌트 ${M.hintI}회`; }
 function winRed() {
   stopTimer(); if (!PVP.on) clearRun(); setDanger(false); const n = goalN(); for (let i = 0; i < n; i++) redGoal(i); M.goal = n; renderGoals(redGoals(), n); setRings(0);
@@ -6066,7 +6104,7 @@ function resumeGame() {
   M.t0 += Date.now() - M.pauseAt; M.paused = false; M.pauseAt = 0;
   byId('pauseModal').hidden = true; laterResume(); audioResume();
   stopTimer(); mTimer = setInterval(M.def.side === 'red' ? redTick : blueTick, 100);
-  if (M.def.side === 'red' && !byId('winTerm').hidden) byId('tin').focus();
+  if (M.def.side === 'red' && !byId('winTerm').hidden) focusTin();
 }
 byId('pauseBtn').addEventListener('click', () => { if (PVP.on) return toast('온라인 대전은 일시정지할 수 없어요', true); pauseGame(false); });
 byId('pzGo').addEventListener('click', resumeGame);
@@ -6349,7 +6387,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
 
 /* ───────── 창(윈도) 열고 닫기 · 끌어 옮기기 · 독 상태 ───────── */
 let zTop = 12;
-function openWin(id) { byId(id).hidden = false; raise(byId(id)); syncDock(); if (id === 'winTerm') byId('tin').focus(); }
+function openWin(id) { byId(id).hidden = false; raise(byId(id)); syncDock(); if (id === 'winTerm') focusTin(); }
 function raise(w) { if (++zTop > 27) { document.querySelectorAll('.win').forEach(x => x.style.zIndex = ''); zTop = 13; } w.style.zIndex = zTop; }
 function resetWins() { document.querySelectorAll('.win').forEach(w => w.removeAttribute('style')); zTop = 12; applyTermSize(); }
 // 터미널 창 크기 조절 — 기본 크기가 최소, 모서리를 끌어 늘리고 줄인다(크기는 이 브라우저에 기억)

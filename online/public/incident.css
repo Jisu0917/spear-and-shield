@@ -85,6 +85,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:5px;padding:7px 10px;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none} .chips::-webkit-scrollbar{display:none}
 .chips.hide{display:none}
 .chips button{flex:none;border:1px solid var(--line);background:rgba(255,255,255,.05);border-radius:999px;padding:3px 10px;font-family:var(--mono);font-size:11.5px;color:var(--ok)} .chips button:hover{border-color:var(--honey)}
+/* 모바일 입력 보조 키바 — 데스크톱의 Tab/↑/Enter + 치기 힘든 기호를 탭으로. 터치 기기에서만 노출. */
+.mkeys{display:flex;gap:6px;padding:7px 10px;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none} .mkeys::-webkit-scrollbar{display:none}
+.mkeys[hidden]{display:none}
+.mkeys button{flex:none;min-width:40px;min-height:40px;border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:10px;padding:6px 12px;font-family:var(--mono);font-size:15px;color:var(--kali-fg,#cdd6f4);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.mkeys button:active{background:rgba(255,255,255,.14)}
+.mkeys button.mk-run{margin-left:auto;color:#0b0f14;background:var(--kali-prompt,#a6e3a1);border-color:var(--kali-prompt,#a6e3a1);font-weight:700}
+/* 키보드가 올라오면(body.kb-open) 터미널을 보이는 뷰포트 높이(--vvh) 안으로 끌어올려 입력창이 가려지지 않게 한다. */
+body.kb-open .win.term.maximized{top:var(--vvtop,0)!important;height:var(--vvh,100dvh)!important;bottom:auto!important}
+@media (max-width:760px){
+  body.kb-open .win.term:not(.maximized){bottom:calc(var(--kb,0px) + 6px);max-height:min(44vh,calc(var(--vvh,100dvh) - 120px))}
+}
 
 .term{--kali-green:#4af626;--kali-blue:#6e93f7;--kali-red:#f74e4e;--kali-bg:#1e1e2e;--kali-fg:#cdd6f4;--kali-prompt:#a6e3a1;--kali-path:#89b4fa}
 .win.term{background:var(--kali-bg);border-color:#45475a}
