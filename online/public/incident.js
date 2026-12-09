@@ -7442,8 +7442,13 @@ let gestureDone = false;
 function firstGesture() { if (gestureDone) return; gestureDone = true; audioInit(); if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); startBGM(); wantFS(); }
 addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
 function boot() {
-  try { initScene(); animate(); } catch (e) { byId('loader').textContent = '3D 장면 오류: ' + e.message; return; }
+  // 3D(WebGL) 초기화 실패가 게임 전체를 막지 않게 분리한다. 사건조사실은 본질적으로 터미널·로그 기반이라
+  // 3D 배경이 없어도 완주 가능하다. 실패 시 배경만 끄고 로비·작전·온보딩은 그대로 진행한다.
+  let scene3dOk = true;
+  try { initScene(); } catch (e) { scene3dOk = false; renderer = null; try { byId('stage').style.display = 'none'; } catch (_) {} }
   renderHud(); openLobby(); byId('loader').hidden = true;
+  if (scene3dOk) { try { animate(); } catch (e) { scene3dOk = false; renderer = null; } }
+  if (!scene3dOk) toast('3D 배경을 띄우지 못했어요(WebGL 미지원/비활성). 게임은 그대로 — 터미널·로그 기반으로 진행돼요', true);
   if (saveRecovered) { persist(); toast('저장 데이터 일부가 손상돼 기본값으로 복구했어요', true); }
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
   else if (!G.onboarded) openOnboard();
