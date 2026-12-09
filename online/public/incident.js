@@ -1739,7 +1739,7 @@ const TOUR = {
     { t: '도구 독 — 작전 장비', m: `<div class="tm-dock"><div class="tm-tool"><span>📁</span>파일</div><div class="tm-tool"><span>💻</span>터미널</div><div class="tm-tool"><span>🗺️</span>네트워크</div><div class="tm-tool"><span>🦊</span>브라우저</div><div class="tm-tool"><span>🔥</span>Burp</div></div>`,
       b: '화면 <b>아래쪽 독</b>에서 도구를 열어요. <b>터미널</b>로 명령을 치고, <b>파일</b> 탐색기로 서버를 뒤지고, <b>브라우저·Burp·Wireshark·ZAP</b> 같은 실무 도구를 작전에 맞게 꺼내 써요. 어떤 도구가 열릴지는 사건마다 달라요.' },
     { t: '터미널 — 직접 명령', m: `<div class="tm-term"><div><span class="pr">arena$</span> <span class="cm">nmap -sV 10.10.12.7</span></div><div class="ot">22/tcp  open  ssh</div><div class="ot">80/tcp  open  http</div><div><span class="pr">arena$</span> <span class="cm">cat /var/www/config.php</span></div><div class="ot">DB_PASS = <span class="hl">"s3cr3t!"</span></div></div>`,
-      b: '터미널에 명령을 <b>직접</b> 입력해요. 프롬프트 위의 <b>chips(자주 쓰는 명령)</b>를 눌러 빠르게 넣을 수도 있어요. 설정 파일·히스토리에 남은 <b>자격 증명</b>이 가장 흔한 침투 열쇠예요 — 꼼꼼히 열거하세요.' },
+      b: '터미널에 명령을 <b>직접</b> 입력해요. 프롬프트 위의 <b>chips(자주 쓰는 명령)</b>를 눌러 빠르게 넣을 수도 있어요. 설정 파일·히스토리에 남은 <b>자격 증명</b>이 가장 흔한 침투 열쇠예요 — 꼼꼼히 열거하세요. 실제 셸처럼 <b>파이프(<code>| grep</code>)·변수(<code>X=$(명령)</code>)·반복(<code>for</code>)</b>도 쓸 수 있어요(<code>help</code> 참고).' },
     { t: '신호 — 시끄러우면 들킨다', m: `<div class="tm-meter"><span>침투도</span><div class="tk"><i style="width:45%"></i></div><b style="color:var(--ink)">45%</b></div><div class="tm-meter" style="margin-top:7px"><span>신호(소음)</span><div class="tk"><i style="width:70%;background:var(--red)"></i></div><b style="color:var(--ink)">높음</b></div>`,
       b: '시간은 그냥 흐르지 않아요. <b>nmap·브루트포스</b>처럼 로그·패킷에 흔적이 남는 행동을 해야 비로소 시간이 흐르고, <b>티를 많이 낼수록 더 빨리</b> 흘러요. 방패가 추적을 끝내기 전에 — 최대한 <b>조용히</b> 움직이세요.' },
     { t: 'HUD · 힌트 · 난이도', m: `<div class="tm-diff"><b>쉬움</b><b class="on">보통</b><b>어려움</b></div>`,
@@ -2320,12 +2320,142 @@ function colorize(h) {
   for (let i = 0; i < kept.length; i++) h = h.replace(ph(i), kept[i]);
   return h;
 }
-function tprint(s, cls) { const o = byId('tout'); const h = colorize(esc(s)); o.innerHTML += (cls ? `<span class="${cls}">${h}</span>\n` : h + '\n'); o.scrollTop = o.scrollHeight; }
+let _tcap = null; // 파이프 캡처 버퍼(배열) — 활성 시 tprint가 DOM 대신 여기에 적재
+function tprint(s, cls) { if (_tcap) { _tcap.push(s == null ? '' : String(s)); return; } const o = byId('tout'); const h = colorize(esc(s)); o.innerHTML += (cls ? `<span class="${cls}">${h}</span>\n` : h + '\n'); o.scrollTop = o.scrollHeight; }
+/* ───────── 프리폼 셸: 파이프 · 변수 · for 루프 (시뮬레이션) ───────── */
+const SH_MAX_LINES = 2000, SH_MAX_STAGES = 6, SH_MAX_LOOP = 100, SH_FILTERS = ['cat', 'grep', 'head', 'tail', 'wc', 'cut', 'sort', 'uniq', 'tr'];
+// 따옴표('..' "..")·괄호(()) 안을 보존하며 sep 문자들로 최상위 분할
+function shSplitTop(s, seps) {
+  const out = []; let cur = '', q = null, depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { cur += ch; if (ch === q) q = null; continue; }
+    if (ch === "'" || ch === '"') { q = ch; cur += ch; continue; }
+    if (ch === '(') { depth++; cur += ch; continue; }
+    if (ch === ')') { if (depth) depth--; cur += ch; continue; }
+    if (depth === 0 && seps.indexOf(ch) >= 0) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur); return out;
+}
+function shTopTokens(s) { return shSplitTop(s, ' \t').map(x => x.trim()).filter(Boolean); }
+function shStripQ(t) { t = String(t).trim(); if (t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'"))) return t.slice(1, -1); return t; }
+// 변수 확장 — 정의된 변수만 치환(미정의 $이름/‘$6$’ 같은 해시·페이로드는 원문 유지). 작은따옴표 안은 그대로.
+function shExpandVars(s) {
+  if (!M.vars) return s;
+  let out = '', q = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q === "'") { out += ch; if (ch === "'") q = null; continue; }
+    if (ch === "'" && !q) { q = "'"; out += ch; continue; }
+    if (ch === '"') { q = q === '"' ? null : '"'; out += ch; continue; }
+    if (ch === '$') {
+      const m = s.slice(i).match(/^\$\{([A-Za-z_]\w*)\}/) || s.slice(i).match(/^\$([A-Za-z_]\w*)/);
+      if (m && Object.prototype.hasOwnProperty.call(M.vars, m[1])) { out += M.vars[m[1]]; i += m[0].length - 1; continue; }
+    }
+    out += ch;
+  }
+  return out;
+}
+// 명령 치환 $(...) · `...` — 따옴표 밖에서만(따옴표 안 URL 등 페이로드 보호). 결과는 공백으로 합침.
+function shExpandSubst(s, depth) {
+  if (depth > 4) return s;
+  let out = '', i = 0, q = null;
+  while (i < s.length) {
+    const ch = s[i];
+    if (q) { out += ch; if (ch === q) q = null; i++; continue; }
+    if (ch === "'" || ch === '"') { q = ch; out += ch; i++; continue; }
+    if (ch === '$' && s[i + 1] === '(') { let j = i + 2, d = 1; for (; j < s.length && d > 0; j++) { if (s[j] === '(') d++; else if (s[j] === ')') d--; } out += shRunCaptured(shExpandSubst(s.slice(i + 2, j - 1), depth + 1)).join(' ').trim(); i = j; continue; }
+    if (ch === '`') { let j = i + 1; while (j < s.length && s[j] !== '`') j++; out += shRunCaptured(shExpandSubst(s.slice(i + 1, j), depth + 1)).join(' ').trim(); i = j + 1; continue; }
+    out += ch; i++;
+  }
+  return out;
+}
+// 한 명령을 출력 캡처 모드로 실행 → 평문 라인 배열
+function shRunCaptured(cmd) {
+  const prev = _tcap; _tcap = [];
+  try { shDispatch(cmd); } catch (e) { _tcap.push('sh: ' + ((e && e.message) || 'error')); }
+  const buf = _tcap; _tcap = prev;
+  const lines = []; buf.forEach(s => String(s).split('\n').forEach(x => lines.push(x)));
+  return lines.slice(0, SH_MAX_LINES);
+}
+function shDispatch(cmd) { if (M.phase === 'ext') execExt(cmd); else exec(cmd); }
+// ── 순수 필터 함수들(라인 배열 → 라인 배열) ──
+function shGrep(lines, toks) {
+  let i = false, v = false; const pats = [];
+  toks.forEach(t => { if (t === '-i') i = true; else if (t === '-v') v = true; else if (t === '-E' || t === '-e') {} else if (/^-[ivEe]+$/.test(t)) { if (t.includes('i')) i = true; if (t.includes('v')) v = true; } else pats.push(shStripQ(t)); });
+  const pat = pats.join(' '); let re = null; try { re = new RegExp(pat, i ? 'i' : ''); } catch (e) { re = null; }
+  const test = s => re ? re.test(s) : (i ? s.toLowerCase().indexOf(pat.toLowerCase()) >= 0 : s.indexOf(pat) >= 0);
+  return lines.filter(s => v ? !test(s) : test(s));
+}
+function shHeadTail(lines, toks, head) { let n = 10; for (let k = 0; k < toks.length; k++) { if (toks[k] === '-n' && toks[k + 1] != null) { n = parseInt(toks[k + 1]) || 0; k++; } else { const mm = toks[k].match(/^-(\d+)$/); if (mm) n = parseInt(mm[1]); } } n = Math.max(0, n); return head ? lines.slice(0, n) : lines.slice(Math.max(0, lines.length - n)); }
+function shWc(lines, toks) { const lmode = toks.includes('-l'), wmode = toks.includes('-w'), cmode = toks.includes('-c'); if (lmode && !wmode && !cmode) return [String(lines.length)]; const words = lines.reduce((a, s) => a + (s.trim() ? s.trim().split(/\s+/).length : 0), 0); const chars = lines.reduce((a, s) => a + s.length + 1, 0); if (wmode && !lmode && !cmode) return [String(words)]; if (cmode && !lmode && !wmode) return [String(chars)]; return [`${lines.length} ${words} ${chars}`]; }
+function shCut(lines, toks) { let d = '\t', fields = null; for (let k = 0; k < toks.length; k++) { if (toks[k] === '-d' && toks[k + 1] != null) { d = shStripQ(toks[k + 1]); k++; } else if (toks[k].indexOf('-d') === 0 && toks[k].length > 2) d = shStripQ(toks[k].slice(2)); else if (toks[k] === '-f' && toks[k + 1] != null) { fields = toks[k + 1]; k++; } else if (toks[k].indexOf('-f') === 0 && toks[k].length > 2) fields = toks[k].slice(2); } if (fields == null) return lines; const idxs = []; String(fields).split(',').forEach(p => { const r = p.match(/^(\d+)-(\d+)$/); if (r) { for (let x = +r[1]; x <= +r[2]; x++) idxs.push(x); } else if (/^\d+$/.test(p)) idxs.push(+p); }); return lines.map(s => { const parts = s.split(d); return idxs.map(n => parts[n - 1] != null ? parts[n - 1] : '').join(d); }); }
+function shSort(lines, toks) { const r = toks.includes('-r'), num = toks.includes('-n'); const a = lines.slice(); a.sort((x, y) => num ? (parseFloat(x) || 0) - (parseFloat(y) || 0) : (x < y ? -1 : x > y ? 1 : 0)); if (r) a.reverse(); return a; }
+function shUniq(lines, toks) { const c = toks.includes('-c'); const out = []; for (const s of lines) { if (out.length && out[out.length - 1].v === s) out[out.length - 1].n++; else out.push({ v: s, n: 1 }); } return out.map(o => c ? `${String(o.n).padStart(4, ' ')} ${o.v}` : o.v); }
+function shTr(lines, toks) { const a = toks.filter(t => !/^-/.test(t)).map(shStripQ); if (a.length < 2) return lines; const expand = z => { let o = ''; for (let k = 0; k < z.length; k++) { if (z[k + 1] === '-' && z[k + 2]) { for (let cc = z.charCodeAt(k); cc <= z.charCodeAt(k + 2); cc++) o += String.fromCharCode(cc); k += 2; } else o += z[k]; } return o; }; const from = expand(a[0]), to = expand(a[1]); return lines.map(s => s.replace(/[\s\S]/g, ch => { const idx = from.indexOf(ch); return idx >= 0 ? (to[idx] != null ? to[idx] : to[to.length - 1]) : ch; })); }
+function shFilter(name, argToks, lines) {
+  switch (name) {
+    case 'cat': return lines;
+    case 'grep': return shGrep(lines, argToks);
+    case 'head': return shHeadTail(lines, argToks, true);
+    case 'tail': return shHeadTail(lines, argToks, false);
+    case 'wc': return shWc(lines, argToks);
+    case 'cut': return shCut(lines, argToks);
+    case 'sort': return shSort(lines, argToks);
+    case 'uniq': return shUniq(lines, argToks);
+    case 'tr': return shTr(lines, argToks);
+    default: return null;
+  }
+}
+// 한 세그먼트 실행: 변수 대입 / 파이프 / 단일 명령
+function shRunSegment(seg) {
+  seg = seg.trim(); if (!seg) return;
+  const am = seg.match(/^([A-Za-z_]\w*)=([\s\S]*)$/);
+  if (am && shTopTokens(am[2]).length <= 1) { // 순수 대입(VAR=val, VAR=$(...), VAR="a b") — 뒤에 명령 없음
+    M.vars = M.vars || {}; M.vars[am[1]] = shStripQ(shExpandVars(shExpandSubst(am[2], 0)).trim()); return;
+  }
+  const line = shExpandVars(shExpandSubst(seg, 0));
+  const stages = shSplitTop(line, '|').map(s => s.trim());
+  if (stages.length === 1) { shDispatch(stages[0]); return; } // 파이프 없음 — 평소대로 DOM 출력
+  if (stages.some(s => !s)) { tprint('sh: 파이프 구문 오류(빈 단계)', 'e'); return; }
+  if (stages.length > SH_MAX_STAGES) { tprint(`sh: 파이프 단계가 너무 많아요(최대 ${SH_MAX_STAGES})`, 'e'); return; }
+  let lines = shRunCaptured(stages[0]);
+  if (M.pwMode || M.won || M.lost) { if (lines.length) tprint(lines.join('\n')); return; }
+  for (let k = 1; k < stages.length; k++) {
+    const ft = shTopTokens(stages[k]); const fname = (ft[0] || '').replace(/^\/(usr\/(local\/)?)?bin\//, '');
+    const res = shFilter(fname, ft.slice(1), lines);
+    if (res === null) { tprint(`sh: ${fname || stages[k]}: 파이프에서 지원하지 않는 필터예요(grep·head·tail·wc·cut·sort·uniq·tr·cat)`, 'e'); return; }
+    lines = res.slice(0, SH_MAX_LINES);
+  }
+  if (lines.length) tprint(lines.join('\n'));
+}
+// for VAR in 목록; do 본문; done
+function shRunFor(line) {
+  const m = line.match(/^for\s+([A-Za-z_]\w*)\s+in\s+([\s\S]+?)\s*;?\s*do\s+([\s\S]+?)\s*;?\s*done\s*$/i);
+  if (!m) return false;
+  const vn = m[1]; const items = shTopTokens(shExpandVars(shExpandSubst(m[2], 0))).map(shStripQ); const body = m[3].trim();
+  M.vars = M.vars || {};
+  const n = Math.min(items.length, SH_MAX_LOOP);
+  if (items.length > SH_MAX_LOOP) tprint(`sh: 반복이 많아 ${SH_MAX_LOOP}회로 제한했어요`, 'e');
+  for (let k = 0; k < n; k++) {
+    if (M.pwMode || M.won || M.lost) break;
+    M.vars[vn] = items[k];
+    shSplitTop(body, ';').map(s => s.trim()).filter(Boolean).forEach(seg => { if (!(M.pwMode || M.won || M.lost)) shRunSegment(seg); });
+  }
+  return true;
+}
+function shRun(line) {
+  const t = line.trim();
+  if (/^for\s+[A-Za-z_]\w*\s+in\s+/i.test(t)) { if (shRunFor(t)) return; }
+  shRunSegment(t);
+}
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
   const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += promptHtml() + ' ' + colorize(esc(cmd)) + '\n';
-  if (M.phase === 'ext') execExt(cmd); else exec(cmd); const o = byId('tout'); o.scrollTop = o.scrollHeight;
+  try { shRun(cmd); } catch (e) { _tcap = null; tprint('sh: ' + ((e && e.message) || '구문 오류'), 'e'); }
+  const o = byId('tout'); o.scrollTop = o.scrollHeight;
   saveRun();
   const title = M.def.title;   // 결과가 다 찍힌 뒤 한 장(일부 명령은 출력이 조금 늦게 붙는다)
   setTimeout(() => { if (M && renderer) SSKit.hl.capture(() => { renderer.render(scene, camera); return byId('stage'); }, (g, w, h) => drawCardOverlay(g, w, h, title)); }, 450);
@@ -2958,7 +3088,7 @@ function execExt(cmd) {
   const [c0, ...rest] = cmd.split(/\s+/); const arg = rest.join(' '), c = c0.toLowerCase();
   if (rest.includes('--help') || (rest.length === 1 && rest[0] === '-h')) { const h = CMD_HELP[c]; if (h) { out(h, 'g'); return; } }
   addNoise(c, arg); // 소음 기반 탐지: 수상한 행위일수록 추적 시계가 빨리 흐른다
-  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n브라우저: firefox [URL] · browser  (사이트 둘러보기 + 소스 보기로 단서 찾기)\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프록시  : burpsuite · intercept on/off · cookie show/set · forward  (HTTP 프록시 쿠키 변조)\n스니핑  : tcpdump · tshark · wireshark  (수동 패킷 캡처·분석)\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
+  if (c === 'help') out('정찰    : nmap · masscan · ping · traceroute · whois · dig · hping3 · netdiscover\n열거    : rusers · rpcinfo · enum4linux · showmount · snmpwalk · snmp-check · onesixtyone · ewok · finger · rwho · nbtscan · smtp-user-enum\n브라우저: firefox [URL] · browser  (사이트 둘러보기 + 소스 보기로 단서 찾기)\n웹      : curl · wget · dirb · gobuster · nikto · whatweb · wpscan · sqlmap\n암호    : sslscan · hydra · john · hashcat\n침투    : ssh · ftp · nc · telnet · smbclient · rsh · rlogin · rexec · rshx · crackmapexec\nSMTP    : telnet <대상> 25 → VRFY <사용자>  (SMTP 사용자 열거)\nDB      : mongo · mongosh  (NoSQL 무인증 접속)\nX11     : xwd · xdotool · xev · xspy · convert · feh  (nmap --script=x11-access로 탐지)\n프록시  : burpsuite · intercept on/off · cookie show/set · forward  (HTTP 프록시 쿠키 변조)\n스니핑  : tcpdump · tshark · wireshark  (수동 패킷 캡처·분석)\n프레임워크: msfconsole\n조사    : searchsploit · cat · ls · pwd · whoami · id\n기타    : history · clear · uname · ifconfig · echo · export · apt\n셸      : 파이프 「cmd | grep/head/tail/wc/cut/sort/uniq/tr」 · 변수 「IP=$(명령)」→ $IP · 반복 「for p in 1 2 3; do curl $p; done」\n\n목표: ubuntu-arena 서버를 정찰하고, 취약한 계정을 찾아 SSH로 침투하세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'whoami') out('kali');
   else if (c === 'id') out('uid=1000(kali) gid=1000(kali) groups=1000(kali),27(sudo)');
@@ -4166,7 +4296,7 @@ function exec(cmd) {
     if (mcl.includes('select')) { out('+-------+\n| 1     |\n+-------+', 'g'); return; }
     out('ERROR 1064 (42000): You have an error in your SQL syntax', 'e'); return;
   }
-  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> [-perm -4000]\n내 정보 : whoami · id · groups · history · clear\n시스템  : ps aux · env · uname -a · hostname · df -h · mount · last · w\n파일    : stat <file> · file <file> · strings <file> · base64 <file> · getfacl <file>\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n스케줄  : crontab -l\n컨테이너: docker ps · docker run -v /host:/mnt alpine cat /mnt/<file>\nDB      : mysql -u <user> -p<비밀번호>  (MySQL 접속)\n스캐너  : linpeas · linenum\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
+  if (c === 'help') out('둘러보기: ls [-la] · cd <dir> · pwd · cat <file> · grep <글자> <file> · find <dir> [-perm -4000]\n내 정보 : whoami · id · groups · history · clear\n시스템  : ps aux · env · uname -a · hostname · df -h · mount · last · w\n파일    : stat <file> · file <file> · strings <file> · base64 <file> · getfacl <file>\n만들기  : touch <file> · mkdir <dir> · echo 글 > <file> · rm [-r] <내가 만든 것>\n권한    : su <user> · sudo -l · sudo <명령> · exit\n스케줄  : crontab -l\n컨테이너: docker ps · docker run -v /host:/mnt alpine cat /mnt/<file>\nDB      : mysql -u <user> -p<비밀번호>  (MySQL 접속)\n스캐너  : linpeas · linenum\n셸      : 파이프 「cat /etc/passwd | grep -v nologin | cut -d: -f1」 · 변수 「U=$(whoami)」→ $U · 반복 「for u in root deploy; do id $u; done」\n편의    : Tab 자동완성 · ↑↓ 지난 명령 · Ctrl+L 지우기\n목표: 관리자 자격증명을 찾아 권한을 올리고 /root/flag.txt(보석)를 여세요.', 'g');
   else if (c === 'clear') byId('tout').innerHTML = '';
   else if (c === 'pwd') out(M.pwd);
   else if (c === 'whoami') out(M.user);
