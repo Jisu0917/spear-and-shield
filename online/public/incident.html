@@ -3,7 +3,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>사건 조사실 · 창과 방패</title>
 <meta name="description" content="창과 방패 — 가상 ubuntu-arena에서 창은 보석까지의 길을 찾고, 방패는 관제탑에서 실시간으로 막는 3D 작전실.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -75,7 +75,8 @@
   <span class="rz tl" title="끌어서 크기 조절 · 두 번 누르면 기본 크기" aria-hidden="true"></span><span class="rz br" title="끌어서 크기 조절 · 두 번 누르면 기본 크기" aria-hidden="true"></span>
   <pre id="tout"></pre>
   <div class="chips" id="chips" aria-label="자주 쓰는 명령"></div>
-  <form id="tform"><div class="prompt-top" id="tpromptTop"></div><div class="prompt-row"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="명령 입력"></div></form>
+  <div class="mkeys" id="mkeys" aria-label="모바일 입력 보조 키" hidden></div>
+  <form id="tform"><div class="prompt-top" id="tpromptTop"></div><div class="prompt-row"><span class="prompt" id="tprompt"></span><input id="tin" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="send" aria-label="명령 입력"></div></form>
 </section>
 
 <!-- 네트워크 맵 -->
