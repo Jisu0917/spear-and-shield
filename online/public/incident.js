@@ -6057,15 +6057,20 @@ function funnelRestart(kind) { try { funnelAdd({ ev: 'restart', kind: kind || 'r
 // 'abandoned' 플래그로 중복 방지, 정상 종료(resolved/won/lost)는 제외 → 완료 후 이탈은 세지 않음.
 function funnelAbandon() { try { if (!M || !M._funnel || M._funnel.resolved || M._funnel.abandoned || M.won || M.lost) return; M._funnel.abandoned = true; funnelAdd({ ev: 'abandon', id: M._funnel.id, mode: missionMode(M.def), side: M.def.side, diff: M.diff && M.diff.key, note: '중도 이탈(미완)' }); } catch (e) {} }
 function funnelSummary(list) {
-  const s = { enters: 0, firstTimes: [], results: 0, wins: 0, loses: 0, quits: 0, abandons: 0, restarts: 0 };
+  const s = { enters: 0, firstTimes: [], results: 0, wins: 0, loses: 0, quits: 0, abandons: 0, netAbandons: 0, restarts: 0 };
+  // 중도 이탈을 '미완료 드롭아웃'으로 정직하게 집계하기 위해 시도(id)별로 결과/이탈 발생을 추적한다.
+  // 탭 전환 등으로 중간에 숨겨졌다가 돌아와 완료한 시도는 drop-out이 아니므로 netAbandons에서 제외한다.
+  const resolvedIds = new Set(), abandonedIds = new Set();
   (list || []).forEach(e => {
     if (!e || !e.ev) return;
     if (e.ev === 'enter') s.enters++;
     else if (e.ev === 'first_action') { if (Number.isFinite(e.timeToFirstMs)) s.firstTimes.push(e.timeToFirstMs); }
-    else if (e.ev === 'result') { s.results++; if (e.result === 'win') s.wins++; else if (e.result === 'lose') s.loses++; else if (e.result === 'quit') s.quits++; }
-    else if (e.ev === 'abandon') s.abandons++;
+    else if (e.ev === 'result') { s.results++; if (e.id != null) resolvedIds.add(e.id); if (e.result === 'win') s.wins++; else if (e.result === 'lose') s.loses++; else if (e.result === 'quit') s.quits++; }
+    else if (e.ev === 'abandon') { s.abandons++; if (e.id != null) abandonedIds.add(e.id); }
     else if (e.ev === 'restart') s.restarts++;
   });
+  // 순수 드롭아웃 = 이탈했고 끝내 어떤 결과도 남기지 않은 시도. (완료 후 이탈, 재방문 완료는 제외)
+  abandonedIds.forEach(id => { if (!resolvedIds.has(id)) s.netAbandons++; });
   const ft = s.firstTimes.slice().sort((a, b) => a - b);
   s.firstMedianMs = ft.length ? (ft.length % 2 ? ft[(ft.length - 1) / 2] : Math.round((ft[ft.length / 2 - 1] + ft[ft.length / 2]) / 2)) : null;
   s.firstAvgMs = ft.length ? Math.round(ft.reduce((a, b) => a + b, 0) / ft.length) : null;
@@ -6081,7 +6086,7 @@ function funnelSummaryHtml() {
   const s = funnelSummary(funnelRead());
   if (!s.enters && !s.results) return '';
   const sec = ms => ms == null ? '—' : (ms / 1000).toFixed(1) + 's';
-  return `<div class="funnel-sum"><b>🔎 참여 깔때기 (로컬 전용)</b><span>진입 ${s.enters} · 첫 선택까지 중앙값 ${sec(s.firstMedianMs)}(평균 ${sec(s.firstAvgMs)}) · 완료 ${s.results}(승 ${s.wins}/패 ${s.loses}/중단 ${s.quits}) · 중도 이탈 ${s.abandons} · 자발적 재시작 ${s.restarts}</span></div>`;
+  return `<div class="funnel-sum"><b>🔎 참여 깔때기 (로컬 전용)</b><span>진입 ${s.enters} · 첫 선택까지 중앙값 ${sec(s.firstMedianMs)}(평균 ${sec(s.firstAvgMs)}) · 완료 ${s.results}(승 ${s.wins}/패 ${s.loses}/중단 ${s.quits}) · 미완 이탈 ${s.netAbandons}${s.abandons > s.netAbandons ? ` (중간 이탈 ${s.abandons}회 중 복귀 완료 ${s.abandons - s.netAbandons})` : ''} · 자발적 재시작 ${s.restarts}</span></div>`;
 }
 function logRun(result) {
   funnelResult(result);
