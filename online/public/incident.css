@@ -388,6 +388,16 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .gk-defs li::marker{color:var(--muted)}
 .gk-codex{grid-column:1/-1;padding:8px 10px;border-radius:6px;background:rgba(242,179,61,.08);border:1px solid rgba(242,179,61,.2);font-size:12px;line-height:1.5;color:var(--ink)}
 .gk-codex b{color:var(--honey)}
+/* 배우고→응용: 교수님 시연 패널 */
+.teachpanel{max-width:560px}
+.teach-tag{font-size:11px;font-weight:700;color:#0b0f14;background:var(--honey);border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:middle}
+.teach-demo{background:#0a0f16;border:1px solid #223;border-left:3px solid var(--ok);border-radius:8px;padding:11px 13px;margin:12px 0;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:#cfe3d6;white-space:pre-wrap;word-break:break-word}
+.teach-demo .teach-h{font-family:var(--sans,inherit);font-weight:700;color:var(--ok);margin-bottom:6px;font-size:12.5px}
+.teach-line{color:#cfe3d6}
+.teach-principle{font-size:13px;line-height:1.55;color:var(--ink);margin:8px 0}
+.teach-principle b{color:var(--ok)}
+.teach-apply{background:rgba(242,179,61,.08);border:1px solid rgba(242,179,61,.25);border-radius:8px;padding:10px 13px;margin:10px 0 2px;font-size:13px;line-height:1.6;color:var(--ink)}
+.teach-apply b{color:var(--honey)}
 /* 전략서 미션 중 호출: 명령 구문을 탭해서 터미널로 */
 .gk-tip{font-weight:400;font-size:10.5px;color:var(--honey);background:rgba(242,179,61,.12);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:middle}
 .gk-ins{font-family:var(--mono);font-size:12px;color:var(--ok);background:rgba(111,212,154,.1);border:1px solid rgba(111,212,154,.35);border-radius:7px;padding:3px 9px;margin:1px 0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
