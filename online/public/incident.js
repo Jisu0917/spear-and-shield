@@ -1240,18 +1240,43 @@ function genCase(seed, opt) {
   }[flawK];
   const codexes = [SPOT_TECH[spotK] || 'cred', flaw.codex].filter((v, i, a) => a.indexOf(v) === i);
   const ext = cfg ? null : genExtPhase(c);
-  const pivotData = ext && c.pivot && flawK !== 'solaris' ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw,
+  // ── 다중 호스트 측면이동: 어려움에서 2번째 내부 홉(crown-jewel) 추가 ──
+  // 일반: arena → int호스트1(여기 flag). 어려움: arena → int호스트1(중간 경유) → crown-jewel 호스트(여기 flag), SSH 키 수집으로 피벗.
+  const _hopHard = ((typeof G !== 'undefined' && G.diff) || 'normal') === 'hard';
+  const _drng = seedRng('deep:' + seed);
+  const deepHop = (ext && c.pivot && flawK !== 'solaris' && _hopHard) ? {
+    host: 'core-' + th.dir, ip: '10.66.20.' + (1 + Math.floor(_drng() * 240)), user: foot.u,
+    decoyHost: 'bak-' + th.dir, decoyIp: '10.66.20.' + (241 + Math.floor(_drng() * 12)),
+    keyPath: `/home/${foot.u}/.ssh/id_rsa`,
+    keyBlob: '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAA' + Array.from({ length: 3 }, () => Math.random().toString(36).slice(2)).join('') + '\n-----END OPENSSH PRIVATE KEY-----',
+  } : null;
+  const pivotData = ext && c.pivot && flawK !== 'solaris' ? { host: c.pivotHost, ip: c.pivotIp, sshPw: c.pivotPw, deep: deepHop,
     arenaFsExtra: () => ({
       home: D({ [foot.u]: { t: 'd', own: foot.u, children: { 'handover.txt': F(foot.u, 'all', `내부 서버 접속 정보\n호스트: ${c.pivotHost} (${c.pivotIp})\n계정: ${foot.u}\n비번: ${c.pivotPw}\n\n※ ubuntu-arena는 경유지입니다. 위 서버로 이동하세요.`) } } }),
       etc: D({ hostname: F('root', 'all', 'ubuntu-arena'), passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash`) }),
       tmp: D({}),
-    })
+    }),
+    // 어려움 전용: 중간 경유지(int호스트1)의 파일시스템 — flag 없음, crown-jewel로 가는 SSH 키만.
+    midFsExtra: deepHop ? () => ({
+      home: D({ [foot.u]: { t: 'd', own: foot.u, children: {
+        '.ssh': D({ id_rsa: F(foot.u, [foot.u], deepHop.keyBlob), 'known_hosts': F(foot.u, [foot.u], `${deepHop.host} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5`) }),
+        'README.txt': F(foot.u, 'all', `이 서버(${c.pivotHost})도 경유지입니다.\n핵심 데이터(crown jewel)는 ${deepHop.host} (${deepHop.ip}) 에 있어요.\n그 서버는 비밀번호 로그인이 막혀 있고 SSH 키 인증만 허용합니다.\n→ ssh -i ~/.ssh/id_rsa ${foot.u}@${deepHop.host}\n\n※ 백업 호스트 ${deepHop.decoyHost} 는 셸이 비활성(막다른 길).`),
+        '.bash_history': F(foot.u, [foot.u], `ls -la\ncat README.txt\nssh -i ~/.ssh/id_rsa ${foot.u}@${deepHop.host}`),
+      } } }),
+      etc: D({ hostname: F('root', 'all', c.pivotHost), passwd: F('root', 'all', `root:x:0:0:root:/root:/bin/bash\n${foot.u}:x:1000:1000::/home/${foot.u}:/bin/bash`) }),
+      tmp: D({}),
+    }) : null,
   } : null;
   const extHints = ext ? ext.hints : {};
   const suHints = spotK === 'keyfile'
     ? [{ d: `🔎 SSH 개인키를 찾았어요! 비밀번호 대신 이 키로 ${tgt.u} 계정에 직접 로그인할 수 있어요. ssh -i 옵션으로 키 파일을 지정해 접속해 보세요.` }, { d: `ssh -i /home/${tgt.u}/.ssh/id_rsa ${tgt.u}@localhost 로 접속해요. 개인키 권한이 느슨해서 아무나 쓸 수 있어요!` }, { d: `이 명령으로 ${tgt.u} 계정에 SSH 접속해요.`, cmd: `ssh -i /home/${tgt.u}/.ssh/id_rsa ${tgt.u}@localhost` }]
     : [{ d: '🔎 비번을 찾았어요. 이제 뭘 할까요? root는 비번을 모르니 바로 못 가요 — 이 비번이 어느 계정 것인지 생각하고, 그 계정으로 "갈아타기"를 해보세요.' }, { d: `그 비번의 주인은 ${tgt.u} 계정이에요. su ${tgt.u} 를 치면 비밀번호를 물어봐요 — 찾은 비번을 넣어요.` }, { d: `이 명령으로 계정을 바꿔요. (물어보면 비번: ${pw})`, cmd: `su ${tgt.u}` }];
-  const pivotHints = pivotData ? [{ d: '🔎 ubuntu-arena에 접속했어요! 하지만 여기는 경유지예요. 홈 디렉터리에 내부 서버 접속 정보가 없는지 살펴보세요.' }, { d: `${home}/handover.txt 에 내부 서버(${c.pivotHost}) SSH 접속 정보가 적혀 있어요.` }, { d: `이 명령으로 내부 서버에 접속하세요.`, cmd: `ssh ${foot.u}@${c.pivotHost}` }] : null;
+  const pivotHints = pivotData ? [{ d: '🔎 ubuntu-arena에 접속했어요! 하지만 여기는 경유지예요. 홈 디렉터리에 내부 서버 접속 정보가 없는지 살펴보세요.' }, { d: `${home}/handover.txt 에 내부 서버(${c.pivotHost}) SSH 접속 정보가 적혀 있어요.` }, { d: `이 명령으로 내부 서버에 접속하세요.`, cmd: `ssh ${foot.u}@${c.pivotHost}` },
+    ...(deepHop ? [
+      { d: `${c.pivotHost} 도 경유지예요! 핵심 데이터는 더 깊은 서버(${deepHop.host})에 있어요. 홈을 뒤져 보세요 — ls -la 로 .ssh 폴더나 메모(README.txt)를 찾으세요.` },
+      { d: `${deepHop.host} 는 비밀번호가 막혀 있고 SSH 키 인증만 허용해요. cat ~/.ssh/id_rsa 로 개인키를 확인하고, ssh -i 로 그 키를 써서 접속하세요. (${deepHop.decoyHost} 는 막다른 길)` },
+      { d: `이 명령으로 crown-jewel 서버에 접속하세요.`, cmd: `ssh -i /home/${foot.u}/.ssh/id_rsa ${foot.u}@${deepHop.host}` },
+    ] : [])] : null;
   const allHints = ext
     ? (flawK === 'solaris' ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: flaw2 }
       : pivotData ? { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: pivotHints, 4: spot0, 5: suHints, 6: flaw2 } : { 0: extHints[0], 1: extHints[1], 2: extHints[2], 3: spot0, 4: suHints, 5: flaw2 })
@@ -1782,13 +1807,20 @@ function buildNet(m) {
   if (pv) {
     const pvH = pd ? pd.host : (pi ? pi.host : 'int-srv');
     const pvIp = pd ? pd.ip : (pi ? pi.ip : '10.66.10.?');
-    nodes.push({ id: 'pivot', lbl: pvH, ic: '🗄️', ip: pvIp, x: 500, y: 100, dsc: blue ? 1 : 3, cmp: blue ? 2 : 4, own: 99 });
+    const deep = !blue && pd && pd.deep;
+    nodes.push({ id: 'pivot', lbl: pvH, ic: '🗄️', ip: pvIp, x: 500, y: 100, dsc: blue ? 1 : 3, cmp: blue ? 2 : 4, own: deep ? -1 : 99 });
     edges.push({ from: 'arena', to: 'pivot' });
+    if (deep) { // 어려움: crown-jewel 호스트(측면이동 2) + 미끼 백업 호스트
+      nodes.push({ id: 'deep', lbl: pd.deep.host, ic: '💎', ip: pd.deep.ip, x: 640, y: 70, dsc: 3, cmp: 4, own: 99 });
+      nodes.push({ id: 'decoy', lbl: pd.deep.decoyHost, ic: '🗃️', ip: pd.deep.decoyIp, x: 640, y: 150, dsc: 3, cmp: -1, own: -1 });
+      edges.push({ from: 'pivot', to: 'deep' });
+      edges.push({ from: 'pivot', to: 'decoy' });
+    }
   }
   return { nodes, edges };
 }
 function renderNet(net) {
-  const svg = byId('netsvg'), W = net.nodes.length > 3 ? 600 : 460;
+  const svg = byId('netsvg'), W = net.nodes.length > 4 ? 760 : net.nodes.length > 3 ? 600 : 460;
   svg.setAttribute('viewBox', `0 0 ${W} 200`);
   let html = '';
   net.edges.forEach(e => {
@@ -1831,6 +1863,23 @@ function updateNet() {
 }
 function enterPivot() {
   const m = M.def, pd = m.pivotData;
+  if (pd.deep) { // 어려움: int호스트1은 중간 경유지 — flag·privesc 없음, 더 깊은 서버로 가는 SSH 키만
+    M.hostname = pd.host; M.onArena = false; M.midChain = true;
+    M.fs = { t: 'd', own: 'root', children: baseFS(pd.midFsExtra()) };
+    M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
+    M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
+    CMDS = CMDS_INT;
+    byId('chips').innerHTML = [...CHIPS_INT, `ssh -i ~/.ssh/id_rsa ${pd.deep.user}@${pd.deep.host}`].map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+    byId('winFiles').querySelector('header span').textContent = '📁 파일 · ' + pd.host;
+    byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ' + pd.host;
+    byId('tout').innerHTML += line(`\n접속 성공! ${m.start.user}@${pd.host} 에 들어왔어요.`, 'g');
+    byId('tout').innerHTML += line(`${pd.host} 도 경유지예요. 핵심 데이터는 더 깊은 서버(${pd.deep.host})에 있어요 — 거기로 갈 자격증명(SSH 키 등)을 찾으세요. help 로 명령 확인.`, 'g');
+    setPrompt(); renderFiles(M.pwd);
+    if (innerWidth > 760) openWin('winFiles');
+    toast('🔓 내부 경유 서버 접속! 더 깊은 서버로 가는 자격증명을 찾으세요');
+    updateNet(); // 내부 이동 목표는 crown-jewel 호스트 도달 시(enterDeep)에 완료
+    return;
+  }
   M.hostname = pd.host; M.onArena = false;
   M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
   M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
@@ -1845,6 +1894,25 @@ function enterPivot() {
   setPrompt(); renderFiles(M.pwd);
   if (innerWidth > 760) openWin('winFiles');
   toast('🔓 내부 서버 접속! 이제 root까지의 길을 찾으세요');
+  redGoal(3); updateNet();
+}
+function enterDeep() { // 어려움: int호스트1 → crown-jewel 호스트(여기 privesc + flag)
+  const m = M.def, pd = m.pivotData, dp = pd.deep;
+  M.hostname = dp.host; M.onArena = false; M.midChain = false;
+  M.fs = { t: 'd', own: 'root', children: baseFS(m.fsExtra()) };
+  M.decoys = new Set((m.sol && m.sol.decoyPws) || []);
+  if (m.random && !m.challenge && !M.diff.guide && m.sol && m.sol.dpw) M.decoys.add(m.sol.dpw);
+  M.user = m.start.user; M.pwd = m.start.pwd; M.ustack = [];
+  M.mysqlPw = (m.sol && m.sol.mysqlPw) || null; M.mysqlMode = false; M.udfLoaded = false;
+  CMDS = CMDS_INT;
+  byId('chips').innerHTML = CHIPS_INT.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
+  byId('winFiles').querySelector('header span').textContent = '📁 파일 · ' + dp.host;
+  byId('winTerm').querySelector('header span').textContent = '💻 터미널 · ' + dp.host;
+  byId('tout').innerHTML += line(`\n키 인증 성공! ${m.start.user}@${dp.host} (crown-jewel) 에 들어왔어요.`, 'g');
+  byId('tout').innerHTML += line(`${dp.host} 핵심 데이터 서버. root가 되어 /root/flag.txt 를 cat 하세요.`, 'g');
+  setPrompt(); renderFiles(M.pwd);
+  if (innerWidth > 760) openWin('winFiles');
+  toast('🔓 crown-jewel 서버 접속! 이제 root까지의 길을 찾으세요');
   redGoal(3); updateNet();
 }
 function enterInternal(m) {
@@ -1873,7 +1941,7 @@ function startRed(m) {
   M.hist = []; M.hi = 0; M.won = false; M.lost = false;
   M.trace = 0; M.goal = 0; M.cmds = 0; M.rate = ([.28, .37][m.lvl - 1] || .37) * M.diff.traceK;
   M.noise = 0; M.detected = false; M.quietTicks = 0; M.errs = 0; // 소음 기반 탐지 시계
-  M.pivot = !!m.pivotData;
+  M.pivot = !!m.pivotData; M.midChain = false;
   byId('openSoc').hidden = true; byId('openTerm').hidden = false;
   if (m.extPhase) {
     M.net = buildNet(m); byId('openNet').hidden = false; renderNet(M.net); updateNet();
@@ -3891,7 +3959,7 @@ function exec(cmd) {
   else if (c === 'echo') { const tk = cmd.slice(4).replace(/(>>?)/g, ' $1 ').trim().split(/\s+/).filter(Boolean); const gi = tk.findIndex(x => x === '>' || x === '>>'); const txt = (gi < 0 ? tk : tk.slice(0, gi)).join(' ').replace(/^["']|["']$/g, ''); if (gi < 0) out(txt); else writeFile(tk[gi + 1], txt, tk[gi] === '>>'); }
   else if (c === 'rm') { const a = rest.filter(x => !x.startsWith('-')).join(' '), rec = rest.some(x => /^-.*r/i.test(x)); if (!a) return out('rm: 지울 것을 적어주세요', 'e'); const p = abspath(a), [dp, nm] = parentOf(p), dn = resolve(dp), n = resolve(p); if (!n || !dn) out(`rm: ${a}: 그런 파일이 없습니다`, 'e'); else if (!n.mine) out(`rm: ${a}: 훈련 보호 — 원래 있던 파일은 지울 수 없어요`, 'w'); else if (n.t === 'd' && !rec) out(`rm: ${a}: 디렉터리입니다 (rm -r 로 지워요)`, 'e'); else { delete dn.children[nm]; if (M.pwd === p || M.pwd.startsWith(p + '/')) { M.pwd = dp; setPrompt(); } refreshFiles(); } }
   else if (c === 'exit') { if (M.ustack.length) { M.user = M.ustack.pop(); setPrompt(); refreshFiles(); out(`${M.user} 계정으로 돌아왔어요.`, 'g'); } else out('exit: 훈련 셸은 닫히지 않아요. 나가려면 왼쪽의 임무 포기.', 'w'); }
-  else if (c === 'su') { if (M.onArena) { out('su: 경유 서버에서는 su가 필요 없어요. 내부 서버로 이동할 단서를 찾으세요.', 'w'); return; } const u = arg.trim() || 'root'; const def = M.def.users[u];
+  else if (c === 'su') { if (M.onArena || M.midChain) { out(M.midChain ? 'su: 여기도 경유지예요. 먼저 더 깊은 서버(crown-jewel)로 이동하세요.' : 'su: 경유 서버에서는 su가 필요 없어요. 내부 서버로 이동할 단서를 찾으세요.', 'w'); return; } const u = arg.trim() || 'root'; const def = M.def.users[u];
     if (u === 'root') { out('su: root의 비밀번호를 몰라서 root로 바로는 못 들어가요.\n→ 아무 데나 흘린 "일반 계정"의 비번을 먼저 찾고, 그 계정으로 su 한 뒤, 그 계정의 sudo 권한으로 올라가세요. (막히면 💡힌트)', 'w'); return; }
     if (!def || !def.pw) { out(`su: 사용자 ${u} 는 비밀번호가 없거나 존재하지 않습니다`, 'e'); return; } askPw(`[su ${u}] 비밀번호: `, pw => {
       if (pw === def.pw && def.trap) { M.trapped = true; out('🍯 미끼(허니팟) 계정이에요! 이 계정은 방패가 감시 중 — 접속하자마자 경보가 울렸어요. 추적도가 크게 올랐어요.\n→ 진짜 단서는 "임시로 넘겨받은" 계정이에요. 파일의 주인·용도를 다시 보세요.', 'e'); noise(24); return; }
@@ -3899,7 +3967,7 @@ function exec(cmd) {
       if (M.decoys && M.decoys.has(pw)) { M.trapped = true; out('🍯 미끼에 걸렸어요! 방패가 심어 둔 가짜 비번이에요 — 쓰는 순간 경보가 울리고 추적도가 크게 올랐어요.\n→ 찾은 비번이 진짜인지(파일의 주인·위치·용도) 늘 의심하세요.', 'e'); noise(22); return; }
       out('su: 인증 실패', 'e'); noise(7); }); }
   else if (c === 'sudo') {
-    if (M.onArena) { out('sudo: 경유 서버에서는 필요 없어요. 먼저 내부 서버로 이동하세요.', 'w'); return; }
+    if (M.onArena || M.midChain) { out(M.midChain ? 'sudo: 여기도 경유지예요. 먼저 더 깊은 서버(crown-jewel)로 이동하세요.' : 'sudo: 경유 서버에서는 필요 없어요. 먼저 내부 서버로 이동하세요.', 'w'); return; }
     if (rest[0] === '-l') { const def = M.def.users[M.user] || {}; const rules = def.sudo || []; out(rules.length ? `사용자 ${M.user} 는 ubuntu-arena 에서 다음을 실행할 수 있습니다:\n` + rules.map(r => '  (root) ' + (r === 'ALL' ? 'NOPASSWD: ALL' : 'NOPASSWD: ' + r)).join('\n') : `사용자 ${M.user} 는 sudo 권한이 없습니다.`, rules.length ? 'w' : ''); return; }
     const def = M.def.users[M.user] || {}; const rules = def.sudo || []; const sub = rest.join(' ');
     if (!sub) return out('sudo: 사용법 — sudo -l 또는 sudo <명령>', 'e');
@@ -3933,7 +4001,29 @@ function exec(cmd) {
     if (!arg) return out('base64: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n || n.t !== 'f') out(`base64: ${arg}: 그런 파일이 없습니다`, 'e'); else if (!canRead(n)) { out('base64: 허가 거부', 'e'); noise(4); } else { try { out(btoa(n.content)); } catch (_) { out(btoa(unescape(encodeURIComponent(n.content)))); } onRead(p, n); }
   }
   else if (c === 'getfacl') { if (!arg) return out('getfacl: 파일을 적어주세요', 'e'); const p = abspath(arg), n = resolve(p); if (!n) out(`getfacl: ${arg}: 그런 파일이 없습니다`, 'e'); else { const o = n.own || 'root'; out(`# file: ${p}\n# owner: ${o}\n# group: ${o}\nuser::rw-\ngroup::r--\nother::${n.read === 'all' ? 'r--' : '---'}`); } }
-  else if (c === 'ssh') { if (!M.pivot || !M.def.pivotData) return out('ssh: 명령을 찾을 수 없습니다. help 를 보세요.', 'e'); const mt = arg.match(/^(\S+)@(\S+)/); if (!mt) return out('ssh: 사용법 — ssh <user>@<host>', 'e'); const su = mt[1], sh = mt[2], pd = M.def.pivotData; if (sh !== pd.host && sh !== pd.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e'); if (su !== M.def.start.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey,password)`, 'e'); askPw(`${su}@${sh}'s password: `, pw => { if (pw === pd.sshPw) { enterPivot(); } else { out('Permission denied, please try again.', 'e'); noise(5); } }); }
+  else if (c === 'ssh') {
+    if (!M.pivot || !M.def.pivotData) return out('ssh: 명령을 찾을 수 없습니다. help 를 보세요.', 'e');
+    const pd = M.def.pivotData, dp = pd.deep;
+    const mt = arg.match(/(\S+)@(\S+)/); if (!mt) return out('ssh: 사용법 — ssh [-i <키파일>] <user>@<host>', 'e');
+    const su = mt[1], sh = mt[2];
+    if (M.midChain && dp) { // 중간 경유지 → crown-jewel 호스트(키 인증만)
+      noise(4);
+      const im = arg.match(/-i\s+(\S+)/); let keyPath = im ? im[1] : null;
+      if (sh === dp.decoyHost || sh === dp.decoyIp) return out(`ssh: ${sh} — 연결은 되지만 셸이 없습니다(백업 전용 호스트). 막다른 길이에요.`, 'w');
+      if (sh !== dp.host && sh !== dp.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e');
+      if (su !== dp.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey)`, 'e');
+      if (!keyPath) return out(`${su}@${sh}: Permission denied (publickey).\n이 서버는 키 인증만 허용해요 — ssh -i <키파일> 로 접속하세요. (키는 홈의 .ssh 를 찾아보세요)`, 'e');
+      if (keyPath.startsWith('~')) keyPath = homeOf(M.user) + keyPath.slice(1);
+      const kn = resolve(abspath(keyPath));
+      if (!kn || kn.t !== 'f') return out(`ssh: ${im[1]}: 그런 파일이 없습니다 (identity file). 먼저 홈에서 SSH 개인키를 찾으세요.`, 'e');
+      if (!/PRIVATE KEY/.test(kn.content || '')) return out(`ssh: ${im[1]} 는 올바른 개인키가 아니에요.`, 'e');
+      enterDeep(); return;
+    }
+    // arena → 내부 호스트1 (비밀번호 인증)
+    if (sh !== pd.host && sh !== pd.ip) return out(`ssh: ${sh}에 연결할 수 없습니다 — Connection refused`, 'e');
+    if (su !== M.def.start.user) return out(`ssh: ${su}@${sh}: Permission denied (publickey,password)`, 'e');
+    askPw(`${su}@${sh}'s password: `, pw => { if (pw === pd.sshPw) { enterPivot(); } else { out('Permission denied, please try again.', 'e'); noise(5); } });
+  }
   else if (c === 'docker') { if (!M.def.users[M.user] || !M.def.users[M.user].docker) { out('docker: 허가 거부 — docker 그룹에 속해 있지 않습니다', 'e'); noise(3); } else if (rest[0] === 'ps') out('CONTAINER ID  IMAGE   COMMAND  STATUS\n(실행 중인 컨테이너 없음)'); else if (rest[0] === 'images') out('REPOSITORY  TAG     IMAGE ID      SIZE\nalpine      latest  a24bb4013296  5.57MB'); else if (rest[0] === 'run' && arg.includes('-v') && arg.includes('/root')) { const catM = arg.match(/cat\s+([^\s]+)/); if (catM) { const mp = arg.match(/-v\s+(\S+):(\S+)/); if (mp) { const hostPath = mp[1], contPath = mp[2], target = (catM[1] || '').replace(contPath, hostPath); const n = resolve(target); if (n && n.t === 'f') { out(n.content); onRead(target, n, true); } else out(`cat: ${catM[1]}: No such file or directory`, 'e'); } else out('docker: 잘못된 볼륨 마운트 형식', 'e'); } else out('docker: run 에 실행할 명령을 적어주세요', 'e'); } else out('docker: 사용법 — docker ps · docker images · docker run -v <호스트경로>:<컨테이너경로> <이미지> <명령>', 'e'); }
   else if (c === 'mysql') {
     if (!M.mysqlPw) return out('mysql: 명령을 찾을 수 없습니다. 이 서버에는 MySQL이 설치되어 있지 않아요.', 'e');
@@ -5201,7 +5291,9 @@ function resumeRed(log) {
   updateMeterLbl(); setMeter(M.trace); renderGoals(redGoals(), M.goal); setRings(goalN() - M.goal); ringTint(0xf2b33d); updateGuide();
   byId('tin').type = 'text'; byId('tin').value = '';
   CMDS = ext ? CMDS_EXT : CMDS_INT; byId('openFiles').hidden = ext; byId('openBrowser').hidden = !ext;
-  const chips = ext ? CHIPS_EXT : M.pivot && M.onArena ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT;
+  const chips = ext ? CHIPS_EXT
+    : M.midChain && m.pivotData && m.pivotData.deep ? [...CHIPS_INT, `ssh -i ~/.ssh/id_rsa ${m.pivotData.deep.user}@${m.pivotData.deep.host}`]
+    : M.pivot && M.onArena ? [...CHIPS_INT, `ssh ${m.start.user}@${m.pivotData.host}`] : CHIPS_INT;
   byId('chips').innerHTML = chips.map(c => `<button type="button" data-c="${c}">${c.trim()}${c.endsWith(' ') ? ' …' : ''}</button>`).join('');
   if (!ext && M.hostname && M.hostname !== 'ubuntu-arena') {
     byId('winFiles').querySelector('header span').textContent = '📁 파일 · ' + M.hostname;
