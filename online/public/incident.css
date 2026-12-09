@@ -664,6 +664,9 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .s2diffs{display:flex;gap:8px;flex-wrap:wrap}
 .s2diff{border:1.5px solid var(--line);background:var(--solid);border-radius:9px;padding:7px 12px;font-weight:700;font-size:13px;color:var(--ink)}
 .s2diff.on{border-color:var(--honey);background:rgba(242,179,61,.16);color:var(--honey)}
+.s2cases{display:flex;gap:8px;flex-wrap:wrap}
+.s2case{border:1.5px solid var(--line);background:var(--solid);border-radius:9px;padding:7px 12px;font-weight:700;font-size:13px;color:var(--ink)}
+.s2case.on{border-color:var(--honey);background:rgba(242,179,61,.16);color:var(--honey)}
 .s2note{font-size:11.5px;color:var(--muted);line-height:1.5;margin:8px 0 0}
 .s2grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:720px){.s2grid{grid-template-columns:1fr}}
 .s2brief{font-size:12.5px;line-height:1.55;color:var(--muted);border-left:3px solid var(--honey);padding:6px 10px;background:rgba(242,179,61,.06);border-radius:4px 9px 9px 4px;margin-bottom:9px}
