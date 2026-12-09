@@ -1843,6 +1843,7 @@ function beginMission() {
   missionChrome(m); SFX.go();
   SSKit.hl.reset({ keep: 12, w: 960, delay: 75 });   // 킬체인 슬라이드: 명령 결과가 나올 때마다 한 장
   if (m.side === 'red') startRed(m); else startBlue(m);
+  if (m.side === 'red') showTeach();
   funnelEnter();
   saveRun();
 }
@@ -1852,6 +1853,66 @@ function missionChrome(m) {
   byId('mhud').hidden = false; byId('dock').hidden = false; byId('pauseBtn').hidden = PVP.on; resetWins();
   // 전략서: 쉬움·보통에서만 미션 중 호출(어려움 '봐주지 않음' 유지). 창(red) 전용.
   byId('playbookBtn').hidden = !(m.side === 'red' && M && M.diff && M.diff.key !== 'hard' && !PVP.on);
+}
+// ── '배우고 → 응용' : 주입류 미션에서 기법을 먼저 시연하고, 그 원리를 실제 대상에 응용하게 한다. ──
+// 시연은 '중립 예시'(이 미션의 정답 명령·대상이 아님) — 벡터 식별·구문 적용은 플레이어 몫.
+const TEACH = {
+  sqli_login: {
+    tech: '로그인 SQL Injection',
+    demo: [
+      "취약 쿼리:  SELECT * FROM users WHERE id='$u' AND pw='$p'",
+      "입력  u = admin'--      (작은따옴표로 문자열 닫고 뒤를 주석 처리)",
+      "결과:  …WHERE id='admin'--' AND pw='…'",
+      "→ 비번(pw) 검사가 주석으로 사라져 admin 으로 로그인.",
+      "변형:  ' OR '1'='1'--     (항상 참 → 첫 사용자로 로그인)",
+    ],
+    principle: "따옴표로 문자열을 닫고, 항상 참 조건이나 주석(-- · #)으로 뒤쪽 검사를 무력화한다.",
+    apply: "눈에 띄는 로그인 폼은 이미 Prepared Statement로 패치된 '미끼'일 수 있어요. 같은 원리를 다른 입력(검색·?파라미터·숨은 폼)에서 찾아 응용하세요. 먼저 정찰(nmap·curl·페이지 소스)로 진짜 주입점을 찾고, 구문은 📖 전략서에서 꺼내 채우면 됩니다.",
+  },
+  nosql_noauth: {
+    tech: 'NoSQL 인증 우회',
+    demo: [
+      "MongoDB 등은 쿼리가 JSON/객체예요.",
+      "로그인 검사:  db.users.find({user:u, pw:p})",
+      '입력  pw = {"$ne": null}     ("null이 아닌 모든 것")',
+      "→ 비번이 '아무거나'가 돼 인증 우회. 무인증 포트면 바로 접속도 가능.",
+    ],
+    principle: "SQL의 따옴표 대신 쿼리 연산자($ne·$gt 등)를 주입해 조건을 무력화한다.",
+    apply: "SQLi에서 배운 '조건 무력화'를 NoSQL 연산자로 응용하는 거예요. 먼저 무인증 접속(포트·endpoint)이 되는지 정찰하고, 안 되면 연산자 주입으로 우회하세요. 구문은 📖 전략서 참고.",
+  },
+  sqli_union: {
+    tech: 'UNION SQL Injection',
+    demo: [
+      "취약 쿼리:  SELECT name,price FROM items WHERE q='$q'",
+      "입력  q = x' UNION SELECT username,password FROM users-- ",
+      "→ 원 결과에 users 테이블이 '합쳐져(UNION)' 같이 출력.",
+      "컬럼 수를 맞춰야 해요:  ORDER BY N 으로 컬럼 수부터 찾기.",
+    ],
+    principle: "원 쿼리 뒤에 UNION SELECT로 다른 테이블을 붙여, 화면에 보이는 자리로 데이터를 끌어온다.",
+    apply: "로그인 우회로 배운 '따옴표 닫기'를 검색·목록 파라미터에 응용하는 거예요. 컬럼 수를 맞추고 보이는 컬럼에 username·password를 실어 꺼내세요. 자동화는 sqlmap. 구문은 📖 전략서.",
+  },
+  blind_sqli: {
+    tech: 'Blind SQL Injection',
+    demo: [
+      "데이터가 화면에 안 보일 때: 참/거짓 '차이'로 한 글자씩 알아냄.",
+      "' AND 1=1-- -   → 정상 응답(참)",
+      "' AND 1=2-- -   → 빈/다른 응답(거짓)",
+      "ASCII(SUBSTRING((SELECT pw FROM users LIMIT 1),1,1))>77  을 참/거짓으로 이진탐색",
+    ],
+    principle: "출력이 없어도 응답 차이(참/거짓·시간지연)를 오라클 삼아 데이터를 한 글자씩 추출한다.",
+    apply: "로그인에서 배운 주입을 ?id= 같은 파라미터에 응용하되, 결과가 안 보이니 참/거짓 오라클을 먼저 세우세요. 손으로도, sqlmap으로 자동화도 돼요(대신 시끄러움). 구문은 📖 전략서.",
+  },
+};
+function showTeach() {
+  if (!M || M.def.side !== 'red' || !M.diff || M.diff.key === 'hard' || M.teachShown || PVP.on) return;
+  const t = TEACH[M.attackPath]; if (!t) return;
+  M.teachShown = true;
+  byId('teachTitle').innerHTML = '📙 배운 기법 — ' + esc(t.tech) + ' <span class="teach-tag">교수님 시연</span>';
+  byId('teachBody').innerHTML =
+    '<div class="teach-demo"><div class="teach-h">🧪 시연</div>' + t.demo.map(l => `<div class="teach-line">${esc(l)}</div>`).join('') + '</div>'
+    + '<div class="teach-principle"><b>원리</b> — ' + esc(t.principle) + '</div>'
+    + '<div class="teach-apply"><b>🎯 응용 과제</b><br>' + esc(t.apply) + '</div>';
+  byId('teachModal').hidden = false; SFX.blip();
 }
 byId('bGo').addEventListener('click', beginMission);
 byId('bBack').addEventListener('click', () => { byId('brief').hidden = true; openLobby(); });
@@ -7516,6 +7577,7 @@ byId('guideModal').querySelectorAll('.gtab').forEach(t => t.addEventListener('cl
   renderGuide(t.dataset.gt); SFX.blip();
 }));
 byId('guideX').addEventListener('click', () => { byId('guideModal').hidden = true; guideInsert = false; });
+byId('teachGo').addEventListener('click', () => { byId('teachModal').hidden = true; focusTin(); SFX.blip(); });
 
 /* ───────── 온라인 대전 (PvP) ───────── */
 const PVP = { on: false, ws: null, role: null, side: null, code: null, peer: false, seed: null, opGoal: 0, opStage: 0 };
