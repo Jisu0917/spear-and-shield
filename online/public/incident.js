@@ -2553,7 +2553,7 @@ const CMD_HELP = {
   'smtp-user-enum':'smtp-user-enum -M <방법> -U <사용자목록> -t <대상>\n  SMTP 사용자 열거\n  -M     방법 (VRFY|EXPN|RCPT)\n  -U     사용자 목록 파일\n  -t     대상 호스트\n  예: smtp-user-enum -M VRFY -U users.txt -t ubuntu-arena',
   whatweb:  'whatweb <URL>\n  웹 기술 스택 탐지\n  예: whatweb ubuntu-arena',
   wpscan:   'wpscan --url <URL>\n  WordPress 보안 스캐너\n  예: wpscan --url http://ubuntu-arena/',
-  sqlmap:   'sqlmap -u <URL> [--dbs] [--tables] [--dump]\n  SQL Injection 자동화 도구\n  --dbs      데이터베이스 목록\n  --tables   테이블 목록\n  --dump     데이터 추출\n  예: sqlmap -u "http://ubuntu-arena/search?q=1" --dbs',
+  sqlmap:   'sqlmap -u <URL> [--dbs] [--tables] [--dump] [--passwords]\n  SQL Injection 자동화 도구\n  --dbs        데이터베이스 목록\n  --tables     테이블 목록\n  --dump       데이터 추출\n  --passwords  DB 계정 해시 덤프 + 사전 공격 자동 크랙(가장 시끄러움)\n  예: sqlmap -u "http://ubuntu-arena/search?q=1" --passwords',
   john:     'john [--wordlist=<파일>] [--format=<형식>] <해시파일>\n  비밀번호 해시 크래커\n  예: john --wordlist=/usr/share/wordlists/rockyou.txt hash.txt',
   hashcat:  'hashcat -m <모드> -a <공격유형> <해시파일> <wordlist>\n  GPU 가속 비밀번호 크래커\n  -m 1800    sha512crypt\n  -a 0       사전 공격\n  예: hashcat -m 1800 -a 0 hash.txt /usr/share/wordlists/rockyou.txt',
   searchsploit:'searchsploit <키워드>\n  Exploit-DB 오프라인 검색\n  예: searchsploit apache 2.4',
@@ -2953,6 +2953,33 @@ function sqlDb() {
 }
 // 미션 수명 동안 유지되는 DB 핸들 — 스택 쿼리 쓰기(2차/저장형 주입)가 다음 요청에도 반영되도록
 function sqlDbLive() { if (!M._sqlDb) M._sqlDb = sqlDb(); return M._sqlDb; }
+// sqlmap --passwords: DB 서버 계정(mysql.user) 해시 + 사전 공격 결과(시뮬레이션). 시드로 결정적.
+// 약한 비번만 평문이 "크랙"되고(= 시드된 값 노출), 강한 계정(debian-sys-maint)은 미해독으로 남는다. 실제 크래킹 없음.
+function sqlmapDbAccounts(seed) {
+  const r = seedRng('sqlmapdb:' + String(seed || 'DB'));
+  const hex = n => { let s = ''; for (let i = 0; i < n; i++) s += '0123456789ABCDEF'[Math.floor(r() * 16)]; return s; };
+  const weak = ['sneaky', 'toor', 'root123', 'pony123', 'qwerty1', 'letmein', 'admin123', 'dragon'];
+  const rootPw = weak[Math.floor(r() * weak.length)];
+  return [
+    { user: 'admin', hash: '*' + hex(40), clear: 'admin' },            // 약함 → 크랙됨
+    { user: 'root', hash: '*' + hex(40), clear: rootPw },              // 약함 → 크랙됨
+    { user: 'debian-sys-maint', hash: '*' + hex(40), clear: null },    // 강함 → 미해독(현실적)
+  ];
+}
+// --passwords 출력 블록 문자열(배너 뒤에 붙임). host는 결과 로그 경로용.
+function sqlmapPwBlock(accts, host) {
+  const cracked = accts.filter(a => a.clear != null);
+  let s = '\n[INFO] the back-end DBMS is MySQL\nback-end DBMS: MySQL >= 5.0.12'
+    + '\n[INFO] fetching database users password hashes'
+    + "\n[INFO] writing hashes to a temporary file '/tmp/sqlmaphashes.txt'"
+    + "\n[INFO] using hash method 'mysql_passwd'"
+    + '\n[INFO] starting dictionary-based cracking (mysql_passwd)'
+    + '\n' + cracked.map(a => `[INFO] cracked password '${a.clear}' for user '${a.user}'`).join('\n')
+    + '\n\ndatabase management system users password hashes:\n'
+    + accts.map(a => `[*] ${a.user} [1]:\n    password hash: ${a.hash}` + (a.clear != null ? `\n    clear-text password: ${a.clear}` : '')).join('\n')
+    + `\n\n[*] fetched data logged to text files under '/root/.local/share/sqlmap/output/${host || 'ubuntu-arena'}'`;
+  return s;
+}
 function execExt(cmd) {
   if (/^[A-Z_]+=\S+\s/.test(cmd)) cmd = cmd.replace(/^[A-Z_]+=\S+\s+/, '');
   // 도메인(www.ubuntu-arena.com / ubuntu-arena.com)은 호스트 ubuntu-arena 로 해석(DNS)
@@ -3822,13 +3849,20 @@ function execExt(cmd) {
   }
   else if (c === 'sqlmap') {
     const um = arg.match(/-u\s+["']?(\S+?)["']?(?:\s|$)/), t = um ? um[1] : arg.replace(/--\S+/g, '').trim();
-    if (!t) return out('sqlmap: 사용법 — sqlmap -u <url> --dbs', 'e');
+    if (!t) return out('sqlmap: 사용법 — sqlmap -u <url> [--dbs|--tables|--dump|--passwords]', 'e');
     const banner = `        ___\n       __H__\n ___ ___[']_____ ___ ___  {1.7.12}\n|_ -| . [']     | .'| . |\n|___|_  [.]_|_|_|__,|  _|\n      |_|V...       |_|\n\n[*] starting at ${new Date().toTimeString().slice(0,8)}`;
     if (M.attackPath === 'blind_sqli' && M.blindSqliData && (t.includes('gallery') || t.includes('id='))) {
       const bsd = M.blindSqliData;
       const secret = ((bsd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
       // sqlmap 소음은 명령 디스패치에서 중앙 처리(addNoise, 가중치 12) — 여기서 중복 가산하지 않음
-      if (arg.includes('--dump') || arg.includes('-T') || arg.includes('-D')) {
+      if (arg.includes('--passwords')) {
+        const accts = sqlmapDbAccounts((M.def && M.def.seed) || bsd.dbName);
+        bumpNoise(8); // 사전 대입(dictionary)은 sqlmap 중 가장 시끄럽다
+        out(banner + sqlmapPwBlock(accts, M.targetIP || 'ubuntu-arena') + `\n\n[*] DB 계정 비밀번호가 시스템 계정에 재사용됐어요 → ${M.sshUser} / ${secret} 로 SSH 접속하세요.` + edu(`\n\n💡 sqlmap --passwords 는 DB 서버 계정(mysql.user) 해시를 통째로 덤프하고 사전 공격으로 자동 크랙해요.\n   편하지만 수백~수천 요청 + 사전 대입이라 가장 시끄러워요 — WAF/IDS·추적도에 바로 걸립니다.\n   대책: 강한 해시(bcrypt/argon2)·DB 계정 최소 권한·비번 재사용 금지·속도 제한.`), 'g');
+        M.blindSqliStage = 4; if (M.blindExtract) { M.blindExtract.done = true; M.blindExtract.full = secret; }
+        if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      }
+      else if (arg.includes('--dump') || arg.includes('-T') || arg.includes('-D')) {
         out(banner + `\n[INFO] testing connection to the target URL\n[INFO] testing 'AND boolean-based blind - WHERE or HAVING clause'\n[INFO] parameter 'id' is 'AND boolean-based blind' injectable\n[INFO] testing 'MySQL >= 5.0.12 time-based blind'\n[INFO] parameter 'id' is 'MySQL time-based blind' injectable\n[INFO] retrieved: ${secret}\nDatabase: ${bsd.dbName}\nTable: ${bsd.table}\n[${bsd.users.length} entries]\n${'─'.repeat(60)}\n| ${bsd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${bsd.users.map(u => '| ' + bsd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}\n[*] 자동 추출 완료 — ${M.sshUser} / ${secret}` + edu(`\n\n💡 sqlmap은 수백 건의 참/거짓·시간지연 요청을 자동으로 보내\n   한 글자씩(Blind) 추출해 줍니다. 빠르지만 요청량이 많아 탐지(추적도)에 취약해요.\n   수동 Blind 추출이 더 조용합니다. 대책: Prepared Statement, WAF, 속도 제한.`), 'g');
         M.blindSqliStage = 4; if (M.blindExtract) { M.blindExtract.done = true; M.blindExtract.full = secret; }
         if (!M.enumDone) { M.enumDone = true; redGoal(1); }
@@ -3839,7 +3873,14 @@ function execExt(cmd) {
     }
     else if (M.attackPath === 'sqli_union' && M.sqliData && (t.includes('/search') || t.includes('q='))) {
       const sd = M.sqliData;
-      if (arg.includes('--dump') || arg.includes('-D')) {
+      if (arg.includes('--passwords')) {
+        const secret = ((sd.users.find(u => u.username === M.sshUser) || {}).password) || M.sshPw;
+        const accts = sqlmapDbAccounts((M.def && M.def.seed) || sd.dbName);
+        bumpNoise(8); // 사전 대입(dictionary)은 sqlmap 중 가장 시끄럽다
+        out(banner + sqlmapPwBlock(accts, M.targetIP || 'ubuntu-arena') + `\n\n[*] DB 계정 비밀번호가 시스템 계정에 재사용됐어요 → ${M.sshUser} / ${secret} 로 SSH 접속하세요.` + edu(`\n\n💡 sqlmap --passwords 는 DB 서버 계정(mysql.user) 해시를 통째로 덤프하고 사전 공격으로 자동 크랙해요.\n   편하지만 수백~수천 요청 + 사전 대입이라 가장 시끄러워요 — WAF/IDS·추적도에 바로 걸립니다.\n   대책: 강한 해시(bcrypt/argon2)·DB 계정 최소 권한·비번 재사용 금지·속도 제한.`), 'g');
+        M.sqliDone = true; if (!M.enumDone) { M.enumDone = true; redGoal(1); }
+      }
+      else if (arg.includes('--dump') || arg.includes('-D')) {
         out(banner + `\n[INFO] fetching columns for table '${sd.table}' in database '${sd.dbName}'\n[INFO] fetching entries for table '${sd.table}' in database '${sd.dbName}'\nDatabase: ${sd.dbName}\nTable: ${sd.table}\n[${sd.cols.length} columns]\n${'─'.repeat(60)}\n| ${sd.cols.map(c2 => c2.padEnd(12)).join(' | ')} |\n${'─'.repeat(60)}\n${sd.users.map(u => '| ' + sd.cols.map(c2 => String(u[c2]).padEnd(12)).join(' | ') + ' |').join('\n')}\n${'─'.repeat(60)}` + edu(`\n\n💡 UNION SQL Injection + sqlmap:\n   sqlmap은 UNION SELECT의 컬럼 수를 자동으로 맞추고,\n   information_schema에서 테이블·컬럼 구조를 파악한 뒤 데이터를 추출해요.\n   대책: Prepared Statement, ORM, WAF, DB 계정 최소 권한.`), 'g');
         M.sqliDone = true;
         if (!M.enumDone) { M.enumDone = true; redGoal(1); }
