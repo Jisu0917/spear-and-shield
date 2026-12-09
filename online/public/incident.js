@@ -2710,6 +2710,9 @@ function sqlEvalSelect(node, ctx) {
     let table = node.from ? ctx.db.tables[node.from] : null;
     if (node.from && !table) { const e = sqlErr(node.from); e.noTable = node.from; throw e; }
     let base = table ? table.slice() : [{}];
+    // 에러 기반 함수(extractvalue/updatexml)는 MySQL에서 행 매칭 여부와 무관하게 항상 오류를 던진다.
+    // WHERE의 AND 단락 평가로 가려지지 않도록, 필터 전에 한 번 강제 평가해 누출 오류를 일으킨다.
+    if (node.where) sqlForceErrFns(node.where, base[0] || {}, ctx);
     if (node.where) base = base.filter(r => sqlTruthy(sqlEvalExpr(node.where, r, ctx)));
     if (node.orderBy != null) { const n = node.orderBy; if (n < 1 || n > node.cols.length) { const e = sqlErr('order'); e.badOrder = n; throw e; } }
     if (node.limit) base = base.slice(node.limit.off, node.limit.off + node.limit.cnt);
@@ -2736,6 +2739,14 @@ function sqlHasAgg(node) {
   if (node.l && sqlHasAgg(node.l)) return true; if (node.r && sqlHasAgg(node.r)) return true; if (node.e && sqlHasAgg(node.e)) return true;
   if (node.args && node.args.some(sqlHasAgg)) return true;
   return false;
+}
+// WHERE에 있는 에러 기반 함수(extractvalue/updatexml)를 찾아 한 번 평가 → 항상 오류를 던지게 한다(실제 MySQL과 동일).
+function sqlForceErrFns(node, row, ctx) {
+  if (!node || typeof node !== 'object') return;
+  if (node.kind === 'func' && (node.name === 'extractvalue' || node.name === 'updatexml')) { sqlEvalExpr(node, row, ctx); return; }
+  if (node.kind === 'case') { if (node.whens) node.whens.forEach(w => { sqlForceErrFns(w.c, row, ctx); sqlForceErrFns(w.v, row, ctx); }); sqlForceErrFns(node.els, row, ctx); return; }
+  sqlForceErrFns(node.l, row, ctx); sqlForceErrFns(node.r, row, ctx); sqlForceErrFns(node.e, row, ctx);
+  if (node.args) node.args.forEach(a => sqlForceErrFns(a, row, ctx));
 }
 // 스택 쿼리 DML: 인메모리 시뮬 테이블을 변경 (2차/저장형 주입용). 쓰기 횟수·행 수 상한.
 function sqlExecDml(node, ctx) {
@@ -5076,7 +5087,8 @@ function regoParsePolicy(src) {
     let j = i + m.index + m[0].length, depth = 1;      // j = 여는 '{' 바로 다음
     for (; j < clean.length && depth > 0; j++) { if (clean[j] === '{') depth++; else if (clean[j] === '}') depth--; }
     const body = regoSplitConds(clean.slice(i + m.index + m[0].length, j - 1));
-    if (name === 'allow') rules.push(body); else if (name !== 'default') helpers[name] = body;
+    // 같은 이름의 규칙을 여러 번 정의하면 OR(실제 Rego의 다중 정의 규칙) — 헬퍼도 정의 배열로 모은다.
+    if (name === 'allow') rules.push(body); else if (name !== 'default') (helpers[name] = helpers[name] || []).push(body);
     i = j;
   }
   if (/(^|\n)\s*allow\s*=\s*true\s*(?:#|$|\n)/i.test(clean)) rules.push([]); // 무조건 허용
@@ -5170,7 +5182,8 @@ function regoCond2(input, cond, pol, depth) {
   const m = cond.match(/^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
   if (!m) {
     const t = cond.trim().toLowerCase();
-    if (pol && pol.helpers && t in pol.helpers) return regoEvalBody(pol.helpers[t], input, pol, depth + 1);
+    // 헬퍼 규칙 참조 — 같은 이름의 여러 정의는 OR(어느 하나라도 참이면 참)
+    if (pol && pol.helpers && t in pol.helpers) return pol.helpers[t].some(b => regoEvalBody(b, input, pol, depth + 1));
     return regoValMulti(cond, input).some(v => v !== undefined && v !== null && v !== false && v !== '');
   }
   const avs = regoValMulti(m[1], input), op = m[2], bvs = regoValMulti(m[3], input);
