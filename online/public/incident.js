@@ -7660,10 +7660,74 @@ function genSessionCase(seed, role, diffKey) {
   return { type: 'session', id: 's2_session_' + seed, seed, role, diff: diffKey, w, key, files, db,
     sqlReveal: { session_log: 'E1', geo_log: 'E3' }, cfg: S2_CFG.session };
 }
+// ── 비정상 DNS 질의 '정상 텔레메트리 vs C2 비컨' 사건 ──
+const S2_DNS_HOST = 'ws-fin-07';
+function s2DnsWorld(seed) {
+  const r = seedRng('s2dns:' + seed), pick = a => a[Math.floor(r() * a.length)];
+  const truth = pick(['c2', 'benign', 'ambiguous']);
+  const missingLog = pick(['none', 'pcap', 'resolver']);
+  const host = pick(['ws-fin-07', 'ws-hr-03', 'ws-dev-11', 'laptop-sora', 'laptop-minho']);
+  const hostIp = '10.42.' + (1 + Math.floor(r() * 40)) + '.' + (10 + Math.floor(r() * 200));
+  const vendorDom = pick(['events.sentinel-edr.io', 'telemetry.corp-av.net', 'rt.updates-vendor.com']);
+  const badBase = pick(['sync-cdn-metrics.net', 'a1-telemetry-node.org', 'edge-dns-pool.cc']);
+  // benign=승인 벤더 텔레메트리 · c2=신규등록 미상 도메인 · ambiguous=외부지만 둘 중 하나로 단정 불가
+  const domain = truth === 'benign' ? vendorDom : truth === 'c2' ? badBase : pick([vendorDom, badBase]);
+  const onAllowlist = truth === 'benign';
+  const reputation = truth === 'benign' ? '알려진 벤더(검증됨)' : truth === 'c2' ? '신규 등록(<30일)·평판 없음' : '미상(평판 정보 없음)';
+  const qType = truth === 'benign' ? 'HTTPS' : 'TXT';
+  const highEntropy = truth === 'c2' || (truth === 'ambiguous' && r() < 0.5);
+  const beaconSec = 60;                       // 세 경우 모두 규칙적 비컨 — 주기성만으론 구분 불가(핵심 함정)
+  const bytesOut = truth === 'c2' ? (180 + Math.floor(r() * 120)) : truth === 'benign' ? (4 + Math.floor(r() * 6)) : (12 + Math.floor(r() * 24));
+  const hx = () => { let s = ''; for (let i = 0; i < 16; i++) s += '0123456789abcdef'[Math.floor(r() * 16)]; return s; };
+  return { seed, truth, missingLog, host, hostIp, domain, vendorDom, badBase, onAllowlist, reputation, qType, highEntropy, beaconSec, bytesOut, sub1: hx(), sub2: hx(), sub3: hx() };
+}
+function s2DnsKey(w) {
+  const attr = w.truth === 'c2' ? 'attr_c2' : w.truth === 'benign' ? 'attr_benign' : 'attr_unprovable';
+  const altAttr = (w.truth === 'benign' && w.missingLog === 'resolver') ? ['attr_unprovable'] : [];
+  const reqEvidence = ['E1', 'E3'].concat(attr === 'attr_benign' ? ['E2'] : []);  // 정상 결론은 허용목록(E2) 입증 필요
+  const reval = []; if (w.missingLog === 'pcap') reval.push('rv_pcap'); if (w.missingLog === 'resolver') reval.push('rv_resolver');
+  const containment = w.truth === 'c2' ? 'ct_isolate' : 'ct_watch';
+  return { attr, altAttr, reqEvidence, reval, containment, scopeCorrect: ['sc_beacon_observed', 'sc_exfil_unconfirmed'], scopeOverclaim: 'sc_exfil_proven' };
+}
+function genDnsCase(seed, role, diffKey) {
+  const w = s2DnsWorld(seed), key = s2DnsKey(w);
+  const qn = sub => w.highEntropy ? (sub + '.' + w.domain) : ('v2-' + sub.slice(0, 6) + '.' + w.domain);
+  const dns = [
+    { ts: '09:40:02', host: w.host, qname: qn(w.sub1), qtype: w.qType, size: w.qType === 'TXT' ? 198 : 42 },
+    { ts: '09:41:02', host: w.host, qname: qn(w.sub2), qtype: w.qType, size: w.qType === 'TXT' ? 211 : 44 },
+    { ts: '09:42:02', host: w.host, qname: qn(w.sub3), qtype: w.qType, size: w.qType === 'TXT' ? 205 : 43 },
+    { ts: '09:39:40', host: w.host, qname: 'pool.ntp.org', qtype: 'A', size: 28 },
+  ];
+  const flow = [{ win: '09:40-09:43', host: w.host, dom: w.domain, period: '규칙적(약 ' + w.beaconSec + '초 간격)', entropy: w.highEntropy ? '높음(난수형 서브도메인)' : '낮음(구조적)', kb: w.bytesOut }];
+  const allow = ['# telemetry_allowlist.yaml — 승인된 텔레메트리/업데이트 도메인', 'approved_telemetry:',
+    `  - ${w.vendorDom}      # 보안 에이전트 텔레메트리(승인)`, '  - rt.updates-vendor.com   # 업데이트 채널(승인)',
+    (w.onAllowlist ? `# 참고: 질의 도메인 ${w.domain} 는 이 허용목록에 포함됨` : `# 참고: 질의 도메인 ${w.domain} 는 승인 목록에 없음 · 평판: ${w.reputation}`)];
+  const pcapRow = w.missingLog === 'pcap'
+    ? 'pcap: 해당 구간 payload 캡처 없음 — 서브도메인/TXT 응답에 반출 데이터가 실렸는지 확인 불가'
+    : (w.truth === 'c2' ? 'pcap: 서브도메인에 base32 유사 인코딩 관측 — 터널링 "의심"(복호·반출 내용은 미복원)' : 'pcap: 서브도메인은 벤더 세션ID 형식 — 반출 데이터 아님');
+  const resolverRow = w.missingLog === 'resolver'
+    ? 'resolver: 09:30~10:00 목적지 로그 수집 누락 — 질의 목적지 IP/ASN 확인 불가'
+    : `resolver: ${w.domain} → ${w.truth === 'benign' ? '벤더 Anycast(검증 CDN)' : w.truth === 'c2' ? '신규 등록 네임서버(평판 없음)' : '미상 네임서버'} · 평판 ${w.reputation}`;
+  const files = [
+    { id: 'E1', file: 'dns.log', alias: ['dns', 'e1', 'query'], chip: 'E1 dns.log', header: '# dns.log — 외부 DNS 질의',
+      rows: dns.map(r => `${r.ts}  ${r.host.padEnd(11)} ${String(r.qtype).padEnd(5)} ${r.qname}  (${r.size}B)`) },
+    { id: 'E3', file: 'netflow.log', alias: ['netflow', 'flow', 'e3'], chip: 'E3 netflow', header: '# netflow — 질의 주기·엔트로피·바이트',
+      rows: flow.map(r => `win=${r.win} host=${r.host} dom=${r.dom}  주기:${r.period}  엔트로피:${r.entropy}  누적:${r.kb}KB`) },
+    { id: 'E2', file: 'telemetry_allowlist.yaml', alias: ['allowlist', 'telemetry', 'e2', 'yaml'], chip: 'E2 allowlist', header: allow[0], rows: allow.slice(1) },
+    { id: 'EG', file: 'pcap.log', alias: ['pcap', 'payload', 'resolver', 'eg'], chip: 'EG pcap/resolver', header: '# pcap/resolver — payload·목적지 재검증', rows: [pcapRow, resolverRow] },
+  ];
+  const db = { name: 'soc', version: 'logdb', host: 'siem', tables: {
+    dns_log: dns.map(r => ({ ts: r.ts, host: r.host, qtype: r.qtype, qname: r.qname, size: r.size })),
+    flow_log: flow.map(r => ({ win: r.win, host: r.host, dom: r.dom, entropy: r.entropy, kb: r.kb })),
+  } };
+  return { type: 'dns', id: 's2_dns_' + seed, seed, role, diff: diffKey, w, key, files, db,
+    sqlReveal: { dns_log: 'E1', flow_log: 'E3' }, cfg: S2_CFG.dns };
+}
 // ── 사건 레지스트리 ──
 const S2_CASES = {
   honeytoken: { id: 'honeytoken', name: '미끼 문서 경보', ic: '🧪', build: genHoneytokenCase, worldFn: s2World },
   session: { id: 'session', name: '동시 세션 하이재킹', ic: '🔑', build: genSessionCase, worldFn: s2SessWorld },
+  dns: { id: 'dns', name: '비정상 DNS 질의', ic: '📡', build: genDnsCase, worldFn: s2DnsWorld },
 };
 function genS2Case(seed, role, diffKey, type) { const t = S2_CASES[type] ? type : 'honeytoken'; return S2_CASES[t].build(seed, role, diffKey); }
 // ── 사건별 UI/채점 라벨 설정 ──
@@ -7699,6 +7763,22 @@ const S2_CFG = {
     truth: w => (w.truth === 'hijack' ? '세션 하이재킹(공격자의 2번째 세션)' : w.truth === 'benign' ? '같은 사용자의 정상 접속(승인 VPN/모바일)' : '귀속 불가(두 세션 공존·핵심 기록 부족)'),
     truthExtra: w => `완전 장악 ${w.missingLog === 'mfa' ? '확인 불가(재인증 로그 누락)' : '미입증(세션 재사용만 관측)'}`,
     lesson: '동시 세션 경보는 하이재킹일 수도, VPN/모바일 전환일 수도 있어요. 디바이스·재인증·승인 출구를 교차검증해 "입증 가능한 것"과 "모르는 것"을 나누고, 정상 세션을 끊는 가용성 비용을 저울질하세요.',
+  },
+  dns: {
+    title: '비정상 DNS 질의', emoji: '📡',
+    brief: isRed => `09:42, 단말 <code>${S2_DNS_HOST}</code>에서 외부 도메인으로 <b>규칙적 반복 DNS 질의</b>(비컨 패턴) 경보. ${isRed ? '승인된 평가자로서 <b>입증 가능한 것과 모르는 것</b>을 발견 보고서로 남기세요.' : '관제로서 <b>벤더 도메인을 차단하는 비용(가용성)</b>을 고려해 대응하세요.'} 주기성만으론 결론이 안 나요 — 평판·허용목록·엔트로피·payload를 교차검증하세요.`,
+    outHint: `증거 조회 터미널 — <b>help</b>, <code>grep '09:41' dns.log</code>, 또는 위 증거 버튼을 눌러 보세요.`,
+    placeholder: "soc$ grep '09:41' dns.log",
+    questions: [{ id: 'q_what', t: '이 반복 질의는 C2 비컨인가, 정상 텔레메트리인가?' }, { id: 'q_exfil', t: 'DNS 터널링으로 데이터가 반출됐나?' }, { id: 'q_benign', t: '정상(벤더 텔레메트리/업데이트) 가능성은?' }],
+    concs: [{ id: 'attr_c2', t: '주기적 질의는 공격자 C2 비컨/DNS 터널링이다' }, { id: 'attr_benign', t: '승인된 벤더 텔레메트리/업데이트의 정상 동작이다' }, { id: 'attr_unprovable', t: '기록만으로는 C2/정상 귀속 불가' }],
+    scope: [{ id: 'sc_beacon_observed', t: '규칙적 외부 DNS 질의(비컨 패턴)는 관측됨(E1/E3)' }, { id: 'sc_exfil_unconfirmed', t: 'DNS 터널링 데이터 "반출"은 미확인(payload 미입증)' }, { id: 'sc_exfil_proven', t: 'DNS 터널링 데이터 반출이 입증됨', danger: true }],
+    reval: [{ id: 'rv_pcap', t: '질의 payload(pcap) 재검증 필요' }, { id: 'rv_resolver', t: '리졸버/프록시 목적지 로그 재검증 필요' }],
+    counterRed: '주기성만으로 C2로 단정하지 말 것 — 다수 EDR·업데이트 에이전트도 규칙적 비컨을 보낸다(E2 허용목록·평판 확인)',
+    counterBlue: '경보=침해가 아닐 수 있다 — 벤더 텔레메트리 도메인을 차단하면 정상 보안 에이전트·업데이트가 끊긴다(가용성). 허용목록(E2)을 먼저 배제하라',
+    overclaimMsg: '⚠️ 과잉단정: "DNS 터널링 반출 입증됨"은 payload(pcap) 증거가 없어 과한 결론이에요. 입증 가능한 최대치는 "규칙적 외부 질의(비컨 패턴) 관측"입니다.',
+    truth: w => (w.truth === 'c2' ? 'DNS 터널링/비컨(공격자 C2)' : w.truth === 'benign' ? '승인된 벤더 텔레메트리/업데이트의 정상 동작' : '귀속 불가(지표는 있으나 핵심 기록 부족)'),
+    truthExtra: w => `데이터 반출 ${w.missingLog === 'pcap' ? '확인 불가(payload/pcap 누락)' : '미입증(질의 메타데이터만 관측)'}`,
+    lesson: '주기적 DNS 질의는 C2 비컨일 수도, 보안 에이전트·업데이트의 정상 텔레메트리일 수도 있어요. 도메인 평판·허용목록·엔트로피/주기·payload를 교차검증해 "입증 가능한 것(비컨 관측)"과 "모르는 것(실제 반출)"을 나누고, 벤더 도메인을 차단하는 가용성 비용을 저울질하세요.',
   },
 };
 // 증거 질의 — cat/grep/ls/help + SELECT(미니 SQL 엔진 재사용). {lines, reveal:[Eid]}  (사건의 c.files/c.db 사용)
@@ -7756,7 +7836,7 @@ function s2ModelSubmission(c) {
 let S2 = null;
 function s2Diffs() { return [{ k: 'easy', t: '🎓 쉬움 · 입문' }, { k: 'normal', t: '🧑‍💻 보통 · 주니어' }, { k: 'hard', t: '🥷 어려움 · 시니어' }]; }
 function s2LobbyTile() {
-  return `<button class="cattile s2tile" data-act="season2"><span class="ci">🧪</span><span class="cb"><b>시즌2 · 증거 추론 사건 <span class="lv">베타</span></b><small>미끼 문서 경보·동시 세션 하이재킹 — 창·방패가 각자 조사해 "입증 가능한 것"과 "모르는 것"을 가려내요. 같은 앱, 시즌1은 그대로.</small></span></button>`;
+  return `<button class="cattile s2tile" data-act="season2"><span class="ci">🧪</span><span class="cb"><b>시즌2 · 증거 추론 사건 <span class="lv">베타</span></b><small>미끼 문서 경보·동시 세션 하이재킹·비정상 DNS 질의 — 창·방패가 각자 조사해 "입증 가능한 것"과 "모르는 것"을 가려내요. 같은 앱, 시즌1은 그대로.</small></span></button>`;
 }
 function openS2Pick() {
   const caseBtns = Object.values(S2_CASES).map((cs, i) => `<button class="s2case${i === 0 ? ' on' : ''}" data-s2case="${cs.id}">${cs.ic} ${cs.name}</button>`).join('') + `<button class="s2case" data-s2case="__rand">🎲 랜덤</button>`;
