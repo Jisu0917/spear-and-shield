@@ -1841,6 +1841,7 @@ function beginMission() {
   missionChrome(m); SFX.go();
   SSKit.hl.reset({ keep: 12, w: 960, delay: 75 });   // 킬체인 슬라이드: 명령 결과가 나올 때마다 한 장
   if (m.side === 'red') startRed(m); else startBlue(m);
+  funnelEnter();
   saveRun();
 }
 function missionChrome(m) {
@@ -2476,7 +2477,7 @@ function shRun(line) {
 }
 function typeCmd(s) { if (!M || M.def.side !== 'red' || M.pwMode) return; openWin('winTerm'); const t = byId('tin'); t.value = s; t.focus(); SFX.blip(); }
 function runCmd(raw) {
-  const cmd = raw.trim(); if (!cmd) return; M.hist.push(cmd); (M.histT || (M.histT = [])).push(elapsedMs()); M.hi = M.hist.length; M.cmds++;
+  const cmd = raw.trim(); if (!cmd) return; funnelFirst('cmd'); M.hist.push(cmd); (M.histT || (M.histT = [])).push(elapsedMs()); M.hi = M.hist.length; M.cmds++;
   byId('tout').innerHTML += promptHtml() + ' ' + colorize(esc(cmd)) + '\n';
   try { shRun(cmd); } catch (e) { _tcap = null; tprint('sh: ' + ((e && e.message) || '구문 오류'), 'e'); }
   const o = byId('tout'); o.scrollTop = o.scrollHeight;
@@ -5216,6 +5217,7 @@ function irEmit(s) {
 // 라인 분류: 공격이면 식별 처리, 정상(미끼 포함)이면 오탐 비용
 function irClassify(s, el) {
   if (!M || !M.ir || M.won || M.lost || el.dataset.t) return;
+  funnelFirst('triage');
   if (s.k === 'attack') { irTag(s, el); return; }
   el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.ir.fp++;
   irAAR('fp', '정상 신호를 공격으로 오분류(' + (s.src || '-') + ')');
@@ -5300,6 +5302,7 @@ function irContain(key, toastMsg, logLine) {
   irRenderGoals(); irCheckWin();
 }
 function irOpenConsole(which) {
+  funnelFirst('console');
   M.ir.console = which;
   const fn = IR_CONSOLES[which]; if (fn) fn(M.ir.inc);
 }
@@ -5993,7 +5996,7 @@ function resumeBlue() {
   openWin('winSoc'); enterStage(M.stageI); // 현재 단계의 신호를 처음부터 다시 받는다
   mTimer = setInterval(blueTick, 100);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pauseGame(true); saveRun(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { funnelAbandon(); pauseGame(true); saveRun(); } });
 addEventListener('blur', () => pauseGame(true));
 
 /* ───────── 일시정지 ───────── */
@@ -6024,7 +6027,7 @@ function resumeGame() {
 }
 byId('pauseBtn').addEventListener('click', () => { if (PVP.on) return toast('온라인 대전은 일시정지할 수 없어요', true); pauseGame(false); });
 byId('pzGo').addEventListener('click', resumeGame);
-byId('pzRetry').addEventListener('click', () => { if (!M) return; const def = M.def; logRun('quit'); audioResume(); clearRun(); stopMission(); pending = def; beginMission(); });
+byId('pzRetry').addEventListener('click', () => { if (!M) return; const def = M.def; logRun('quit'); funnelRestart('retry'); audioResume(); clearRun(); stopMission(); pending = def; beginMission(); });
 byId('pzQuit').addEventListener('click', quitMission);
 byId('pzSnd').addEventListener('click', toggleSound);
 byId('pzMotion').addEventListener('click', () => SSKit.setReduced(!RM));
@@ -6036,9 +6039,59 @@ addEventListener('keydown', e => { if (e.key !== 'Escape' || !M) return; if (M.p
 /* ───────── 플레이 기록 ───────── */
 const LOG_KEY = 'ss_log_incident';
 const LOG_OPT = { diffLabel: { easy: '쉬움', normal: '보통', hard: '어려움' }, diffOrder: ['easy', 'normal', 'hard'], modeLabel: { story: '단계 작전', random: '랜덤 사건', daily: '오늘의 사건', challenge: '도전장', pvp: '온라인 대전' } };
+/* ───────── 참여 깔때기 텔레메트리 (로컬 전용) ─────────
+   완료 기록(SSKit.log)과 별개로 진입·첫선택·결과·재시작·중도이탈을 이 브라우저에만 기록한다.
+   네트워크 전송·외부 서비스 없음. 리뷰 반영: 페이지 이탈을 모두 '자발적 포기'로 보지 않고
+   '중도 이탈(미완)'로만 남긴다. 모든 훅은 추가 전용 + try/catch로 게임플레이에 영향 없음.
+   ※ 같은 패턴을 아레나(arena.html)에도 거울처럼 넣을 수 있음(이 PR 범위 밖, 별도 작업). */
+const FUNNEL_KEY = 'ss_incident_funnel', FUNNEL_CAP = 300;
+function funnelRead() { try { const a = JSON.parse(localStorage.getItem(FUNNEL_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function funnelAdd(ev) { try { const a = funnelRead(); a.push(Object.assign({ t: Date.now() }, ev)); while (a.length > FUNNEL_CAP) a.shift(); localStorage.setItem(FUNNEL_KEY, JSON.stringify(a)); } catch (e) {} }
+function missionMode(d) { return (PVP.on || PVP.seed) ? 'pvp' : d.challenge ? 'challenge' : d.daily ? 'daily' : d.random ? 'random' : 'story'; }
+function funnelType(d) { return (d && (d.irType || (d.sol && d.sol.extPath) || (d.extPhase && d.extPhase.attackPath))) || ''; }
+function funnelEnter() { try { if (!M || !M.def) return; const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); M._funnel = { id, enterTs: Date.now(), first: false, resolved: false, abandoned: false }; funnelAdd({ ev: 'enter', id, mode: missionMode(M.def), side: M.def.side, diff: M.diff && M.diff.key, type: funnelType(M.def) }); } catch (e) {} }
+function funnelFirst(kind) { try { if (!M || !M._funnel || M._funnel.first) return; M._funnel.first = true; funnelAdd({ ev: 'first_action', id: M._funnel.id, kind: kind, timeToFirstMs: Date.now() - M._funnel.enterTs }); } catch (e) {} }
+function funnelResult(result) { try { if (!M || !M._funnel || M._funnel.resolved) return; M._funnel.resolved = true; funnelAdd({ ev: 'result', id: M._funnel.id, result: result, dur: Math.round((Date.now() - M._funnel.enterTs) / 1000) }); } catch (e) {} }
+function funnelRestart(kind) { try { funnelAdd({ ev: 'restart', kind: kind || 'retry' }); } catch (e) {} }
+// 중도 이탈: 진행 중(미해결·미승패)인 미션에서 페이지가 숨겨지거나 떠날 때 '미완'으로 1회만 기록.
+// 'abandoned' 플래그로 중복 방지, 정상 종료(resolved/won/lost)는 제외 → 완료 후 이탈은 세지 않음.
+function funnelAbandon() { try { if (!M || !M._funnel || M._funnel.resolved || M._funnel.abandoned || M.won || M.lost) return; M._funnel.abandoned = true; funnelAdd({ ev: 'abandon', id: M._funnel.id, mode: missionMode(M.def), side: M.def.side, diff: M.diff && M.diff.key, note: '중도 이탈(미완)' }); } catch (e) {} }
+function funnelSummary(list) {
+  const s = { enters: 0, firstTimes: [], results: 0, wins: 0, loses: 0, quits: 0, abandons: 0, netAbandons: 0, restarts: 0 };
+  // 중도 이탈을 '미완료 드롭아웃'으로 정직하게 집계하기 위해 시도(id)별로 결과/이탈 발생을 추적한다.
+  // 탭 전환 등으로 중간에 숨겨졌다가 돌아와 완료한 시도는 drop-out이 아니므로 netAbandons에서 제외한다.
+  const resolvedIds = new Set(), abandonedIds = new Set();
+  (list || []).forEach(e => {
+    if (!e || !e.ev) return;
+    if (e.ev === 'enter') s.enters++;
+    else if (e.ev === 'first_action') { if (Number.isFinite(e.timeToFirstMs)) s.firstTimes.push(e.timeToFirstMs); }
+    else if (e.ev === 'result') { s.results++; if (e.id != null) resolvedIds.add(e.id); if (e.result === 'win') s.wins++; else if (e.result === 'lose') s.loses++; else if (e.result === 'quit') s.quits++; }
+    else if (e.ev === 'abandon') { s.abandons++; if (e.id != null) abandonedIds.add(e.id); }
+    else if (e.ev === 'restart') s.restarts++;
+  });
+  // 순수 드롭아웃 = 이탈했고 끝내 어떤 결과도 남기지 않은 시도. (완료 후 이탈, 재방문 완료는 제외)
+  abandonedIds.forEach(id => { if (!resolvedIds.has(id)) s.netAbandons++; });
+  const ft = s.firstTimes.slice().sort((a, b) => a - b);
+  s.firstMedianMs = ft.length ? (ft.length % 2 ? ft[(ft.length - 1) / 2] : Math.round((ft[ft.length / 2 - 1] + ft[ft.length / 2]) / 2)) : null;
+  s.firstAvgMs = ft.length ? Math.round(ft.reduce((a, b) => a + b, 0) / ft.length) : null;
+  return s;
+}
+function funnelCsv(list) {
+  const head = 'attemptId,event,mode,side,diff,type,ts,timeToFirstMs,result,dur,kind';
+  const q = v => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+  const rows = (list || []).filter(e => e && typeof e === 'object').map(e => [e.id, e.ev, e.mode, e.side, e.diff, e.type, e.t, e.timeToFirstMs, e.result, e.dur, e.kind].map(q).join(','));
+  return head + '\n' + rows.join('\n');
+}
+function funnelSummaryHtml() {
+  const s = funnelSummary(funnelRead());
+  if (!s.enters && !s.results) return '';
+  const sec = ms => ms == null ? '—' : (ms / 1000).toFixed(1) + 's';
+  return `<div class="funnel-sum"><b>🔎 참여 깔때기 (로컬 전용)</b><span>진입 ${s.enters} · 첫 선택까지 중앙값 ${sec(s.firstMedianMs)}(평균 ${sec(s.firstAvgMs)}) · 완료 ${s.results}(승 ${s.wins}/패 ${s.loses}/중단 ${s.quits}) · 미완 이탈 ${s.netAbandons}${s.abandons > s.netAbandons ? ` (중간 이탈 ${s.abandons}회 중 복귀 완료 ${s.abandons - s.netAbandons})` : ''} · 자발적 재시작 ${s.restarts}</span></div>`;
+}
 function logRun(result) {
+  funnelResult(result);
   if (!M || !M.def || !M.diff) return; const d = M.def;
-  const mode = (PVP.on || PVP.seed) ? 'pvp' : d.challenge ? 'challenge' : d.daily ? 'daily' : d.random ? 'random' : 'story';
+  const mode = missionMode(d);
   const n = d.stages ? d.stages.length : 0, done = result === 'win' ? n : Math.min(M.stageI || 0, n);
   const note = d.side === 'red' ? `명령 ${M.cmds || 0} · 소음 ${M.errs || 0} · 힌트 ${M.hintI || 0}` : `단계 ${done}/${n} · 오탐 ${M.fp || 0} · 오판 ${M.wrong || 0} · 힌트 ${M.hintI || 0}`;
   const e = SSKit.log.add(LOG_KEY, { mode, diff: M.diff.key, side: d.side, label: d.title, result, dur: elapsedMs() / 1000, note });
@@ -6066,15 +6119,16 @@ function drawCardOverlay(g, w, h, title) {
   }
   g.restore();
 }
-function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); byId('recCsv').disabled = byId('recClear').disabled = byId('recCard').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
+function openRec() { const list = SSKit.log.read(LOG_KEY); byId('recBody').innerHTML = SSKit.recordsHtml(list, LOG_OPT); try { byId('funnelSummary').innerHTML = funnelSummaryHtml(); } catch (e) {} const fn = funnelRead(); if (byId('recFunnelCsv')) byId('recFunnelCsv').disabled = !fn.length; byId('recCsv').disabled = byId('recClear').disabled = byId('recCard').disabled = !list.length; byId('recModal').hidden = false; byId('recX').focus(); }
 byId('recBtn').addEventListener('click', openRec);
 byId('recX').addEventListener('click', () => { byId('recModal').hidden = true; });
 byId('recCard').addEventListener('click', () => { SSKit.openCard(LOG_KEY, 'incident', LOG_OPT); });
 byId('rCard').addEventListener('click', () => { SSKit.openCard(LOG_KEY, 'incident', LOG_OPT); });
 byId('recCsv').addEventListener('click', () => { const list = SSKit.log.read(LOG_KEY); if (list.length) SSKit.log.download('spear-shield-incident-records.csv', SSKit.log.csv(list, LOG_OPT)); });
-byId('recClear').addEventListener('click', () => { if (!confirm('사건 조사실 플레이 기록을 모두 지울까요?')) return; SSKit.log.clear(LOG_KEY); openRec(); });
+byId('recClear').addEventListener('click', () => { if (!confirm('사건 조사실 플레이 기록을 모두 지울까요? (참여 깔때기 기록도 함께 지워져요)')) return; SSKit.log.clear(LOG_KEY); try { localStorage.removeItem(FUNNEL_KEY); } catch (e) {} openRec(); });
+byId('recFunnelCsv').addEventListener('click', () => { const fn = funnelRead(); if (fn.length) SSKit.log.download('spear-shield-incident-funnel.csv', funnelCsv(fn)); });
 syncPauseUI();
-addEventListener('pagehide', saveRun);
+addEventListener('pagehide', () => { funnelAbandon(); saveRun(); });
 
 /* ───────── 보상 공통 ───────── */
 function dropOf(id) { return { di: ITEMS[id].ic, b: ITEMS[id].nm + ' 획득', s: ITEMS[id].ds }; }
@@ -6239,7 +6293,7 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   const def = M.def, wasPvp = PVP.on || (!PVP.on && PVP.seed), chain = !wasPvp && !lost && def.random && !def.daily && !def.challenge;
   byId('rChain').innerHTML = chainHtml(def.chain); byId('rChain').hidden = !def.chain || wasPvp;
   byId('rNext').textContent = wasPvp ? '로비로' : lost ? '다시 도전' : chain ? '다음 사건 ▶' : '다음 작전 ▶';
-  byId('rNext').onclick = () => { byId('result').hidden = true; if (wasPvp) { pvpEnd(); openLobby(); } else if (lost) { stopMission(); pending = def; beginMission(); } else if (chain) { def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
+  byId('rNext').onclick = () => { byId('result').hidden = true; if (wasPvp) { pvpEnd(); openLobby(); } else if (lost) { funnelRestart('retry'); stopMission(); pending = def; beginMission(); } else if (chain) { funnelRestart('next'); def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
