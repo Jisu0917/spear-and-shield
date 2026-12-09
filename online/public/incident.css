@@ -324,6 +324,7 @@ html.rm *{animation:none!important;transition:none!important} html.rm .confetti{
 .ps-opts button{font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid #334;background:#181e28;color:var(--ink);cursor:pointer;transition:.15s}
 .ps-opts button:hover{border-color:var(--blue)}
 .ps-opts button.on{background:var(--blue);color:#0e131c;border-color:var(--blue);font-weight:700}
+.ps-note{font-size:12px;line-height:1.5;color:var(--ink);background:#181e28;border:1px dashed #3a4760;border-radius:6px;padding:8px 10px}
 
 /* ── 킬체인 해설집 ── */
 .guidepanel{max-width:680px;max-height:82vh;overflow-y:auto}

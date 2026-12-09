@@ -774,9 +774,23 @@ function genExtPhase(c) {
     nfs_mount:   '<!-- NOTE: NFS /srv/shared no_root_squash 공유 — 조치 요망 -->',
     ftp_upload:  '<!-- NOTE: FTP 익명 업로드 허용 상태 — 비활성화 요망 -->',
   };
-  const plant = PLANT[attackPath] || '<!-- NOTE: 분기 정기 보안 점검 일정 수립 필요 -->';
+  // 미지 스택(오픈엔디드): 난이도로 진입점 단서(telegraphing)를 조절한다.
+  //  쉬움=정확한 취약점을 소스 주석으로 명시 · 보통=영역만 암시 · 어려움=무해한 일반 주석(열거로 직접 발견)
+  const PLANT_AREA = { // 보통용: 취약점 이름 대신 '영역'만 암시
+    sqli_login: '입력(로그인) 처리', sqli_union: '입력(검색) 처리', blind_sqli: '입력(파라미터) 처리', lfi_rce: '입력(파라미터) 처리',
+    ssrf_pivot: '서버측 외부요청 기능', jwt_forge: 'API 인증/토큰', cookie_hijack: '세션/인증', web_login_enum: '로그인 응답',
+    web_vuln: '웹 루트 파일 노출', dir_enum: '웹 루트 파일 노출', webapp_scan: '웹 애플리케이션 전반',
+    web_recon: '계정/디렉터리 노출', brute_force: '인증 정책', snmp_enum: '관리 서비스 노출', ldap_enum: '디렉터리 서비스',
+    nfs_mount: '파일 공유 서비스', ftp_upload: '파일 전송 서비스', nosql_noauth: '데이터베이스 노출', db_pentest: '데이터베이스 노출',
+    dns_zone: 'DNS 구성', x11_spy: '원격 디스플레이',
+  };
+  const plantEasy = PLANT[attackPath] || '<!-- NOTE: 분기 정기 보안 점검 일정 수립 필요 -->';
+  const plant = diffKey === 'easy' ? plantEasy
+    : diffKey === 'normal' ? `<!-- TODO: ${PLANT_AREA[attackPath] || '일부 기능'} 보안 재점검 필요 (상세는 점검 보고서 참조) -->`
+    : '<!-- NOTE: 분기 정보보안 점검 진행 예정 — 담당: 정보보안팀 -->'; // 어려움: 취약점 단서 없음
   const ROBO = { web_vuln: '/.env', dir_enum: '/backup/', sqli_login: '/admin_portal/', sqli_union: '/search', blind_sqli: '/gallery.php', cookie_hijack: '/admin', ssrf_pivot: '/preview', lfi_rce: '/view', jwt_forge: '/api/', dns_zone: '/internal/', db_pentest: '/db-admin/', nosql_noauth: '/db-admin/', ldap_enum: '/ldap/', web_login_enum: '/login', web_recon: '/wp-json/', brute_force: '/.ssh/' };
-  const roboHit = ROBO[attackPath] || '/admin_portal/';
+  // 어려움: robots.txt가 정확한 취약 경로를 흘리지 않음(일반 항목만). 쉬움·보통은 단서로 노출.
+  const roboHit = diffKey === 'hard' ? null : (ROBO[attackPath] || '/admin_portal/');
   const brNav = `<nav><a href="/index.php">홈</a> | <a href="/about.php">회사소개</a> | <a href="/products.php">서비스</a> | <a href="/login.php">직원 로그인</a> | <a href="/contact.php">문의</a></nav>`;
   const corpIndex = `<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n<title>${corp} — ${th.svc}</title>\n<meta name="generator" content="CorpCMS 3.2">\n${plant}\n<script src="/js/app.js"></script>\n</head>\n<body>\n<header><h1>${corp}</h1><p>${th.svc} 분야를 선도하는 기업</p></header>\n${brNav}\n<main>\n<h2>환영합니다</h2>\n<p>${corp}는 신뢰받는 ${th.svc} 서비스를 제공합니다. 직원 전용 포털은 상단 메뉴에서 로그인하세요.</p>\n<!-- 사내 포털은 인가된 직원만 접근 가능합니다 -->\n</main>\n<footer><small>© 2026 ${corp} · ${corpMail} · 문의: webmaster@${corpMail}</small></footer>\n</body>\n</html>`;
   webPages['http://ubuntu-arena/'] = webPages['http://ubuntu-arena'] = webPages['http://' + ip + '/'] = webPages['http://' + ip] = webPages['http://ubuntu-arena/index.php'] = { body: corpIndex, reveals: false };
@@ -786,7 +800,7 @@ function genExtPhase(c) {
   webPages['http://ubuntu-arena/login.php'] = { body: corpLogin, reveals: false };
   webPages['http://ubuntu-arena/products.php'] = { body: `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>서비스 — ${corp}</title></head>\n<body><header><h1>서비스 안내</h1></header>${brNav}<main><h2>${th.svc}</h2><p>맞춤형 ${th.svc} 솔루션을 제공합니다.</p><ul><li>컨설팅</li><li>구축</li><li>운영</li></ul></main></body></html>`, reveals: false };
   webPages['http://ubuntu-arena/contact.php'] = { body: `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>문의 — ${corp}</title></head>\n<body><header><h1>문의하기</h1></header>${brNav}<main><p>담당자: ${staffName}</p><p>이메일: <a href="mailto:${sshUser}@${corpMail}">${sshUser}@${corpMail}</a></p><p>주소: 서울시 (본사)</p></main></body></html>`, reveals: false };
-  webPages['http://ubuntu-arena/robots.txt'] = { body: `# robots.txt for ${corpMail}\nUser-agent: *\nDisallow: /admin_portal/\nDisallow: /backup/\nDisallow: /.git/\nDisallow: ${roboHit}\nSitemap: http://${corpMail}/sitemap.xml`, reveals: false };
+  webPages['http://ubuntu-arena/robots.txt'] = { body: `# robots.txt for ${corpMail}\nUser-agent: *\nDisallow: /admin_portal/\nDisallow: /backup/\nDisallow: /.git/\n${roboHit ? 'Disallow: ' + roboHit + '\n' : ''}Sitemap: http://${corpMail}/sitemap.xml`, reveals: false };
   webPages['http://ubuntu-arena/sitemap.xml'] = { body: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>http://${corpMail}/index.php</loc></url>\n  <url><loc>http://${corpMail}/about.php</loc></url>\n  <url><loc>http://${corpMail}/products.php</loc></url>\n  <url><loc>http://${corpMail}/login.php</loc></url>\n  <url><loc>http://${corpMail}/contact.php</loc></url>\n</urlset>`, reveals: false };
   const appJs = (attackPath === 'jwt_forge' || attackPath === 'ssrf_pivot')
     ? `// ${corp} front-end app.js\nconst API_BASE = '/api/v1';\nfetch(API_BASE + '/users');      // 공개 사용자 목록\nfetch(API_BASE + '/admin');      // TODO: 인증 토큰 검증 추가 필요\n// 내부 미리보기: /preview?url=\n`
@@ -1021,8 +1035,13 @@ function genExtPhase(c) {
   const hashFile = 'shadow_' + sshUser + '.txt';
   const PATH_LABELS = { web_recon: '사용자 열거', brute_force: '비밀번호 크랙', web_vuln: '취약점 스캔', dir_enum: '경로 탐색', snmp_enum: 'SNMP 열거', x11_spy: 'X11 첩보', nfs_mount: 'NFS 탐색', ftp_upload: 'FTP 업로드', sqli_login: 'SQL Injection 로그인', sqli_union: 'UNION SQLi (sqlmap)', nosql_noauth: 'NoSQL 무인증', db_pentest: 'DB 침투', ldap_enum: 'LDAP 열거', web_login_enum: '웹 로그인 열거', cookie_hijack: '쿠키 변조', ssrf_pivot: 'SSRF 내부 피벗', lfi_rce: 'LFI 파일 읽기', jwt_forge: 'JWT 토큰 위조', dns_zone: 'DNS Zone Transfer', blind_sqli: 'Blind SQL Injection', webapp_scan: '웹앱 종합 스캔' };
   const PATH_STEP2 = { web_recon: 'SMTP VRFY, WordPress REST API, 또는 finger로 사용자를 열거하세요', brute_force: '약한 비밀번호를 사전 공격으로 크랙하세요', web_vuln: '웹 취약점을 스캔해 노출된 설정 파일을 찾으세요', dir_enum: '숨겨진 디렉터리를 탐색해 백업 파일을 찾으세요', snmp_enum: 'SNMP로 사용자 계정을 열거하세요', x11_spy: 'X11 접근을 확인하고 화면을 감시하세요', nfs_mount: 'NFS 공유에서 인증 정보를 찾으세요', ftp_upload: 'FTP로 익스플로잇을 업로드하세요', sqli_login: "웹 로그인 폼에 SQL Injection(' OR 1=1 --)을 시도하세요", sqli_union: 'sqlmap으로 SQL Injection 취약점을 찾고 DB를 덤프하세요', nosql_noauth: 'MongoDB에 인증 없이 접속해 사용자 정보를 추출하세요', db_pentest: 'hydra로 MySQL root를 크랙하고 접속해, 계정 해시 덤프·FILE 권한으로 자격증명을 확보하세요', ldap_enum: 'ldapsearch로 LDAP 디렉터리에서 사용자를 열거하세요', web_login_enum: '로그인 폼의 에러 메시지 차이로 유효 계정을 찾은 뒤, hydra로 비밀번호를 크랙하세요', cookie_hijack: 'BurpSuite로 HTTP 요청을 가로채서 쿠키를 변조하고 관리자 패널에 접근하세요', ssrf_pivot: '웹 앱의 URL 미리보기 기능을 이용해 SSRF로 내부 관리 패널에 접근하세요', lfi_rce: '웹 페이지의 ?page= 파라미터에 경로 순회(../../)를 시도해 서버 파일을 읽으세요', jwt_forge: 'JWT 토큰을 디코드하고 약한 비밀키를 크랙해 관리자 토큰을 위조하세요', dns_zone: 'DNS zone transfer(dig axfr)로 숨겨진 내부 호스트를 열거하세요', blind_sqli: '갤러리 웹앱의 URL 파라미터(?id=)에 SQL Injection을 시도하고, Blind 기법으로 DB 정보를 추출하세요', webapp_scan: 'ZAP, Skipfish, dirb 등 웹 스캐너로 종합 취약점 스캔을 실행해 노출된 설정 파일을 찾으세요' };
-  const missionNote = '[ 모의침투 의뢰서 ]\n대상: www.ubuntu-arena.com (ubuntu-arena / ' + ip + ')\n의뢰: ' + org + '(주) · ' + th.svc + '\n범위: 위 호스트 1대 · 목표 /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n1.5단계: firefox 로 www.ubuntu-arena.com 을 둘러보고, 페이지 "소스 보기"에서 진입점 단서를 찾으세요\n2단계: ' + PATH_STEP2[attackPath] + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
-  const goal1Label = PATH_LABELS[attackPath];
+  // 미지 스택: 의뢰서 2단계도 난이도로 조절. 쉬움=정확한 기법 명시 · 보통=영역만 · 어려움=직접 열거로 식별
+  const step2 = diffKey === 'easy' ? PATH_STEP2[attackPath]
+    : diffKey === 'normal' ? ('정찰 결과(nmap -sV·whatweb·소스 보기)로 ' + (PLANT_AREA[attackPath] || '취약한 기능') + ' 쪽의 진입점을 찾아 침투하세요 (그럴듯한 미끼 단서에 주의)')
+    : '대상 스택은 미지입니다 — nmap -sV·whatweb·nikto·dirb·소스 보기로 열린 서비스와 입력 지점을 직접 열거해 취약한 벡터를 식별하고 침투하세요 (일부 단서는 막다른 길=미끼입니다)';
+  const missionNote = '[ 모의침투 의뢰서 ]\n대상: www.ubuntu-arena.com (ubuntu-arena / ' + ip + ')\n의뢰: ' + org + '(주) · ' + th.svc + '\n범위: 위 호스트 1대 · 목표 /root/flag.txt 획득\n\n1단계: nmap으로 열린 포트를 확인하세요\n1.5단계: firefox 로 www.ubuntu-arena.com 을 둘러보고, 페이지 "소스 보기"에서 진입점 단서를 찾으세요\n2단계: ' + step2 + '\n3단계: 취약한 계정으로 SSH 접속하세요\n4단계: 서버 내에서 관리자 권한을 탈취하세요\n5단계: /root/flag.txt를 읽으세요';
+  // 어려움: HUD 목표 라벨도 기법 이름을 숨겨 '직접 발견'을 강제(쉬움·보통은 그대로 노출)
+  const goal1Label = diffKey === 'hard' ? '🔓 초기 침투 벡터 확보' : PATH_LABELS[attackPath];
   const h0 = [{ d: '🔎 대상 서버의 열린 포트를 먼저 확인해요. nmap ubuntu-arena 또는 nmap ' + ip + ' 를 실행하세요.' }, { d: 'nmap으로 SSH(22)와 HTTP(80) 포트가 열려 있는 것을 확인할 수 있어요.' }, { d: '이 명령으로 포트를 스캔해요.', cmd: 'nmap ubuntu-arena' }];
   const h1 = attackPath === 'web_recon'
     ? [{ d: '🔎 사용자 열거 방법: SMTP VRFY(25/tcp), WordPress REST API, finger(79/tcp) 중 하나를 사용해 보세요.' }, { d: 'finger @ubuntu-arena, curl http://ubuntu-arena/wp-json/wp/v2/users, 또는 telnet ubuntu-arena 25 → VRFY 로 사용자를 열거할 수 있어요.' }, { d: 'WordPress REST API로 사용자를 열거해요.', cmd: 'curl http://ubuntu-arena/wp-json/wp/v2/users' }]
@@ -1458,7 +1477,10 @@ function openPathSel(side) {
   const PS = { side, extPath: null, flawK: null };
   const EXT_LABELS = { web_recon: '🌐 사용자 열거 [쉬움]', brute_force: '🔑 비밀번호 크랙 [쉬움]', web_login_enum: '🔍 웹 로그인 열거 [쉬움]', web_vuln: '🐛 취약점 스캔 [보통]', dir_enum: '📂 경로 탐색 [보통]', snmp_enum: '📡 SNMP 열거 [어려움]', x11_spy: '🖥️ X11 첩보 [어려움]', nfs_mount: '💾 NFS 탐색 [보통]', ftp_upload: '📤 FTP 업로드 [보통]', sqli_login: '💉 SQL Injection [보통]', sqli_union: '💉 UNION SQLi [어려움]', nosql_noauth: '🍃 NoSQL 무인증 [보통]', ldap_enum: '📒 LDAP 열거 [보통]', db_pentest: '🗄️ DB 침투 [어려움]', cookie_hijack: '🍪 쿠키 변조 [보통]', ssrf_pivot: '🔗 SSRF 내부 피벗 [어려움]', lfi_rce: '📄 LFI 파일 읽기 [어려움]', jwt_forge: '🔑 JWT 토큰 위조 [어려움]', dns_zone: '🌍 DNS Zone Transfer [어려움]' };
   const FLAW_LABELS = { all: '(ALL) sudo', cat: 'root로 쓰는 cat', perm: '느슨한 파일 권한', suid: 'SUID 바이너리', cron: 'Cron job 악용', cronrw: '⏰ Cron 지속성', docker: '🐳 Docker 탈출', solaris: '☀️ Solaris CDE (극상)', mysql_udf: '🗄️ MySQL UDF (어려움)', cap_abuse: '🧢 Capability 악용 [어려움]', path_hijack: '🛤️ PATH 하이재킹 [어려움]', passwd_write: '📝 /etc/passwd 쓰기 [어려움]', kernel: '💣 커널 익스플로잇 [어려움]' };
-  byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
+  // 어려움(미지 스택): 외부 경로를 미리 고르지 못하게 가린다 — 무작위 대상에서 직접 열거로 벡터를 발견.
+  const extHard = side === 'red' && ((typeof G !== 'undefined' && G.diff) === 'hard');
+  if (extHard) byId('psExt').innerHTML = `<div class="ps-note">🎯 어려움: 대상 스택은 <b>미지</b>입니다. 무작위 대상으로 시작해 <b>nmap·whatweb·소스 보기</b>로 직접 열거해 취약점을 찾으세요. (일부 단서는 미끼)</div>`;
+  else byId('psExt').innerHTML = Object.entries(EXT_LABELS).map(([k, v]) => `<button type="button" data-ep="${k}">${v}</button>`).join('');
   byId('psFlaw').innerHTML = Object.entries(FLAW_LABELS).map(([k, v]) => `<button type="button" data-fk="${k}">${v}</button>`).join('');
   const toggle = (container, attr, val) => {
     const was = container.querySelector(`[${attr}="${val}"]`);
@@ -2036,6 +2058,8 @@ function startRed(m) {
     M.smtpUsers = m.extPhase.smtpUsers; M.smtpMode = false;
     M.ldapData = m.extPhase.ldapData || null; M.webLoginData = m.extPhase.webLoginData || null; M.webLoginEnumDone = false;
     M.cookieData = m.extPhase.cookieData || null; M.burpActive = false; M.interceptOn = false; M.interceptedReq = null; M.cookieJar = {}; M.adminAccessed = false;
+    // 선행 PR 누락 보정: ssrf/lfi/jwt/dns 데이터가 M에 복사되지 않아 해당 공격 경로의 curl/dig 분기가 동작하지 않던 문제 수정(어려움 모드 풀의 경로 — 미지 스택에서 반드시 solvable해야 함)
+    M.ssrfData = m.extPhase.ssrfData || null; M.lfiData = m.extPhase.lfiData || null; M.jwtData = m.extPhase.jwtData || null; M.dnsData = m.extPhase.dnsData || null;
     M.httpHistory = []; M.sharkPackets = [];
     M.zapAlerts = []; M.zapHistory = []; M.zapSites = []; M.zapScanning = false; M.zapDone = false; M.zapSpiderRunning = false; M.zapSpiderDone = false; M.zapAscanRunning = false; M.zapAscanDone = false;
     M.sfScanning = false; M.sfDone = false; M.sfReport = null;
