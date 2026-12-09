@@ -46,6 +46,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .dopts button{flex:1;border:1.5px solid var(--line);background:var(--solid);border-radius:9px;padding:8px 6px;font-size:13px;font-weight:700;color:var(--ink)}
 .dopts button:hover{border-color:var(--honey)} .dopts button.on{border-color:var(--honey);background:rgba(242,179,61,.16);color:var(--honey)}
 .dhint{font-size:11.5px;color:var(--muted);line-height:1.5;min-height:17px}
+.dhint .d-persona{display:block;color:var(--ink);font-size:12px;margin-bottom:1px}
+.dhint .d-mech{display:block}
 .hintcmd{display:inline-flex;align-items:center;gap:5px;margin-top:7px;border:1px solid var(--ok);background:rgba(111,212,154,.12);border-radius:7px;padding:4px 10px;font-family:var(--mono);font-size:12px;color:var(--ok)} .hintcmd:hover{border-color:var(--honey)}
 .hintbox{position:fixed;top:60px;left:14px;z-index:28;width:min(320px,calc(100vw - 28px));max-height:min(200px,30vh);overflow-y:auto;text-align:left;border:1px solid var(--line);border-left:3px solid var(--honey);background:var(--panel);backdrop-filter:blur(6px);border-radius:4px 12px 12px 4px;padding:10px 13px;font-size:13px;line-height:1.55;animation:pop .2s ease-out}
 .hintbox[hidden]{display:none} .hintbox b{display:block;color:var(--honey);font-size:11.5px;margin-bottom:2px}

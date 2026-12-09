@@ -1801,13 +1801,13 @@ function closeTour() { byId('tour').hidden = true; if (!G.onboarded) { G.onboard
 
 /* ───────── 난이도 ───────── */
 const DIFFS = {
-  easy:   { key: 'easy',   label: '🙂 쉬움',   hint: '칩·힌트·가이드 · finger/rusers 열거 · 추적 없음 · 피벗 없음',       traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
-  normal: { key: 'normal', label: '😐 보통',   hint: 'FTP/NFS/웹취약점/SQLi 열거 · 직접 입력 · 추적 천천히',            traceK: .5,  noiseK: .6, riseK: .7 },
-  hard:   { key: 'hard',   label: '😈 어려움', hint: 'SNMP/X11/UNION SQLi/DB 침투 · 피벗 빈번 · 추적 빠름',            traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
+  easy:   { key: 'easy',   label: '🙂 쉬움',   persona: '🎓 입문 — IT·보안 전공생/부트캠프 지망',   hint: '칩·힌트·가이드 · finger/rusers 열거 · 추적 없음 · 피벗 없음',       traceK: 0,   noiseK: 0,  riseK: .45, guide: true },
+  normal: { key: 'normal', label: '😐 보통',   persona: '🧑‍💻 주니어 — SOC·레드팀/모의침투 지망', hint: 'FTP/NFS/웹취약점/SQLi 열거 · 직접 입력 · 추적 천천히',            traceK: .5,  noiseK: .6, riseK: .7 },
+  hard:   { key: 'hard',   label: '😈 어려움', persona: '🥷 시니어 현직 — 봐주지 않음',            hint: 'SNMP/X11/UNION SQLi/DB 침투 · 피벗 빈번 · 추적 빠름',            traceK: 1,   noiseK: 1,  riseK: 1, penalty: true },
 };
 function renderDiffSel() {
   byId('dOpts').innerHTML = Object.values(DIFFS).map(d => `<button type="button" data-d="${d.key}" class="${G.diff === d.key ? 'on' : ''}">${d.label}</button>`).join('');
-  byId('dHint').textContent = DIFFS[G.diff].hint;
+  byId('dHint').innerHTML = `<b class="d-persona">${esc(DIFFS[G.diff].persona || '')}</b><span class="d-mech">${esc(DIFFS[G.diff].hint)}</span>`;
   byId('dOpts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { G.diff = b.dataset.d; persist(); renderDiffSel(); SFX.blip(); }));
 }
 
