@@ -4661,7 +4661,7 @@ function enterStage(i) {
   saveRun();
 }
 function sevLabel(s) { return ({ info: 'INFO', low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' })[s] || 'INFO'; }
-function srcLabel(s) { return ({ auth: 'auth.log', access: 'access.log', syslog: 'syslog', suricata: 'Suricata', wazuh: 'Wazuh' })[s] || s; }
+function srcLabel(s) { return ({ auth: 'auth.log', access: 'access.log', syslog: 'syslog', suricata: 'Suricata', wazuh: 'Wazuh', edr: 'EDR', siem: 'SIEM', netflow: 'NetFlow' })[s] || s; }
 function pushSignal(s) {
   const el = document.createElement('button'); el.type = 'button'; el.className = 'sline'; el.dataset.src = s.src;
   const tsPart = s.ts ? `<span class="ts">${esc(s.ts)}</span>` : '';
@@ -4689,8 +4689,8 @@ function addIOC(ioc) {
   if (!M.iocs) M.iocs = [];
   if (M.iocs.some(i => i.type === ioc.type && i.val === ioc.val)) return;
   M.iocs.push(ioc);
-  const tl = { ip: '🌐 IP', user: '👤 사용자', path: '📁 경로', cmd: '⌨️ 명령', port: '🔌 포트' }[ioc.type] || ioc.type;
-  const tc = { ip: 'ioc-ip', user: 'ioc-user', path: 'ioc-path', cmd: 'ioc-cmd', port: 'ioc-port' }[ioc.type] || '';
+  const tl = { ip: '🌐 IP', user: '👤 사용자', path: '📁 경로', cmd: '⌨️ 명령', port: '🔌 포트', corr: '🔗 상관(소스)' }[ioc.type] || ioc.type;
+  const tc = { ip: 'ioc-ip', user: 'ioc-user', path: 'ioc-path', cmd: 'ioc-cmd', port: 'ioc-port', corr: 'ioc-cmd' }[ioc.type] || '';
   const tag = document.createElement('span'); tag.className = 'ioc-tag ' + tc;
   tag.textContent = `${tl}: ${ioc.val}`; byId('siocList').appendChild(tag);
 }
@@ -5043,7 +5043,10 @@ function startBlueIR(m) {
   const def = IR_INCIDENTS[m.irType] || IR_INCIDENTS.sqli, inc = m.incident, diff = M.diff;
   M.won = false; M.lost = false; M.fp = 0; M.wrong = 0;
   const contain = {}; def.containKeys.forEach(k => contain[k] = false);
-  const triage = {}; def.triageNeeds.forEach(k => triage[k] = false);
+  // 다중소스 상관(교차검증): 보통=소스 2개, 어려움=3개. 쉬움은 상관 없이 기존 단일신호 식별(입문 경로 유지).
+  const corrSrcs = diff.key === 'hard' ? ['edr', 'netflow', 'siem'] : diff.key === 'normal' ? ['edr', 'netflow'] : null;
+  const needs = def.triageNeeds.slice(); if (corrSrcs) needs.push('corr');
+  const triage = {}; needs.forEach(k => triage[k] = false);
   const prof = IR_PROFILES[m.irProfile] || IR_PROFILES.script_kiddie;
   const adaptEvery0 = ({ easy: 110, normal: 80, hard: 50 })[diff.key] || 80;
   const surgeBase0 = ({ easy: 1.25, normal: 1.4, hard: 1.6 })[diff.key] || 1.4;
@@ -5051,7 +5054,10 @@ function startBlueIR(m) {
   const surgeBase = 1 + (surgeBase0 - 1) * prof.surgeMult;
   M.ir = {
     type: m.irType, profile: prof, exfil: 0, phase: 0, tick: 0, emitEvery: 9, lastEmit: 0, lastAtkTick: 0,
-    contain, triage, fp: 0, availability: 100, overCount: 0, console: null, inc,
+    contain, triage, triageNeeds: needs, fp: 0, availability: 100, overCount: 0, console: null, inc,
+    compromiseTick: null, triagedTick: null,
+    // 다중소스 상관 상태: need 소스를 모두(got) 모아야 corr 키 완성. corrEvery 간격으로 증거 라인 보장 발행.
+    corr: corrSrcs ? { need: new Set(corrSrcs), got: new Set(), srcs: corrSrcs, every: diff.key === 'hard' ? 24 : 30, nextTick: 14, i: 0 } : null,
     rate: (def.rateByDiff[diff.key] || 3.0) * prof.rateMult,
     strict: diff.key === 'hard', guide: !!diff.guide,
     // 적응형 공격자 AI: 봉쇄에 반응해 우회·가속. 근본 원인을 고쳐야만 완전히 멈춘다. (프로파일이 빈도·강도·지속을 변조)
@@ -5067,7 +5073,8 @@ function startBlueIR(m) {
   irRenderGoals();
   openWin('winSoc'); irDashboard();
   irEmit({ src: 'wazuh', sev: 'info', k: 'normal', t: `[프로파일] 위협 인텔: ${prof.icon} ${prof.nm} — ${prof.desc}` });
-  irEmit(def.initialAlert(inc));
+  const ia = def.initialAlert(inc); ia._alert = true; irEmit(ia);
+  if (M.ir.corr) toast(`🔎 ${diff.key === 'hard' ? '어려움' : '보통'}: 공격 라인이 빨강으로 표시되지 않을 수 있어요 — 내용을 읽고, EDR·NetFlow·SIEM 소스 ${corrSrcs.length}개를 교차검증해 식별하세요`, true);
   mTimer = setInterval(blueIRTick, 100);
   toast(`🚨 실시간 침해 경보! 공격자 프로파일: ${prof.icon} ${prof.nm}`, true);
 }
@@ -5098,9 +5105,15 @@ function blueIRTick() {
     // 단, 바닥선(약 3.5초)마다 실제 공격 신호를 보장해 트리아지는 항상 가능.
     const vis = (ir.profile && ir.profile.visibility != null) ? ir.profile.visibility : 1;
     if (Math.random() < vis || (ir.tick - (ir.lastAtkTick || 0)) >= 35) { irEmit(def.nextLine(ir)); ir.lastAtkTick = ir.tick; }
-    else irEmit(irLegitLine());
+    else irEmit((ir.corr && Math.random() < 0.5) ? irDecoyLine() : irLegitLine());   // 미끼 섞기(다중소스일 때)
   }
-  if (ir.tick % 22 === 0) irEmit(irLegitLine());   // 정상 트래픽 트리클 — 가용성 맥락
+  // 다중소스 상관 증거 보장 발행: need 소스를 순환하며 주기적으로 공격 라인을 흘려 식별이 항상 가능하게
+  if (ir.corr && !ir.triage.corr && ir.tick >= ir.corr.nextTick) {
+    ir.corr.nextTick = ir.tick + ir.corr.every;
+    const src = ir.corr.srcs[ir.corr.i % ir.corr.srcs.length]; ir.corr.i++;
+    const cl = irCorrLines(ir)[src]; if (cl) irEmit(cl);
+  }
+  if (ir.tick % 22 === 0) irEmit((ir.corr && Math.random() < 0.4) ? irDecoyLine() : irLegitLine());   // 정상 트래픽 트리클 — 가용성 맥락(미끼 포함)
   if (ir.ai && ir.tick >= ir.ai.nextAdaptTick) irAttackerThink();
   if (ir.exfil >= 100) return loseBlueIR();
 }
@@ -5149,17 +5162,39 @@ function irLegitLine() {
   return { src: 'access', sev: 'info', k: 'normal', t: pool[Math.floor(Math.random() * pool.length)] };
 }
 let irTs = 9 * 3600 + 14 * 60;
+// 공격 라인을 눈에 띄게 빨강(.atk)으로 미리 표시할지 — 난이도로 스케일.
+// 쉬움: 전부 표시(입문자 가이드) · 보통: 절반만(나머지는 내용으로 식별) · 어려움: 표시 안 함(초기 경보·피벗만 예외)
+function irShouldFlag(s) {
+  if (s.k !== 'attack') return false;
+  if (s.pivot || s._alert) return true;              // 초기 경보·공격자 적응은 항상 보이게(맥락 제공)
+  const diff = (M.diff && M.diff.key) || 'normal';
+  if (diff === 'easy') return true;
+  if (diff === 'hard') return false;
+  let h = 0; const t = String(s.t); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;  // 보통: 텍스트 해시로 절반만
+  return h % 2 === 0;
+}
 function irEmit(s) {
   if (!M || !M.ir) return;
   irTs += 1 + Math.floor(Math.random() * 3);
   const ts = `${String(Math.floor(irTs / 3600) % 24).padStart(2, '0')}:${String(Math.floor(irTs / 60) % 60).padStart(2, '0')}:${String(irTs % 60).padStart(2, '0')}`;
-  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline' + (s.k === 'attack' ? ' atk' : '') + (s.pivot ? ' pivot' : ''); el.dataset.src = s.src;
+  const flag = irShouldFlag(s);
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'sline' + (flag ? ' atk' : '') + (s.pivot ? ' pivot' : ''); el.dataset.src = s.src;
+  el.dataset.truth = s.k === 'attack' ? 'a' : 'n';   // 정답(공격 여부) — 시각 표시와 분리. 테스트/클릭 분류에 사용
   el.innerHTML = `<span class="ts">${ts}</span><span class="sev ${s.sev}">${sevLabel(s.sev)}</span><span class="tag"></span><span class="src ${s.src}">[${srcLabel(s.src)}]</span>${esc(s.t)}`;
-  if (s.k === 'attack') el.addEventListener('click', () => irTag(s, el));
-  else el.addEventListener('click', () => { if (!el.dataset.t) { el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.ir.fp++; toast('⚠️ 정상 신호예요(오탐). 공격 라인만 분류하세요', true); } });
+  el.addEventListener('click', () => irClassify(s, el));
+  // 침해 시작 시각(최초 공격 신호) 기록 — 체류 시간(dwell) 계산용
+  if (s.k === 'attack' && M.ir.compromiseTick == null) M.ir.compromiseTick = M.ir.tick;
   const log = byId('slog'); log.appendChild(el); log.scrollTop = log.scrollHeight; SFX.blip(); alarm = Math.max(alarm, .3);
   applyLogFilter();
   while (log.children.length > 120) log.removeChild(log.firstChild);
+}
+// 라인 분류: 공격이면 식별 처리, 정상(미끼 포함)이면 오탐 비용
+function irClassify(s, el) {
+  if (!M || !M.ir || M.won || M.lost || el.dataset.t) return;
+  if (s.k === 'attack') { irTag(s, el); return; }
+  el.dataset.t = 'n'; el.classList.add('ok'); el.querySelector('.tag').textContent = '정상 · 오탐'; M.ir.fp++;
+  if ((M.diff && M.diff.key) === 'hard') { M.ir.availability = Math.max(0, M.ir.availability - 3); updateMeterLblIR(); }  // 어려움: 미끼 오분류에 가용성 비용
+  toast('⚠️ 정상 신호를 공격으로 분류했어요(오탐) — 내용을 더 살펴 공격만 분류하세요', true);
 }
 function irTag(s, el) {
   if (!M || !M.ir || M.won || M.lost || el.dataset.t) return;
@@ -5167,12 +5202,49 @@ function irTag(s, el) {
   alarm = 1; SFX.alarm();
   byId('openSoc').classList.add('alert'); setTimeout(() => byId('openSoc').classList.remove('alert'), 800);
   const def = irDef(), was = irTriaged();
-  (s.ioc || []).forEach(i => { addIOC(i); const k = def.triageFromIoc(i); if (k) M.ir.triage[k] = true; });
+  (s.ioc || []).forEach(i => {
+    if (i.type === 'corr') { // 다중소스 상관: 서로 다른 소스 ≥2개를 모아야 'corr' 키 완성
+      addIOC(i);
+      if (M.ir.corr) { M.ir.corr.got.add(i.val); if ([...M.ir.corr.need].every(x => M.ir.corr.got.has(x))) M.ir.triage.corr = true; }
+      return;
+    }
+    addIOC(i); const k = def.triageFromIoc(i); if (k && M.ir.triageNeeds.indexOf(k) >= 0) M.ir.triage[k] = true;
+  });
   byId('sioc').hidden = false; irRenderGoals();
-  if (!was && irTriaged()) toast(def.triageToast(M.ir.inc));
+  if (!was && irTriaged()) { if (M.ir.triagedTick == null) M.ir.triagedTick = M.ir.tick; toast(def.triageToast(M.ir.inc) + ` · ⏳ 체류 ${irDwellSec()}s`); }
   if (M.ir.console) irOpenConsole(M.ir.console); // 콘솔 열려있으면 triage 상태 갱신
 }
-function irTriaged() { const def = irDef(), t = M.ir.triage; return def.triageNeeds.every(k => t[k]); }
+function irTriaged() { const needs = (M.ir && M.ir.triageNeeds) || irDef().triageNeeds, t = M.ir.triage; return needs.every(k => t[k]); }
+// 체류 시간(초): 최초 공격 신호 → 식별 완료(미완이면 현재까지). tick=0.1초
+function irDwellSec() {
+  if (!M || !M.ir || M.ir.compromiseTick == null) return 0;   // 침해 시작 전에는 0
+  const end = M.ir.triagedTick != null ? M.ir.triagedTick : M.ir.tick;
+  return Math.max(0, Math.round((end - M.ir.compromiseTick) / 10));
+}
+// 다중소스 상관 증거 라인(EDR·NetFlow·SIEM) — 사건별 특정 값을 일반화해 생성. 전부 truth=attack.
+function irCorrLines(ir) {
+  const inc = ir.inc || {}, host = (M && M.hostname) || 'ubuntu-arena';
+  const who = inc.atkIp || (inc.botIps && inc.botIps[0]) || inc.attacker || 'unknown';
+  return {
+    edr: { src: 'edr', sev: 'high', k: 'attack', ioc: [{ type: 'corr', val: 'edr' }], t: `edr · 비정상 프로세스 체인: ${['sh -c curl', 'python3', 'powershell -enc'][rint(0, 2)]} ← 웹/앱 프로세스가 생성, 외부 연결 시도 (연계: ${who})` },
+    netflow: { src: 'netflow', sev: 'high', k: 'attack', ioc: [{ type: 'corr', val: 'netflow' }], t: `netflow · ${host} → ${who} 지속 세션 ${rint(2, 44)}MB 아웃바운드 — 베이스라인 대비 급증(비정상 egress)` },
+    siem: { src: 'siem', sev: 'critical', k: 'attack', ioc: [{ type: 'corr', val: 'siem' }], t: `siem · 상관규칙 발화 — 인증 이상 + 대용량 egress 동시 관측, 데이터 반출 의심 (${who})` },
+  };
+}
+// 미끼(decoy): 의심스러워 보이지만 실제로는 정상인 이벤트. 난이도가 높을수록 자주·그럴듯하게 섞인다.
+function irDecoyLine() {
+  const u = 10 + Math.floor(Math.random() * 230);
+  const pool = [
+    { src: 'siem', sev: 'medium', t: `siem · 다수 404 from 10.66.1.5 — 등록된 취약점 스캐너(화·목 정기 점검 창), 화이트리스트 IP` },
+    { src: 'edr', sev: 'medium', t: `edr · powershell.exe ← explorer.exe (서명됨) — 관리자 PnP 드라이버 업데이트(정상)` },
+    { src: 'netflow', sev: 'low', t: `netflow · 10.66.1.5 → 185.12.0.9:443 ${rint(1, 6)}.${rint(0, 9)}MB — 소프트웨어 업데이트 CDN(정상)` },
+    { src: 'edr', sev: 'medium', t: `edr · backup-agent.exe → \\\\nas\\backups (스케줄 03:00 백업 창, 서명됨)` },
+    { src: 'siem', sev: 'low', t: `siem · 승인된 침투테스트 창 공지 — 10.66.9.7 (레드팀, 변경관리 CHG-${rint(1000, 9999)})` },
+    { src: 'netflow', sev: 'low', t: `netflow · 10.66.1.${u} → 10.66.2.20:3306 ${rint(1, 9)}00KB — 정상 리포팅 배치(내부)` },
+    { src: 'access', sev: 'info', t: `10.66.1.${u} - - "GET /metrics HTTP/1.1" 200 — Prometheus 스크레이프(정상)` },
+  ];
+  const n = pool[Math.floor(Math.random() * pool.length)]; n.k = 'normal'; return n;
+}
 function irDashboard() {
   M.ir.console = null;
   const def = irDef(), ct = M.ir.contain;
@@ -5397,7 +5469,8 @@ function irTradeoff(g, okMsg, name) {
 function updateMeterLblIR() {
   if (!M || !M.ir) return; const def = irDef();
   const av = Math.round(M.ir.availability);
-  byId('meterLbl').textContent = def.meterBase + ' · ' + def.phaseLabel(M.ir.exfil) + (av < 100 ? ` · 가용성 ${av}%` : '');
+  const dwell = M.ir.compromiseTick != null ? ` · ⏳ 체류 ${irDwellSec()}s${M.ir.triagedTick != null ? '(식별완료)' : ''}` : '';
+  byId('meterLbl').textContent = def.meterBase + ' · ' + def.phaseLabel(M.ir.exfil) + (av < 100 ? ` · 가용성 ${av}%` : '') + dwell;
 }
 function irConWaf(inc) {
   irConsoleShell('🛡️ WAF 규칙 빌더 (ModSecurity / Cloudflare)', irWarn() + `
@@ -5730,8 +5803,10 @@ function irCheckWin() {
 }
 function irGrade() {
   const av = Math.round(M.ir.availability), fp = M.ir.fp;
-  if (av >= 95 && fp === 0) return { g: 'S', nm: 'S (완벽 — 무중단·무오탐)' };
-  if (av >= 80) return { g: 'A', nm: 'A (양호)' };
+  const diff = (M.diff && M.diff.key) || 'normal';
+  const dwell = irDwellSec(), fast = dwell <= ({ easy: 60, normal: 35, hard: 22 }[diff] || 35);
+  if (av >= 95 && fp === 0 && fast) return { g: 'S', nm: 'S (완벽 — 무중단·무오탐·신속 탐지)' };    // dwell은 S↔A만 가름
+  if (av >= 80) return { g: 'A', nm: 'A (양호' + (fast ? '' : ' — 탐지 지연') + ')' };
   if (av >= 55) return { g: 'B', nm: 'B (가용성 저하)' };
   return { g: 'C', nm: 'C (과차단으로 서비스 영향 큼)' };
 }
@@ -5739,7 +5814,7 @@ function irStats() {
   const def = irDef(), ct = M.ir.contain, done = def.consoles.filter(c => ct[c.key]).map(c => c.title);
   const av = Math.round(M.ir.availability);
   const prof = M.ir.profile ? `${M.ir.profile.icon} ${M.ir.profile.nm}` : '-';
-  return `⏱ ${fmtTime(elapsedMs())} · 🎭 공격자 ${prof} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · ✅ 가용성 ${av}% · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}% · 🏅 등급 ${irGrade().nm}`;
+  return `⏱ ${fmtTime(elapsedMs())} · 🎭 공격자 ${prof} · 🛡️ 봉쇄 ${done.length}/${def.containKeys.length}(${done.join('·') || '없음'}) · 🔗 식별 ${irTriaged() ? '완료' : '미완'} · ⏳ 체류(탐지지연) ${irDwellSec()}s · ✅ 가용성 ${av}% · 🚨 오탐 ${M.ir.fp}회 · 🤖 공격자 적응 ${(M.ir.ai && M.ir.ai.adaptCount) || 0}회 · 📉 진행 ${Math.round(M.ir.exfil)}% · 🏅 등급 ${irGrade().nm}`;
 }
 function winBlueIR() {
   if (M.won) return; M.won = true; stopTimer(); if (!PVP.on) clearRun(); setDanger(false); ringTint(0x6fd49a);
@@ -7220,7 +7295,21 @@ function boot() {
   else if (!G.onboarded) openOnboard();
   window.__inc = { ir: {
       start: (seed, diff, type, profile) => { if (diff && DIFFS[diff]) G.diff = diff; const s = seed || 'IRTEST'; const m = genBlueIRCase(s, { type: type || 'sqli', profile: profile }); ALL_MISSIONS[m.id] = m; startMission(m.id); beginMission(); },
-      tagAttacks: () => { [...document.querySelectorAll('#slog .sline.atk:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
+      tagAttacks: () => { [...document.querySelectorAll('#slog .sline[data-truth="a"]:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
+      triageState: () => M && M.ir && { triage: Object.assign({}, M.ir.triage), needs: M.ir.triageNeeds.slice(), triaged: irTriaged(), dwell: irDwellSec(), corr: M.ir.corr ? { need: [...M.ir.corr.need], got: [...M.ir.corr.got] } : null },
+      lines: () => [...document.querySelectorAll('#slog .sline')].map(el => ({ src: el.dataset.src, truth: el.dataset.truth, flagged: el.classList.contains('atk'), classified: el.dataset.t || null, text: el.textContent })),
+      clickLine: (needle) => { const el = [...document.querySelectorAll('#slog .sline:not([data-t])')].find(x => x.textContent.indexOf(needle) >= 0); if (!el) return null; const truth = el.dataset.truth; el.click(); return { truth, text: el.textContent }; },
+      emitCorr: (src) => { if (!M || !M.ir || !M.ir.corr) return false; const cl = irCorrLines(M.ir)[src]; if (cl) irEmit(cl); return true; },
+      completeTriage: () => {
+        if (!M || !M.ir) return false;
+        for (let r = 0; r < 16 && !irTriaged(); r++) {
+          M.ir.lastAtkTick = M.ir.tick; irEmit(irDef().nextLine(M.ir));
+          if (M.ir.corr) [...M.ir.corr.need].forEach(src => { const cl = irCorrLines(M.ir)[src]; if (cl) irEmit(cl); });
+          [...document.querySelectorAll('#slog .sline[data-truth="a"]:not([data-t])')].forEach(el => el.click());
+          M.ir.tick += 5;
+        }
+        return irTriaged();
+      },
       waf: cfg => { cfg = cfg || {}; irOpenConsole('waf'); byId('wafField').value = cfg.field || 'query'; byId('wafParam').value = cfg.param !== undefined ? cfg.param : 'id'; byId('wafMatch').value = cfg.match || 'sqli'; if (byId('wafPL')) byId('wafPL').value = cfg.pl !== undefined ? String(cfg.pl) : '2'; byId('wafAction').value = cfg.action || 'block'; byId('wafApply').click(); return M.ir.contain.waf; },
       vault: (path) => { irOpenConsole('vault'); const sel = path || M.ir.inc.secret.path; const row = [...document.querySelectorAll('#sact .ir-secret')].find(r => r.dataset.path === sel); if (row) { row.querySelector('.ir-revoke').click(); row.querySelector('.ir-rotate').click(); } return M.ir.contain.vault; },
       fixCode: src => { irOpenConsole('code'); if (src !== undefined) byId('codeEdit').value = src; byId('codeApply').click(); return M.ir.contain.code; },
@@ -7235,7 +7324,7 @@ function boot() {
       mfa: (cfg) => { cfg = cfg || {}; irOpenConsole('mfa'); byId('mfaOtp').value = cfg.otp || 'required'; byId('mfaLock').value = cfg.lockout || 'on'; if (byId('mfaLockN')) byId('mfaLockN').value = cfg.failN !== undefined ? cfg.failN : ''; byId('mfaApply').click(); return M.ir.contain.mfa; },
       setExfil: v => { if (M && M.ir) M.ir.exfil = v; },
       forceAdapt: () => { if (M && M.ir && M.ir.ai) { M.ir.ai.nextAdaptTick = M.ir.tick; irAttackerThink(); return M.ir.ai.adaptCount; } return 0; },
-      state: () => M && M.ir && { type: M.ir.type, profile: M.ir.profile && M.ir.profile.key, rate: M.ir.rate, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), fp: M.ir.fp, availability: M.ir.availability, grade: irGrade().g, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, atkLines: document.querySelectorAll('#slog .sline.atk').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, adaptEvery: M.ir.ai.adaptEvery, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
+      state: () => M && M.ir && { type: M.ir.type, profile: M.ir.profile && M.ir.profile.key, rate: M.ir.rate, exfil: M.ir.exfil, phase: M.ir.phase, contain: Object.assign({}, M.ir.contain), triage: Object.assign({}, M.ir.triage), triageNeeds: M.ir.triageNeeds.slice(), triaged: irTriaged(), dwell: irDwellSec(), corr: M.ir.corr ? { need: [...M.ir.corr.need], got: [...M.ir.corr.got] } : null, fp: M.ir.fp, availability: M.ir.availability, grade: irGrade().g, won: M.won, lost: M.lost, logs: document.querySelectorAll('#slog .sline').length, atkLines: document.querySelectorAll('#slog .sline.atk').length, trueAtkLines: document.querySelectorAll('#slog .sline[data-truth="a"]').length, ai: M.ir.ai && { adaptCount: M.ir.ai.adaptCount, surge: (M.ir.tick < M.ir.ai.surgeUntil ? M.ir.ai.surge : 1), surgeActive: M.ir.tick < M.ir.ai.surgeUntil, adaptEvery: M.ir.ai.adaptEvery, lastPivot: M.ir.ai.lastPivot }, rootDone: irRootDone(), edgeDone: irEdgeDone() },
     }, rand: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startRandom(kind, seed); beginMission(); }, randB: (kind, seed, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startBlueRandom(kind, seed); beginMission(); }, gen: genCase, genB: genBlueCase, pack: packChallenge, unpack: unpackChallenge, challenge: (code, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startChallenge(unpackChallenge(code)); beginMission(); }, start: (id, diff) => { if (diff && DIFFS[diff]) G.diff = diff; startMission(id); beginMission(); }, diff: d => { if (DIFFS[d]) { G.diff = d; persist(); } }, state: () => M && { side: M.def.side, user: M.user, pwd: M.pwd, won: M.won, lost: M.lost, stage: M.stageI, meter: M.meter, trace: M.trace, noise: M.noise, detected: M.detected, goal: M.goal, pivot: M.pivot, hostname: M.hostname, onArena: M.onArena, net: M.net, pvp: PVP.on }, run: s => M && M.def.side === 'red' && runCmd(s), act: i => { const st = M.def.stages[M.stageI]; chooseAct(st, i); }, pickTech: () => { const st = M.def.stages[M.stageI]; const b = [...document.querySelectorAll('#sact .acts.tech button')].find(x => x.dataset.tk === st.tech); if (b) { b.click(); return true; } return false; }, pickRoot: () => { const b = [...document.querySelectorAll('#cxOpts button')].find(x => x.dataset.tk === M.def.rootTech); if (b) { b.click(); return true; } return false; }, techOpts: () => techChoices, g: () => G, m: () => M };
 }
 if (window.THREE) boot(); else addEventListener('load', () => window.THREE ? boot() : (byId('loader').textContent = '3D 라이브러리를 불러오지 못했어요.'));

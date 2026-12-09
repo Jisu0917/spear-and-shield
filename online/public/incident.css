@@ -134,6 +134,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sline .sev.critical{background:rgba(180,60,220,.2);color:#d898f0}
 .sline .src{font-weight:700;margin-right:6px} .sline .src.wazuh{color:var(--blue)} .sline .src.suricata{color:var(--honey)} .sline .src.sys{color:var(--muted)}
 .sline .src.auth{color:#7ec8e3} .sline .src.access{color:var(--ok)} .sline .src.syslog{color:var(--muted)}
+.sline .src.edr{color:#c9a4ff} .sline .src.siem{color:#f2b33d} .sline .src.netflow{color:#5ad1c0}
 .sline .tag{float:right;margin-left:8px;font-family:var(--body);font-size:11px;font-weight:700}
 .sline.mark{border-color:var(--red);background:rgba(232,85,63,.12)} .sline.mark .tag{color:#ff8f7d}
 .sline.ok{opacity:.55;border-color:var(--ok)} .sline.ok .tag{color:var(--muted)}
