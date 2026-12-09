@@ -25,6 +25,7 @@ function loadG() { // 손상된 저장값은 항목별로 버리고 기본값으
   if ('diff' in s) { if (['easy', 'normal', 'hard'].includes(s.diff)) g.diff = s.diff; else bad(); }
   if ('daily' in s) { if (isObj(s.daily) && typeof s.daily.last === 'string' && Number.isFinite(s.daily.streak)) g.daily = { last: s.daily.last, streak: s.daily.streak }; else bad(); }
   if (s.annDismissed === true) g.annDismissed = true;
+  if (s.onboarded === true) g.onboarded = true;
   return g;
 }
 const G = loadG();
@@ -1729,6 +1730,52 @@ function openSubPick(group) {
 }
 function closeSubPick() { byId('subPick').hidden = true; byId('lobbyCols').hidden = false; }
 function openLobby() { stopMission(); byId('lobby').hidden = false; renderLobby(); }
+
+/* ───────── 온보딩 튜토리얼 ───────── */
+const TOUR = {
+  red: [
+    { t: '목표 — 보석까지 가는 길', m: `<ul class="tm-goals"><li class="done">✓ 정찰 · 열거</li><li class="done">✓ 침투 (취약점)</li><li class="cur">▸ 내부 이동 · 권한 상승</li><li>· 보석(flag) 획득</li></ul>`,
+      b: '가상의 회사 서버(<code>ubuntu-arena</code>)에 침투해 가장 깊은 곳의 <b>보석(flag)</b>까지 도달하는 게 목표예요. 흐름은 실무 킬체인 그대로 — <b>정찰 → 열거 → 침투 → 측면 이동 → 권한 상승 → 목표 접근</b>이에요. 모든 공격은 <b>시뮬레이션</b>이라 실제 피해는 없어요.' },
+    { t: '도구 독 — 작전 장비', m: `<div class="tm-dock"><div class="tm-tool"><span>📁</span>파일</div><div class="tm-tool"><span>💻</span>터미널</div><div class="tm-tool"><span>🗺️</span>네트워크</div><div class="tm-tool"><span>🦊</span>브라우저</div><div class="tm-tool"><span>🔥</span>Burp</div></div>`,
+      b: '화면 <b>아래쪽 독</b>에서 도구를 열어요. <b>터미널</b>로 명령을 치고, <b>파일</b> 탐색기로 서버를 뒤지고, <b>브라우저·Burp·Wireshark·ZAP</b> 같은 실무 도구를 작전에 맞게 꺼내 써요. 어떤 도구가 열릴지는 사건마다 달라요.' },
+    { t: '터미널 — 직접 명령', m: `<div class="tm-term"><div><span class="pr">arena$</span> <span class="cm">nmap -sV 10.10.12.7</span></div><div class="ot">22/tcp  open  ssh</div><div class="ot">80/tcp  open  http</div><div><span class="pr">arena$</span> <span class="cm">cat /var/www/config.php</span></div><div class="ot">DB_PASS = <span class="hl">"s3cr3t!"</span></div></div>`,
+      b: '터미널에 명령을 <b>직접</b> 입력해요. 프롬프트 위의 <b>chips(자주 쓰는 명령)</b>를 눌러 빠르게 넣을 수도 있어요. 설정 파일·히스토리에 남은 <b>자격 증명</b>이 가장 흔한 침투 열쇠예요 — 꼼꼼히 열거하세요.' },
+    { t: '신호 — 시끄러우면 들킨다', m: `<div class="tm-meter"><span>침투도</span><div class="tk"><i style="width:45%"></i></div><b style="color:var(--ink)">45%</b></div><div class="tm-meter" style="margin-top:7px"><span>신호(소음)</span><div class="tk"><i style="width:70%;background:var(--red)"></i></div><b style="color:var(--ink)">높음</b></div>`,
+      b: '시간은 그냥 흐르지 않아요. <b>nmap·브루트포스</b>처럼 로그·패킷에 흔적이 남는 행동을 해야 비로소 시간이 흐르고, <b>티를 많이 낼수록 더 빨리</b> 흘러요. 방패가 추적을 끝내기 전에 — 최대한 <b>조용히</b> 움직이세요.' },
+    { t: 'HUD · 힌트 · 난이도', m: `<div class="tm-diff"><b>쉬움</b><b class="on">보통</b><b>어려움</b></div>`,
+      b: '왼쪽 위 <b>임무 HUD</b>에 목표 체크리스트와 침투도가 보여요. 막히면 <b>💡 힌트</b>, 잠깐 멈추려면 <b>⏸ (Esc)</b>. <b>난이도</b>는 쉬움(입문)·보통(주니어)·어려움(현직) — 어려움은 정확한 구문, WAF 우회, 열거 기반 권한 상승까지 요구해요. 이제 <b>🎯 침투 미션</b>이나 <b>🎲 무한 작전</b>으로 시작해 보세요!' },
+  ],
+  blue: [
+    { t: '역할 — SOC 침해대응', m: `<div class="tm-log"><div class="tm-line"><span class="tm-src">auth.log</span>Accepted password for deploy</div><div class="tm-line atk"><span class="sv">[HIGH]</span> <span class="tm-src">IDS</span> SQLi 패턴 탐지 /login?id=</div><div class="tm-line atk"><span class="sv">[HIGH]</span> <span class="tm-src">access</span> 1000+ req/s from 203.0.113.9</div></div>`,
+      b: '당신은 여러 기업을 지키는 <b>MSSP SOC 분석가</b>예요. "침입 발생!" 경보가 뜨면, 끊임없이 쌓이는 <b>실시간 로그</b>에서 진짜 공격을 가려내고, 공격자가 자료를 <b>탈취하기 전에</b> 막아야 해요.' },
+    { t: '관제탑 — SIEM 타임라인', m: `<div class="tm-log"><div class="tm-line atk"><span class="sv">[HIGH]</span> <span class="tm-src">suricata</span> ' OR 1=1-- 주입 시도 👈 클릭해 분류</div><div class="tm-line"><span class="tm-src">syslog</span> cron session opened</div></div>`,
+      b: '<b>🗼 관제탑</b>에 auth·access·syslog·IDS 로그가 흘러요. 위쪽 필터로 출처를 좁히고, <b>빨간 공격 라인을 클릭</b>해 어떤 공격인지 <b>트리아지(분류)</b>해요. 정상 로그 사이에 숨은 침입의 흔적을 찾는 게 핵심이에요.' },
+    { t: '대응 콘솔 — 손으로 봉쇄', m: `<div class="tm-cons"><div class="tm-con"><span>🧱</span>WAF</div><div class="tm-con"><span>🔐</span>Vault</div><div class="tm-con"><span>🧩</span>시큐어코딩</div><div class="tm-con"><span>🔥</span>방화벽</div><div class="tm-con"><span>⚖️</span>OPA</div><div class="tm-con"><span>☁️</span>Cloudflare</div></div>`,
+      b: '분류가 끝나면 <b>실제 보안 도구</b>로 직접 막아요 — WAF 규칙, Vault 비밀 회전, 시큐어 코딩 패치, 방화벽·쿠키·OPA 정책, Cloudflare·Tailscale·MFA까지. 이론 퀴즈가 아니라 <b>설정을 손으로</b> 바로잡는 거예요.' },
+    { t: '레이스 — 뿌리와 경계', m: `<div class="tm-meter"><span>공격자 탈취</span><div class="tk"><i style="width:60%;background:var(--red)"></i></div><b style="color:var(--ink)">60%</b></div><div class="tm-meter" style="margin-top:7px"><span>봉쇄 진행</span><div class="tk"><i style="width:40%"></i></div><b style="color:var(--ink)">2/5</b></div>`,
+      b: '공격자 <b>AI는 당신의 대응에 적응</b>하며 계속 길을 바꿔요. 제한 시간 안에 침입의 <b>뿌리(근본 원인)</b>와 열린 <b>경계</b>를 모두 막으면 승리, 공격자가 먼저 탈취에 성공하면 패배예요.' },
+    { t: '트레이드오프 · AAR', m: `<div class="tm-meter"><span>정상 트래픽 가용성</span><div class="tk"><i style="width:82%"></i></div><b style="color:var(--ink)">82%</b></div>`,
+      b: '무작정 다 차단하면 <b>정상 사용자</b>까지 끊겨 <b>가용성</b>이 떨어지고 등급이 깎여요 — 정밀하게 막아야 해요. 사건이 끝나면 <b>AAR(복기)</b>에서 MITRE ATT&CK·D3FEND로 무엇을 놓쳤는지 돌아봐요. 이제 <b>🚨 라이브 침해대응</b>으로 들어가 보세요!' },
+  ],
+};
+let tourSide = 'red', tourI = 0;
+function openOnboard() { tourSide = 'red'; byId('lobby').hidden = true; byId('onboard').hidden = false; }
+function closeOnboard(markSeen) { byId('onboard').hidden = true; if (markSeen && !G.onboarded) { G.onboarded = true; persist(); } if (byId('tour').hidden) openLobby(); }
+function startTour(side) { tourSide = side === 'blue' ? 'blue' : 'red'; tourI = 0; byId('onboard').hidden = true; if (!G.onboarded) { G.onboarded = true; persist(); } byId('tour').hidden = false; renderTourStep(); }
+function renderTourStep() {
+  const steps = TOUR[tourSide], s = steps[tourI], isR = tourSide === 'red';
+  byId('tourBadge').className = 'tour-badge ' + (isR ? 'r' : 'b'); byId('tourBadge').textContent = isR ? '🗡️ 창' : '🛡️ 방패';
+  byId('tourCount').textContent = `${tourI + 1} / ${steps.length}`;
+  byId('tourTitle').textContent = s.t;
+  byId('tourMock').innerHTML = s.m;
+  byId('tourBody').innerHTML = s.b;
+  byId('tourDots').innerHTML = steps.map((_, i) => `<i class="${i === tourI ? 'on' : ''}"></i>`).join('');
+  byId('tourPrev').style.visibility = tourI === 0 ? 'hidden' : 'visible';
+  byId('tourNext').textContent = tourI === steps.length - 1 ? '시작하기 ✓' : '다음 →';
+}
+function tourNext() { const steps = TOUR[tourSide]; if (tourI < steps.length - 1) { tourI++; SFX.blip(); renderTourStep(); } else closeTour(); }
+function tourPrev() { if (tourI > 0) { tourI--; SFX.blip(); renderTourStep(); } }
+function closeTour() { byId('tour').hidden = true; if (!G.onboarded) { G.onboarded = true; persist(); } openLobby(); }
 
 /* ───────── 난이도 ───────── */
 const DIFFS = {
@@ -6645,6 +6692,19 @@ function renderTrophy() {
   const got = Object.keys(G.codex).filter(id => CODEX[id]); byId('codex').innerHTML = got.length ? got.map(id => `<li><b>${esc(CODEX[id].nm)}</b><br><span class="c">${esc(CODEX[id].c)}</span></li>`).join('') : '<li class="c">아직 없어요.</li>';
 }
 byId('subPickBack').addEventListener('click', () => { SFX.blip(); closeSubPick(); });
+// 온보딩
+byId('howtoBtn').addEventListener('click', () => { SFX.blip(); openOnboard(); });
+byId('onbRed').addEventListener('click', () => { SFX.blip(); startTour('red'); });
+byId('onbBlue').addEventListener('click', () => { SFX.blip(); startTour('blue'); });
+byId('onbSkip').addEventListener('click', () => { SFX.blip(); closeOnboard(true); });
+byId('tourNext').addEventListener('click', tourNext);
+byId('tourPrev').addEventListener('click', tourPrev);
+byId('tourX').addEventListener('click', () => { SFX.blip(); closeTour(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!byId('tour').hidden) { e.preventDefault(); closeTour(); }
+  else if (!byId('onboard').hidden) { e.preventDefault(); closeOnboard(true); }
+});
 byId('trophyBtn').addEventListener('click', () => { renderTrophy(); byId('trophyModal').hidden = false; });
 byId('resetSave').addEventListener('click', () => { if (!confirm('클리어 기록·전리품·통찰 토큰·진행 중인 작전을 모두 지우고 처음 상태로 돌아갈까요?')) return; resetSaveData(); renderLobby(); toast('저장 데이터를 초기화했어요'); });
 // 도전장
@@ -6789,6 +6849,7 @@ function boot() {
   renderHud(); openLobby(); byId('loader').hidden = true;
   if (saveRecovered) { persist(); toast('저장 데이터 일부가 손상돼 기본값으로 복구했어요', true); }
   const cq = new URLSearchParams(location.search).get('c'); if (cq) { const ch = unpackChallenge(cq); if (ch) startChallenge(ch); else toast('도전장 코드가 올바르지 않아요', true); }
+  else if (!G.onboarded) openOnboard();
   window.__inc = { ir: {
       start: (seed, diff, type, profile) => { if (diff && DIFFS[diff]) G.diff = diff; const s = seed || 'IRTEST'; const m = genBlueIRCase(s, { type: type || 'sqli', profile: profile }); ALL_MISSIONS[m.id] = m; startMission(m.id); beginMission(); },
       tagAttacks: () => { [...document.querySelectorAll('#slog .sline.atk:not([data-t])')].forEach(el => el.click()); return M && M.ir && M.ir.triage; },
