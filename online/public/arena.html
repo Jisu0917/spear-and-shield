@@ -1,4 +1,5 @@
 <!-- 창과 방패 (Spear & Shield) · Copyright (c) 2026 Jisu0917. All rights reserved. 무단 복제·수정·재배포 금지 — LICENSE 참고 -->
+<meta charset="utf-8">
 <title>창과 방패</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -496,6 +497,7 @@ html.rm #flash.go,html.rm #danger.on,html.rm #timer.hurry,html.rm .pulse{animati
   <div class="diffrow" id="diffrow"><span class="difflbl"></span><div class="modeseg" id="diffseg" role="group" aria-label="난이도"><button type="button" data-d="2">쉬움</button><button type="button" data-d="4" aria-pressed="true">보통</button><button type="button" data-d="6">어려움</button></div></div>
   <label id="insightRow" hidden style="align-items:center;gap:8px;justify-content:center;font-size:13px;font-weight:800;color:var(--honey);cursor:pointer;border:1px solid rgba(242,179,61,.4);background:rgba(242,179,61,.1);border-radius:999px;padding:7px 15px"><input type="checkbox" id="insightUse" style="accent-color:#f2b33d;width:15px;height:15px"><span id="insightTxt"></span></label>
   <p class="tsub" id="modeHint" style="margin:0">진영을 고르면 한 판이 시작돼요</p>
+  <button class="howbtn" id="quickBtn" type="button" style="border-color:rgba(242,179,61,.5);color:#f2b33d">⚡ 빠른 한 판 (솔로 · 짧게 · 같은 배치 재대결)</button>
   <div class="campres" id="campRes" hidden></div>
   <p class="savenote">💾 이 브라우저에 자동 저장: 캠페인 진행(라운드·별) · 자유 대전 난이도 · 도감 · 플레이 기록 <button class="linkbtn" id="campDel" type="button" hidden>캠페인 저장 삭제</button></p>
   <div class="teams">
@@ -625,6 +627,24 @@ const THEME_ORDER=['meadow','snow','desert','night'];
 let THEME_MODE='auto',ROUND=0,TH=THEMES.meadow,THEME_KEY='meadow';
 const ROUND_FOCUS=[['패스워드·OSINT','10-19~27'],['웹 취약점·경로 탐색','10-28~11-02'],['SQL·자격증명 재사용','11-03~05'],['권한 상승 체인','11-10'],['파일 공유 익스플로잇','11-19~24'],['측면 이동·종합','11-24~26']];
 let GAMEMODE='free',CAMP=null,CUR_DIFF=3,CUR_DECEPTION=true,TUTOR=false,TUT=null;
+let QUICK=false,QUICK_SEED=0;   // 빠른 한 판(솔로): 짧은 제한시간 + 시드 고정 레이아웃(같은 배치 재대결)
+function startQuick(team){QUICK=true;QUICK_SEED=((Math.random()*1e9)|0)||1;GAMEMODE='free';CAMP=null;if(NET.on){try{netLeave();}catch(e){}}start(team||'red');}
+// 승부처(결정적 한 수) — S.log + 판정으로 실제 시간과 함께 한 줄 설명. 순수 함수(테스트용).
+function arenaDecisive(log,v,captured){
+  try{
+    log=Array.isArray(log)?log:[];
+    const first=k=>log.find(e=>e&&e.k===k), has=k=>log.some(e=>e&&e.k===k);
+    const T=e=>e&&typeof e.t==='number'?'T+'+Math.floor(e.t)+'s':'';
+    if(v==='TRAPPED'){const a=first('alarm'),b=first('bash');if(a)return (T(a)?T(a)+', ':'')+'미끼/룬 경보가 울린 걸 근거로 방패가 강타로 창을 몰아 추방했어요 — 경보라는 근거가 승부를 갈랐습니다.';return '방패가 창을 세 번 강타로 몰아 추방했어요.';}
+    if(v==='BLOCKED'){const h=first('harden_ok');return (h&&T(h)?T(h)+', ':'')+'방패가 성문을 미리 보강해 창의 돌파를 원천 차단했어요.';}
+    if(v==='EVADED'){return '창이 미끼를 간파(evade)하며 흔적을 거의 남기지 않고 목표에 접근했어요 — 탐지 근거가 부족했습니다.';}
+    if(v==='BREACH'||v==='BREACH+DETECTED'||captured){const c=first('cap_ok'),a=first('alarm');
+      if(a&&c)return (T(a)?T(a)+' ':'')+'경보가 울렸지만, 방패가 창을 추방하기 전 '+(T(c)?T(c)+'에 ':'')+'코어가 점령됐어요 — 대응 전환이 한발 늦었습니다.';
+      if(c)return (T(c)?T(c)+', ':'')+'방패의 경보 대응이 늦은 사이 창이 코어를 점령했어요.';
+      return '창이 코어를 점령해 침투에 성공했어요.';}
+    return log.length>2?'양측 공방이 팽팽했어요 — 결과 리포트에서 타임라인을 확인하세요.':'이번 판은 짧게 끝났어요 — 한 판 더로 승부처를 만들어 보세요.';
+  }catch(e){return '';}
+}
 let FREE_DIFF=4;try{const d=parseInt(localStorage.getItem('ss_diff'));if([2,4,6].includes(d))FREE_DIFF=d;}catch(e){}
 const DIFF_LABEL={2:'쉬움 — 상대 AI가 느긋하고 함정이 적어요',4:'보통 — 균형 잡힌 상대',6:'어려움 — 상대 AI가 빠르고 공격적이에요'};
 const TUT_STEPS_RED=[
@@ -643,7 +663,7 @@ const TUT_STEPS_BLUE=[
  {icon:'check',skill:'bash',last:true,text:'한 번 더! <b>방패 강타를 세 번</b> 맞히면 창을 <b>추방(TRAPPED)</b>해요. 경보라는 <b>근거</b>가 있어야 세션 강제 종료 같은 강한 대응을 할 수 있어요. (끝내려면 완료를 눌러도 돼요.)',done:()=>false}
 ];
 function tutSteps(){return TUTOR==='blue'?TUT_STEPS_BLUE:TUT_STEPS_RED;}
-function startTutorial(side){TUTOR=side||'red';CAMP=null;GAMEMODE='free';TUT={i:0};enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');start(TUTOR);}
+function startTutorial(side){TUTOR=side||'red';QUICK=false;CAMP=null;GAMEMODE='free';TUT={i:0};enterFS();updateFSBtn();audioInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();startBGM();$('#sound').innerHTML=svg(AU.on?'vol':'mute');start(TUTOR);}
 function coachShow(){const steps=tutSteps(),st=steps[TUT.i];$('#coach').hidden=false;
   if(TUT.won){$('#coach').innerHTML='<span class="ci" style="color:var(--ok)">'+svg('check')+'</span><div><div class="cstep" style="color:var(--ok)">🎉 추방 성공 · TRAPPED</div><div class="ct"><b>세 번</b> 맞혀 창을 쫓아냈어요! 경보라는 <b>근거</b>가 있었기에 세션 강제 종료 같은 강한 대응이 정당했어요. 이게 방패의 승리 조건이에요. 튜토리얼 끝 — 자유 대전·캠페인도 해 보세요!</div><div style="margin-top:9px"><button class="btn main" id="tutDone" type="button" style="padding:8px 16px;font-size:14px">'+svg('check')+'완료</button></div></div><button class="cx" id="coachSkip" type="button">건너뛰기 ✕</button>';
     document.querySelectorAll('.pulse').forEach(b=>b.classList.remove('pulse'));$('#coachSkip').onclick=endTutorial;$('#tutDone').onclick=endTutorial;return;}
@@ -683,7 +703,16 @@ const LITE_KEY='ss_lite';
 let LITE=(()=>{try{return localStorage.getItem(LITE_KEY)==='1';}catch(e){return false;}})();
 const LITE_LIGHTS=[];   // 가벼운 모드에서 끄는 장식용 광원(영웅 테두리 빛 · 바깥 모닥불)
 function liteLight(l){LITE_LIGHTS.push(l);l.visible=!LITE;return l;}
-const renderer=new THREE.WebGLRenderer({antialias:!LITE,powerPreference:'high-performance'});
+function arenaGlFail(){try{const L=$('#loading');if(!L)return;L.hidden=false;L.innerHTML='<div class="logo"><span class="s">창</span><span class="m">과</span><span class="h">방패</span></div>'
+  +'<div style="max-width:460px;margin:20px auto 0;text-align:center;line-height:1.6">'
+  +'<p style="font-weight:800;color:#f2b33d;font-size:16px;margin:0 0 6px">3D 전장을 띄울 수 없어요</p>'
+  +'<p style="color:#9aa3b2;font-size:13.5px;margin:0 0 16px">WebGL이 꺼져 있거나 이 브라우저·기기에서 지원되지 않아요. 전투 아레나는 3D가 필요해요.</p>'
+  +'<button type="button" onclick="location.reload()" style="padding:11px 22px;border-radius:11px;border:0;background:#f2b33d;color:#1a1206;font-weight:800;font-size:14.5px;cursor:pointer">↻ 다시 시도</button>'
+  +'<p style="color:#9aa3b2;font-size:12.5px;margin:16px 0 0">3D 없이도 즐길 수 있어요 — <a href="incident.html" style="color:#4fb3e8;font-weight:700">사건 조사실</a> · <a href="quiz.html" style="color:#4fb3e8;font-weight:700">이론 퀴즈</a></p>'
+  +'</div>';}catch(_){}}
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:!LITE,powerPreference:'high-performance'});}
+catch(e){arenaGlFail();return;}
 // 해상도 상한: 기본은 화면 배율 최대 2배, 다만 실제 픽셀 수가 약 2560×1600을 넘는 큰 고해상도 창(4K·레티나 전체화면)만 배율을 살짝 낮춘다.
 //   가벼운 모드는 배율 1배 이하 + 약 1600×900 픽셀 상한.
 function pixRatio(w,h){const d=window.devicePixelRatio||1,cap=LITE?1:2,budget=LITE?1600*900:2560*1600;
@@ -1007,6 +1036,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 
 function reset(){
   if(NET.on&&NET.seed!=null)seedOn(NET.seed); // 온라인: 양쪽이 동일한 정적 월드를 만들도록 시드 고정
+  else if(QUICK)seedOn(QUICK_SEED); // 빠른 한 판: 같은 배치 재대결을 위해 레이아웃을 시드로 고정(아래에서 seedOff로 플레이 난수는 복원)
   if(S){S.chests.forEach(c=>scene.remove(c.mesh));S.runes.forEach(r=>scene.remove(r.mesh));S.vill.forEach(v=>scene.remove(v.mesh));S.fx.forEach(f=>{scene.remove(f.obj);if(f.obj.material)f.obj.material.dispose();});}
   S={t:0,over:false,chests:[],runes:[],vill:[],fx:[],alarmed:false,alarms:0,tDetect:null,tFoot:null,decoyHits:0,evaded:0,keepOpen:false,captured:false,ejected:false,
      sla:100,slaBroken:false,vaultTripped:false,dockerAvail:false,dockerLocked:false,vaultInspected:false,scanUntil:0,stuckT:0,spawnT:1,hud:0,mini:0,pings:[],log:[],slow:0,pingCount:0,firstDetect:null,said:{},sys:[],sysId:0,sysDirty:false,noiseT:1,unread:0,selLine:null,conLock:0,judges:[],intel:{},redMarkUntil:0,files:[],
@@ -1028,7 +1058,7 @@ function reset(){
   if(!noAI)plan.push({wait:g2wait,fn:e=>bHarden(e,g2)});
   S.aiB.plan=plan;
   hideBubbles();closeTerm();$('#console').hidden=true;
-  if(NET.on&&NET.seed!=null)seedOff();
+  if((NET.on&&NET.seed!=null)||(QUICK&&!NET.on))seedOff(); // 레이아웃 시드 종료 → 플레이 중 난수(AI 등)는 평소대로
 }
 function addChest(p,decoy){const m=makeChest();m.position.set(p.x,0,p.z);m.rotation.y=-Math.PI/2+(Math.random()-.5)*.6;scene.add(m);
   const c={x:p.x,z:p.z,decoy,opened:false,inspected:false,mesh:m,lid:0};S.chests.push(c);return c;}
@@ -1562,14 +1592,16 @@ function showEnd(){
   const nw=collectFromMatch();
   const st=[['clock',R_.mttd==null?'—':R_.mttd.toFixed(0)+'s','MTTD',HEX.honey],['bell',S.alarms,'경보',HEX.honey],['drop',S.decoyHits,'미끼 적중',HEX.honey],['search',S.evaded,'미끼 간파',HEX.red],['flag',Math.floor(S.t)+'s','경기 시간',HEX.muted]];
   $('#endStats').innerHTML=st.map(s=>'<div class="st">'+svg(s[0],s[3])+'<b>'+s[1]+'</b><small>'+s[2]+'</small></div>').join('');
-  $('#report').innerHTML=(nw.length?'<section class="rc wide" style="border-color:var(--honey)"><h3>'+svg('book',HEX.honey)+'도감에 새로 발견 '+nw.length+'개</h3><div class="loot"><div class="p">'+nw.map(it=>it.name).join(' · ')+' — 도감에서 확인하세요.</div></div></section>':'')+R_.html;
+  const dec=arenaDecisive(S.log,v,S.captured);
+  const decHtml=dec?'<section class="rc wide" style="border-color:var(--honey);background:rgba(242,179,61,.08)"><h3>'+svg('bolt',HEX.honey)+'승부처 — 결정적 한 수</h3><div class="loot"><div class="p" style="font-size:14px;line-height:1.6">'+dec+'</div></div></section>':'';
+  $('#report').innerHTML=decHtml+(nw.length?'<section class="rc wide" style="border-color:var(--honey)"><h3>'+svg('book',HEX.honey)+'도감에 새로 발견 '+nw.length+'개</h3><div class="loot"><div class="p">'+nw.map(it=>it.name).join(' · ')+' — 도감에서 확인하세요.</div></div></section>':'')+R_.html;
   if(CAMP){CAMP.stars[CAMP.round-1]=win?1:0;campSave(CAMP.round<6?{round:CAMP.round+1,side:CAMP.side,stars:CAMP.stars}:null);
     $('#campbar').hidden=false;
     $('#campbar').innerHTML='<span>캠페인 · 라운드 '+CAMP.round+'/6</span><span class="cs">'+CAMPAIGN.map((_,i)=>svg('star',i<=CAMP.round-1?(CAMP.stars[i]?HEX.honey:HEX.muted):'rgba(255,255,255,.12)')).join('')+'</span>';
     if(CAMP.round<6){$('#again').innerHTML=svg('flag')+'다음 라운드 ▶';$('#swap').innerHTML=svg('replay')+'이 라운드 다시';$('#home').innerHTML=svg('home')+'캠페인 나가기';}
     else{$('#again').innerHTML=svg('medal')+'캠페인 완료 ▶';$('#swap').innerHTML=svg('replay')+'이 라운드 다시';$('#home').innerHTML=svg('home')+'처음으로';}
   }else if(NET.on){$('#campbar').hidden=true;$('#swap').hidden=true;$('#again').innerHTML=svg('replay')+(NET.role==='host'?'재대결':'재대결 요청');$('#home').innerHTML=svg('home')+'대전 나가기';}
-  else{$('#campbar').hidden=true;$('#swap').hidden=false;$('#again').innerHTML=svg('replay')+'다음 라운드';$('#swap').innerHTML=svg('swap')+(PLAYER==='red'?'방패로':'창으로');$('#home').innerHTML=svg('home')+'처음으로';}
+  else{$('#campbar').hidden=true;$('#swap').hidden=false;$('#again').innerHTML=svg('replay')+(QUICK?'같은 배치로 재대결':'다음 라운드');$('#swap').innerHTML=svg('swap')+(PLAYER==='red'?'방패로':'창으로');$('#home').innerHTML=svg('home')+'처음으로';}
   $('#hud').hidden=true;$('#end').hidden=false;$('#end').scrollTop=0;MODE='end';$('#again').focus();
 }
 
@@ -2070,7 +2102,7 @@ function netGuestFrame(dt){const s=NET.snap;if(!s)return;S.t=s.t;
   S.hud-=dt;if(S.hud<=0){S.hud=.1;updateHud();if(PLAYER==='blue')updateConBtn();}
   S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
   if(s.ov&&!S.over){endGame();}}
-function beginOnlineMatch(){NET.on=true;NET.snap=null;NET.buf=[];NET.delay=100;NET._al=0;_sendAcc=0;_sysAcc=0;NET.rm={me:false,peer:false};CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
+function beginOnlineMatch(){QUICK=false;NET.on=true;NET.snap=null;NET.buf=[];NET.delay=100;NET._al=0;_sendAcc=0;_sysAcc=0;NET.rm={me:false,peer:false};CAMP=null;GAMEMODE='free';FREE_DIFF=NET.diff;THEME_MODE=NET.theme;hideNet();start(NET.side);}
 function netRmCheck(){if(NET.rm&&NET.rm.me&&NET.rm.peer&&NET.role==='host'){ // 둘 다 재대결 동의 → 호스트가 새 판 시작(테마 랜덤 → BGM도 바뀜)
     NET.seed=(Math.random()*1e9)|0;NET.theme=THEME_ORDER[(Math.random()*4)|0];
     netSend({t:'start',seed:NET.seed,theme:NET.theme,diff:NET.diff,side:(NET.side==='red'?'blue':'red')});beginOnlineMatch();}}
@@ -2111,7 +2143,7 @@ function frame(now){
     if(!S.vaultTripped&&dist(r,VAULT_DOOR)<1.2){S.vaultTripped=true;S.decoyHits++;takeFile('vault',PLAYER==='red');say(r,'r_vault_trip',{urgent:true,force:true});alarm(VAULT_DOOR.x,VAULT_DOOR.z,'vault');}
     updateVillagers(dt);noiseLog(dt);S.mitmT=(S.mitmT||18)-dt;if(S.mitmT<=0&&region(r.x,r.z)==='out'){S.mitmT=14+Math.random()*12;syslog('kernel','arp: 10.66.10.20 moved from aa:bb:cc:00:01 to de:ad:'+rp().toString(16).slice(0,2)+':ad (중복 MAC)','mitm');}renderConsole();
     if(region(r.x,r.z)==='out'&&GATES.every(g=>g.hard)){S.stuckT+=dt;if(S.stuckT>8)endGame();}else S.stuckT=0;
-    if(!TUTOR&&S.t>=150)endGame();if(TUTOR)tutorCheck();
+    if(!TUTOR&&S.t>=(QUICK?75:150))endGame();if(TUTOR)tutorCheck();
     tension(dt);
     S.hud-=dt;if(S.hud<=0){S.hud=.1;updateHud();if(PLAYER==='blue'){updateConBtn();}}
     S.mini-=dt;if(S.mini<=0){S.mini=.066;drawMini();}
@@ -2452,7 +2484,7 @@ function renderCampResume(){const el=$('#campRes'),c=campLoad();$('#campDel').hi
   el.innerHTML='<button type="button" id="campGo">⏯ 캠페인 이어하기 · 라운드 '+c.round+'/6 · '+(c.side==='red'?'창(공격)':'방패(방어)')+' <small>★ '+won+'개 획득</small></button>';el.hidden=false;
   $('#campGo').onclick=()=>{const s=campLoad();if(!s){renderCampResume();return;}GAMEMODE='camp';document.querySelectorAll('#modeseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==='camp'?'true':'false'));syncModeUI();CAMP=s;sfx('click');showBrief();};}
 $('#campDel').addEventListener('click',()=>{if(!confirm('저장된 캠페인 진행을 지울까요?'))return;campSave(null);renderCampResume();});
-function pickSide(team){if(GAMEMODE==='camp'){const s=campLoad();if(s&&!confirm('진행 중인 캠페인(라운드 '+s.round+'/6)이 있어요. 지우고 라운드 1부터 새로 시작할까요?'))return;CAMP={round:1,side:team,stars:[]};showBrief();}else{CAMP=null;start(team);}}
+function pickSide(team){QUICK=false;if(GAMEMODE==='camp'){const s=campLoad();if(s&&!confirm('진행 중인 캠페인(라운드 '+s.round+'/6)이 있어요. 지우고 라운드 1부터 새로 시작할까요?'))return;CAMP={round:1,side:team,stars:[]};showBrief();}else{CAMP=null;start(team);}}
 $('#pickRed').addEventListener('click',()=>pickSide('red'));
 $('#pickBlue').addEventListener('click',()=>pickSide('blue'));
 function showBrief(){const c=CAMPAIGN[CAMP.round-1],rf=ROUND_FOCUS[c.foc];const side=CAMP.side==='red'?'창(공격)':'방패(방어)';
@@ -2477,6 +2509,7 @@ function showCampSummary(){campSave(null);const cleared=CAMP.stars.filter(x=>x).
   $('#sumHome').onclick=()=>{CAMP=null;$('#brief').hidden=true;$('#select').hidden=false;buildThemes();MODE='select';};
 }
 window.__pickSide=pickSide;window.__camp=()=>CAMP;
+$('#quickBtn').addEventListener('click',()=>startQuick('red'));
 $('#again').addEventListener('click',()=>{if(NET.on){netRematchClick();return;}if(CAMP){$('#end').hidden=true;if(CAMP.round<6){CAMP.round++;showBrief();}else showCampSummary();}else start(PLAYER);});
 $('#swap').addEventListener('click',()=>{if(NET.on)return;if(CAMP){$('#end').hidden=true;start(CAMP.side);}else start(PLAYER==='red'?'blue':'red');});
 $('#home').addEventListener('click',()=>{if(NET.on){netLeave();return;}CAMP=null;MODE='select';$('#end').hidden=true;$('#select').hidden=false;buildThemes();});
@@ -2543,6 +2576,7 @@ function boot(){
     makeStatus(ENT.red);makeStatus(ENT.blue);
     applyTheme('meadow');reset();ENT.red.x=-10;ENT.red.z=2;ENT.blue.x=-3;ENT.blue.z=-2;
     MODE='select';$('#loading').hidden=true;$('#title').hidden=false;
+    try{if(new URLSearchParams(location.search).get('quick')){$('#title').hidden=true;startQuick('red');}}catch(e){} // 사건조사실 결과 → "이 상황을 대전으로" 진입
     if(!ASSET.rogue||!ASSET.knight||!ASSET.med){const w=document.createElement('p');w.style.cssText='margin:0;font-size:12.5px;color:var(--muted);text-align:center';w.textContent='3D 모델 일부를 불러오지 못해 기본 모델로 표시 중이에요 ('+(LOAD_ERR.trim()||'원인 미상')+')';$('#select').appendChild(w);}
     requestAnimationFrame(t=>{last=t;frame(t);});
   });

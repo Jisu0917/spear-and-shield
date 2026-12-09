@@ -6298,6 +6298,10 @@ function finishMission(seal, title, sub, drops, lesson, lost, stats, lessonLabel
   byId('rNext').onclick = () => { byId('result').hidden = true; if (wasPvp) { pvpEnd(); openLobby(); } else if (lost) { funnelRestart('retry'); stopMission(); pending = def; beginMission(); } else if (chain) { funnelRestart('next'); def.side === 'blue' ? startBlueRandom('new') : startRandom('new'); } else openLobby(); };
   byId('rLobby').onclick = () => { byId('result').hidden = true; openLobby(); };
   byId('rShare').hidden = !def.challenge; if (def.challenge) { const txt = challengeShare(lost, stats || ''); byId('rShare').onclick = () => copyText(txt, '결과를 복사했어요 — 도전장 주인에게 보내 보세요'); }
+  // 모드 연결: 시즌2 사건은 "이 상황을 대전으로"(아레나 빠른 한 판) 제공, 기록 보기는 공통. 선택적·비파괴.
+  const _s2 = !!(M && M.s2);
+  const _ra = byId('rArena'); if (_ra) { _ra.hidden = !_s2; _ra.onclick = () => { try { location.href = 'arena.html?quick=1'; } catch (e) {} }; }
+  const _rr = byId('rRec'); if (_rr) { _rr.hidden = false; _rr.onclick = () => { byId('result').hidden = true; openRec(); }; }
   byId('result').hidden = false; if (lost) SFX.lose(); else { SFX.win(); confetti(); } renderHud(); persist();
   ['winFiles', 'winTerm', 'winSoc', 'winNet', 'winBurp', 'winShark', 'winBrowser', 'winZap', 'winSkip', 'winMsf', 'hintBox'].forEach(id => byId(id).hidden = true); syncDock(); byId('dragonBg').classList.remove('on'); document.querySelectorAll('.win.maximized').forEach(w => w.classList.remove('maximized'));
 }
