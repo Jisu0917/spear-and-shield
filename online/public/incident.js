@@ -4693,6 +4693,80 @@ function irOpenConsole(which) {
   M.ir.console = which;
   const fn = IR_CONSOLES[which]; if (fn) fn(M.ir.inc);
 }
+/* ── 미니 정책/요청 평가 엔진 — 설정을 샘플 요청으로 실제 평가(공격 차단 + 정상 허용) ── */
+// OPA Rego 서브셋 평가기
+function regoParsePolicy(src) {
+  const clean = String(src).replace(/#.*$/gm, '');
+  let def = false; const dm = clean.match(/default\s+allow\s*=\s*(true|false)/i); if (dm) def = /true/i.test(dm[1]);
+  const rules = []; const re = /\ballow\b\s*(?:=\s*true\s*)?\{([^}]*)\}/gi; let m;
+  while ((m = re.exec(clean))) rules.push(m[1].split(/[\n;]+/).map(s => s.trim()).filter(Boolean));
+  if (/(^|\n)\s*allow\s*=\s*true\s*(?:#|$|\n)/i.test(clean)) rules.push([]); // 무조건 허용
+  return { def, rules };
+}
+function regoResolve(ref, input) {
+  let r = String(ref).trim(); if (r.startsWith('input.')) r = r.slice(6); else if (r === 'input') return input;
+  let cur = input;
+  for (let seg of r.split('.')) {
+    const idx = []; seg = seg.replace(/\[(\d+)\]/g, (_, n) => { idx.push(+n); return ''; });
+    if (seg) { if (cur == null) return undefined; cur = cur[seg]; }
+    for (const i of idx) { if (cur == null) return undefined; cur = cur[i]; }
+  }
+  return cur;
+}
+function regoVal(tok, input) {
+  tok = tok.trim();
+  if (/^".*"$/.test(tok) || /^'.*'$/.test(tok)) return tok.slice(1, -1);
+  if (/^-?\d+(\.\d+)?$/.test(tok)) return parseFloat(tok);
+  if (/^true$/i.test(tok)) return true; if (/^false$/i.test(tok)) return false;
+  return regoResolve(tok, input);
+}
+function regoCond(input, cond) {
+  const m = cond.match(/^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
+  if (!m) { if (/^true$/i.test(cond)) return true; return !!regoResolve(cond, input); }
+  const av = regoVal(m[1], input), op = m[2], bv = regoVal(m[3], input);
+  switch (op) {
+    case '==': return av === bv || String(av) === String(bv);
+    case '!=': return !(av === bv || String(av) === String(bv));
+    case '>': return parseFloat(av) > parseFloat(bv);
+    case '<': return parseFloat(av) < parseFloat(bv);
+    case '>=': return parseFloat(av) >= parseFloat(bv);
+    case '<=': return parseFloat(av) <= parseFloat(bv);
+  } return false;
+}
+function regoEvalPolicy(pol, input) {
+  for (const rule of pol.rules) if (rule.every(c => { try { return regoCond(input, c); } catch (e) { return false; } })) return true;
+  return pol.def;
+}
+const AUTHZ_SAMPLES = [
+  { name: '관리자 → /api/admin', expect: true, input: { user: { role: 'admin', id: 1 }, path: ['api', 'admin', 'users'], resource: { owner: 9 }, method: 'GET' } },
+  { name: '일반 사용자 → /api/admin', expect: false, input: { user: { role: 'user', id: 2 }, path: ['api', 'admin', 'users'], resource: { owner: 9 }, method: 'GET' } },
+  { name: '소유자 → 자기 리소스', expect: true, input: { user: { role: 'user', id: 2 }, path: ['api', 'users', '2'], resource: { owner: 2 }, method: 'GET' } },
+  { name: 'IDOR(타인 리소스)', expect: false, input: { user: { role: 'user', id: 2 }, path: ['api', 'users', '5'], resource: { owner: 5 }, method: 'GET' } },
+  { name: '미인증 요청', expect: false, input: { user: { role: '', id: 0 }, path: ['api', 'admin'], resource: { owner: 9 }, method: 'GET' } },
+];
+function regoValidate(src) {
+  let pol; try { pol = regoParsePolicy(src); } catch (e) { return { ok: false, msg: '정책을 해석할 수 없어요 — 문법을 확인하세요.' }; }
+  if (!pol.rules.length && pol.def === false) return { ok: false, msg: '허용 규칙(allow { ... })이 없어 정상 요청까지 전부 거부돼요 — 역할/소유권 규칙을 추가하세요.' };
+  for (const s of AUTHZ_SAMPLES) {
+    let got; try { got = regoEvalPolicy(pol, s.input); } catch (e) { return { ok: false, msg: '정책 평가 중 오류 — 문법을 확인하세요.' }; }
+    if (got !== s.expect) {
+      const why = s.expect
+        ? `정상 요청 "${s.name}"이 거부됐어요 — 규칙이 과도하게 좁아요(가용성 저하).`
+        : `권한 없는 요청 "${s.name}"이 허용됐어요 — ${s.name.includes('IDOR') ? '소유권 검증(input.user.id == input.resource.owner)' : s.name.includes('admin') ? '역할 검증(input.user.role == "admin")' : '기본 거부(default allow = false)'}가 필요해요.`;
+      return { ok: false, msg: why, fp: !!s.expect };
+    }
+  }
+  return { ok: true };
+}
+// 요청 시뮬레이터: decide(req) → 'block' | 'allow'. 공격 샘플은 block, 정상 샘플은 allow 여야 통과.
+function irSim(samples, decide) {
+  for (const s of samples) {
+    let d; try { d = decide(s.req); } catch (e) { return { ok: false, msg: '설정을 평가할 수 없어요.' }; }
+    if (s.attack && d !== 'block') return { ok: false, msg: s.fail };
+    if (!s.attack && d !== 'allow') return { ok: false, msg: s.fail, fp: true };
+  }
+  return { ok: true };
+}
 function irConWaf(inc) {
   irConsoleShell('🛡️ WAF 규칙 빌더 (ModSecurity / Cloudflare)', irWarn() + `
       <label class="ir-f">대상 필드 <select id="wafField"><option value="query">Query 파라미터</option><option value="uri">URI 전체</option><option value="body">Body</option></select></label>
@@ -4704,15 +4778,27 @@ function irConWaf(inc) {
   byId('wafApply').addEventListener('click', () => {
     const field = byId('wafField').value, param = byId('wafParam').value.trim(), match = byId('wafMatch').value, action = byId('wafAction').value;
     const rule = `SecRule ARGS${field === 'query' ? ":" + (param || '?') : field === 'uri' ? ":REQUEST_URI" : "_POST"} "@detectSQLi" "id:942100,phase:2,${action === 'block' ? 'deny,status:403' : action === 'challenge' ? 'redirect:/challenge' : 'pass,log'}"`;
-    let msg, ok = false;
-    if (match === 'all' || (field === 'uri' && action === 'block' && match !== 'sqli')) { M.ir.fp++; msg = `<span class="bad">❌ 너무 광범위 — 정상 트래픽까지 403으로 막혀 오탐이 폭증합니다. 특정 파라미터+SQLi 시그니처로 좁히세요.</span>`; }
-    else if (action === 'log') msg = `<span class="warn">⚠️ Log-only 라 탐지만 되고 차단은 안 돼요. 공격이 계속됩니다. 동작을 Block으로.</span>`;
-    else if (match !== 'sqli') msg = `<span class="warn">⚠️ 정규식만으론 우회(주석/인코딩)에 약해요. SQLi 시그니처(libinjection)를 쓰세요.</span>`;
-    else if (field !== 'query' || param !== inc.param) msg = `<span class="warn">⚠️ 공격은 ${inc.endpoint}?${inc.param}= 파라미터로 와요. 대상 필드=Query, 파라미터=${inc.param} 로 정확히 겨냥하세요.</span>`;
-    else if (M.ir.strict && !irTriaged()) msg = `<span class="warn">⚠️ 식별이 끝나지 않아 규칙이 엔드포인트에 매칭되지 못했어요(로그의 🚨 라인을 먼저 분류).</span>`;
-    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.endpoint}?${inc.param}= 의 SQLi 요청이 403으로 차단됩니다. 추출이 급감했어요.</span>`; }
-    byId('wafOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
-    if (ok) irContain('waf', '🛡️ WAF 차단 적용 — 공격 요청이 막히기 시작했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity 활성 — ${inc.atkIp} 차단 시작(403)` });
+    // 플레이어 설정 → 차단 판정기. 샘플(공격+정상)을 통과시켜 실제로 공격만 막는지 검증.
+    const targets = req => (field === req.field && (field !== 'query' || param === req.param));
+    const blocks = req => {
+      if (action === 'log') return false;                       // 탐지만, 차단 X
+      if (!targets(req)) return false;                           // 대상 필드/파라미터가 아니면 미적용
+      if (match === 'all') return true;                          // 모든 요청 차단(정상 포함)
+      if (match === 'sqli') return !!req.sqli;                   // libinjection: 평문+인코딩 모두 탐지
+      if (match === 'regex') return !!req.sqli && !req.encoded;  // 정규식: 인코딩/주석 우회에 취약
+      return false;
+    };
+    const decide = req => blocks(req) ? 'block' : 'allow';
+    const samples = [
+      { attack: true, req: { field: 'query', param: inc.param, sqli: true, encoded: false }, fail: `${inc.endpoint}?${inc.param}= 의 SQLi 요청이 차단되지 않았어요 — 대상=Query·파라미터=${inc.param}·매칭=SQLi·동작=Block 으로 겨냥하세요.` },
+      { attack: true, req: { field: 'query', param: inc.param, sqli: true, encoded: true }, fail: `인코딩·주석으로 난독화된 우회 페이로드가 통과했어요 — 정규식 대신 SQLi 시그니처(libinjection)를 쓰세요.` },
+      { attack: false, req: { field: 'query', param: inc.param, sqli: false, encoded: false }, fail: `정상 요청까지 403으로 막혔어요(오탐) — '모든 요청'이 아니라 SQLi 시그니처로 좁히세요.` },
+      { attack: false, req: { field: 'query', param: 'q', sqli: false, encoded: false }, fail: `관련 없는 정상 요청까지 영향을 받았어요(오탐).` },
+    ];
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 규칙을 엔드포인트에 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
+    if (res.fp) M.ir.fp++;
+    byId('wafOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.endpoint}?${inc.param}= 의 SQLi 요청만 403으로 차단되고 정상 트래픽은 통과합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    if (res.ok) irContain('waf', '🛡️ WAF 차단 적용 — 공격 요청이 막히기 시작했어요', { src: 'wazuh', sev: 'low', k: 'normal', t: `rule 942100 · ModSecurity 활성 — ${inc.atkIp} 차단 시작(403)` });
   });
 }
 function irConVault(inc) {
@@ -4800,14 +4886,20 @@ function irConFw(inc) {
     const chain = byId('fwChain').value, ipRaw = byId('fwIp').value.trim(), action = byId('fwAction').value;
     const ipNorm = ipRaw.split('/')[0], prefix = ipRaw.indexOf('/') >= 0 ? parseInt(ipRaw.split('/')[1], 10) : 32;
     const rule = `iptables -A ${chain} -s ${ipRaw || '?'} -j ${action}`;
-    let msg, ok = false;
-    if (ipRaw === '' || /^0\.0\.0\.0$/.test(ipNorm) || prefix < 32) { M.ir.fp++; msg = `<span class="bad">❌ 너무 광범위해요 — 정상 서비스까지 끊깁니다. 공격자 단일 IP(${inc.atkIp})만 겨냥하세요.</span>`; }
-    else if (ipNorm === inc.legitIp || /^10\.66\./.test(ipNorm)) { M.ir.fp++; msg = `<span class="bad">❌ 그건 내부/정상 IP예요 — 피해자(${inc.victim})를 차단하면 안 됩니다. 공격자 IP는 외부(${inc.atkIp})입니다.</span>`; }
-    else if (action === 'LOG') msg = `<span class="warn">⚠️ LOG only 라 기록만 되고 차단은 안 돼요. DROP/REJECT 로.</span>`;
-    else if (ipNorm !== inc.atkIp) msg = `<span class="warn">⚠️ 공격은 ${inc.atkIp} 에서 와요. 그 IP를 정확히 차단하세요.</span>`;
-    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.atkIp} 트래픽이 차단됩니다. 공격자 접근이 느려졌어요.</span>`; }
-    byId('fwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
-    if (ok) irContain('fw', '🧱 방화벽 차단 적용 — 공격자 IP를 막았어요', { src: 'syslog', sev: 'low', k: 'normal', t: `kernel: iptables DROP SRC=${inc.atkIp} — 차단 시작` });
+    // 규칙이 특정 src IP에 매치하는지(광범위 prefix는 내부까지 포함)
+    const matches = src => { if (!ipRaw) return false; if (/^0\.0\.0\.0$/.test(ipNorm) || prefix < 32) return true; return src === ipNorm; };
+    const decide = req => {
+      if (action === 'LOG') return 'allow';            // 기록만
+      return matches(req.src) ? 'block' : 'allow';
+    };
+    const samples = [
+      { attack: true, req: { src: inc.atkIp }, fail: `공격자 IP(${inc.atkIp}) 트래픽이 차단되지 않았어요 — 그 IP를 DROP/REJECT 로 막으세요(LOG only는 차단이 아닙니다).` },
+      { attack: false, req: { src: inc.legitIp }, fail: `내부/정상 IP(${inc.legitIp})까지 끊겼어요 — 광범위 대역(0.0.0.0, /24 등)이나 내부 IP 말고 공격자 단일 IP만 겨냥하세요.` },
+    ];
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 공격자 IP를 특정하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
+    if (res.fp) M.ir.fp++;
+    byId('fwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.atkIp} 만 차단되고 내부/정상 트래픽은 영향받지 않습니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    if (res.ok) irContain('fw', '🧱 방화벽 차단 적용 — 공격자 IP를 막았어요', { src: 'syslog', sev: 'low', k: 'normal', t: `kernel: iptables DROP SRC=${inc.atkIp} — 차단 시작` });
   });
 }
 function irConCookie(inc) {
@@ -4823,13 +4915,22 @@ function irConCookie(inc) {
     const hasSecure = /(^|[;\s=])secure\b/i.test(src) && !/secure\s*=\s*false/i.test(src);
     const sameSiteSL = /samesite\s*[=:]\s*(strict|lax)/i.test(src);
     const sameSiteNone = /samesite\s*[=:]\s*none/i.test(src);
-    let msg, ok = false;
-    if (!hasHttpOnly) msg = '<span class="bad">❌ HttpOnly 누락 — XSS로 자바스크립트가 쿠키를 탈취할 수 있어요. ; HttpOnly 추가.</span>';
-    else if (!hasSecure) msg = '<span class="bad">❌ Secure 누락 — 평문(HTTP) 전송 시 스니핑으로 탈취돼요. ; Secure 추가.</span>';
-    else if (sameSiteNone || !sameSiteSL) msg = '<span class="bad">❌ SameSite=None 은 크로스사이트 전송에 취약해요 — SameSite=Strict(또는 Lax)로 바꾸세요.</span>';
-    else { ok = true; msg = '<span class="good">✅ HttpOnly·Secure·SameSite 적용 — 쿠키 탈취·재사용이 근본적으로 어려워졌어요. 배포 완료.</span>'; }
-    byId('ckOut').innerHTML = msg;
-    if (ok) irContain('cookie', '🍪 쿠키 하드닝 배포 — 재탈취가 근본 차단됐어요', { src: 'access', sev: 'info', k: 'normal', t: `app · Set-Cookie 재발급: HttpOnly; Secure; SameSite=Strict — 세션 보호 강화` });
+    // 탈취·재사용 벡터별로 플래그가 막아내는지 시뮬레이션. 정상 동일출처 요청은 항상 동작.
+    const decide = req => {
+      if (req.vector === 'js') return hasHttpOnly ? 'block' : 'allow';               // XSS가 document.cookie 접근
+      if (req.vector === 'sniff') return hasSecure ? 'block' : 'allow';              // 평문 전송 스니핑
+      if (req.vector === 'xsite') return (sameSiteSL && !sameSiteNone) ? 'block' : 'allow'; // 크로스사이트 전송
+      return 'allow';                                                                // legit 동일출처
+    };
+    const samples = [
+      { attack: true, req: { vector: 'js' }, fail: 'HttpOnly 누락 — XSS로 자바스크립트가 쿠키를 탈취할 수 있어요. ; HttpOnly 추가.' },
+      { attack: true, req: { vector: 'sniff' }, fail: 'Secure 누락 — 평문(HTTP) 전송 시 스니핑으로 탈취돼요. ; Secure 추가.' },
+      { attack: true, req: { vector: 'xsite' }, fail: 'SameSite=None/누락 — 크로스사이트 전송에 악용돼요. SameSite=Strict(또는 Lax)로 바꾸세요.' },
+      { attack: false, req: { vector: 'legit' }, fail: '정상 동일출처 세션까지 끊겼어요.' },
+    ];
+    const res = irSim(samples, decide);
+    byId('ckOut').innerHTML = res.ok ? '<span class="good">✅ HttpOnly·Secure·SameSite 적용 — JS 접근·스니핑·크로스사이트 전송이 모두 막히고 정상 세션은 유지됩니다. 배포 완료.</span>' : `<span class="bad">❌ ${res.msg}</span>`;
+    if (res.ok) irContain('cookie', '🍪 쿠키 하드닝 배포 — 재탈취가 근본 차단됐어요', { src: 'access', sev: 'info', k: 'normal', t: `app · Set-Cookie 재발급: HttpOnly; Secure; SameSite=Strict — 세션 보호 강화` });
   });
 }
 function irConToken(inc) {
@@ -4867,17 +4968,24 @@ function irConGateway(inc) {
   byId('gwApply').addEventListener('click', () => {
     const path = byId('gwPath').value.trim(), role = byId('gwRole').value, action = byId('gwAction').value;
     const rule = `# envoy rbac\nroute: { prefix: "${path || '/'}" }\nrequire_role: "${role}"\non_mismatch: ${action === 'enforce' ? '403' : action === 'denyall' ? 'deny' : 'allow(log)'}`;
-    const coversAdmin = /admin/.test(path);
-    const broad = /^(\*|\/|\/\*|\/api\/?\*?)$/.test(path) || role === 'any';
-    let msg, ok = false;
-    if (path === '') msg = `<span class="warn">⚠️ 경로 패턴을 지정하세요(예: ${inc.adminPath.replace(/\/users$/, '/*')}).</span>`;
-    else if (action === 'denyall' || (broad && action === 'enforce')) { M.ir.fp++; msg = `<span class="bad">❌ 너무 광범위 — 정상 사용자의 API까지 막혀 오탐이 폭증합니다. 관리자 경로(${inc.adminPath.replace(/\/users$/, '/*')})에 role=admin 만 강제하세요.</span>`; }
-    else if (action === 'log') msg = `<span class="warn">⚠️ Log only 라 기록만 되고 차단은 안 돼요. 동작을 Enforce로.</span>`;
-    else if (!coversAdmin) msg = `<span class="warn">⚠️ 공격은 ${inc.adminPath} 로 와요. 그 관리자 경로를 덮는 패턴을 지정하세요.</span>`;
-    else if (role !== 'admin') msg = `<span class="warn">⚠️ 관리자 경로에는 role=admin 을 요구해야 해요(지금은 role=${role}).</span>`;
-    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.adminPath} 는 이제 role=admin 토큰만 통과합니다. user 토큰은 403으로 차단돼요.</span>`; }
-    byId('gwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
-    if (ok) irContain('gateway', '🚪 게이트웨이 인가 강제 — 관리자 경로를 역할로 막았어요', { src: 'access', sev: 'low', k: 'normal', t: `${inc.atkIp} - - "GET ${inc.adminPath} HTTP/1.1" 403 — gateway rbac(role=admin) 차단` });
+    // 경로 패턴이 요청 경로를 덮는지(접두 매칭, /* 와일드카드)
+    const covers = reqPath => { if (!path) return false; const base = path.replace(/\*+$/, ''); return reqPath === path || reqPath.indexOf(base) === 0; };
+    const decide = req => {
+      if (!covers(req.path)) return 'allow';                 // 규칙 미적용 경로는 통과
+      if (action === 'log') return 'allow';                   // 기록만, 미차단
+      if (action === 'denyall') return 'block';               // 역할 무관 전부 차단
+      if (role === 'any') return 'allow';                     // 모두 허용 = 사실상 미보호
+      return req.role === role ? 'allow' : 'block';           // enforce: 역할 일치만 통과
+    };
+    const samples = [
+      { attack: true, req: { path: inc.adminPath, role: 'user' }, fail: `일반 사용자 토큰이 ${inc.adminPath} 에 그대로 접근해요 — 그 경로를 덮는 패턴에 role=admin·Enforce 로 막으세요.` },
+      { attack: false, req: { path: inc.adminPath, role: 'admin' }, fail: `관리자의 정상 ${inc.adminPath} 접근까지 막혔어요(가용성 저하) — Deny all 대신 role=admin Enforce 로.` },
+      { attack: false, req: { path: '/api/users/own', role: 'user' }, fail: `일반 사용자의 정상 API까지 막혔어요(오탐) — 패턴을 관리자 경로로만 좁히세요.` },
+    ];
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
+    if (res.fp) M.ir.fp++;
+    byId('gwOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.adminPath} 는 role=admin 토큰만 통과하고, 일반 사용자의 다른 API는 정상 동작합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    if (res.ok) irContain('gateway', '🚪 게이트웨이 인가 강제 — 관리자 경로를 역할로 막았어요', { src: 'access', sev: 'low', k: 'normal', t: `${inc.atkIp} - - "GET ${inc.adminPath} HTTP/1.1" 403 — gateway rbac(role=admin) 차단` });
   });
 }
 function irConOpa(inc) {
@@ -4889,16 +4997,13 @@ function irConOpa(inc) {
       <div class="ir-out" id="opaOut"></div>`);
   byId('opaApply').addEventListener('click', () => {
     const src = byId('opaEdit').value;
-    const allowTrue = /default\s+allow\s*=\s*true/i.test(src) || /(^|\n)\s*allow\s*=\s*true\b/i.test(src) || /allow\s*\{\s*true\s*\}/i.test(src) || /allow\s*\{\s*\}/.test(src);
-    const denyDefault = /default\s+allow\s*=\s*false/i.test(src);
-    const roleOrOwner = /input\.user\.role|input\.user\.id|\.owner|==\s*"admin"/i.test(src);
-    let msg, ok = false;
-    if (allowTrue) msg = '<span class="bad">❌ default allow = true (또는 allow { true })는 모든 요청을 허용해요 — default allow = false 로 바꾸세요.</span>';
-    else if (!denyDefault) msg = '<span class="bad">❌ 명시적 기본 거부가 없어요 — 맨 위에 default allow = false 를 선언하세요.</span>';
-    else if (!roleOrOwner) msg = '<span class="bad">❌ 역할/소유권 검증이 없어요 — input.user.role == "admin" (관리자 경로)·input.user.id == input.resource.owner (사용자 리소스) 같은 조건을 추가하세요.</span>';
-    else { ok = true; msg = '<span class="good">✅ 기본 거부 + 역할·소유권 검증 적용 — 권한 없는 요청이 정책 수준에서 차단됩니다. 배포 완료.</span>'; }
-    byId('opaOut').innerHTML = msg;
-    if (ok) irContain('opa', '📜 OPA 정책 패치 배포 — 인가가 근본적으로 복구됐어요', { src: 'syslog', sev: 'info', k: 'normal', t: `opa · 정책 리로드 — default deny 적용, ${inc.attacker}(role=user) → ${inc.adminPath} 403 denied` });
+    // 작성한 Rego 정책을 5개 샘플 요청(관리자·일반·소유자·IDOR·미인증)으로 실제 평가
+    const res = regoValidate(src);
+    if (res.fp) M.ir.fp++;
+    byId('opaOut').innerHTML = res.ok
+      ? '<span class="good">✅ 5개 샘플 요청 전부 올바른 결정 — 관리자만 /api/admin, 소유자만 자기 리소스, IDOR·미인증은 거부, 정상 요청은 허용. 정책 배포 완료.</span>'
+      : `<span class="${res.fp ? 'bad' : 'bad'}">❌ ${res.msg}</span>`;
+    if (res.ok) irContain('opa', '📜 OPA 정책 패치 배포 — 인가가 근본적으로 복구됐어요', { src: 'syslog', sev: 'info', k: 'normal', t: `opa · 정책 리로드 — default deny 적용, ${inc.attacker}(role=user) → ${inc.adminPath} 403 denied` });
   });
 }
 function irConCloudflare(inc) {
@@ -4912,17 +5017,25 @@ function irConCloudflare(inc) {
   byId('cfApply').addEventListener('click', () => {
     const path = byId('cfPath').value.trim(), rate = parseInt(byId('cfRate').value, 10), bot = byId('cfBot').value;
     const rule = `{ "match": { "request": { "url_path": "${path || '/'}" } },\n  "rate_limit": { "requests_per_period": ${Number.isFinite(rate) ? rate : '?'}, "period": 60, "action": "${rate === 0 ? 'block_all' : 'managed_challenge'}" },\n  "bot_management": "${bot}" }`;
-    const coversLogin = /login|auth/.test(path);
-    let msg, ok = false;
-    if (path === '') msg = `<span class="warn">⚠️ 대상 경로를 지정하세요(예: ${inc.loginPath}).</span>`;
-    else if (!Number.isFinite(rate)) msg = `<span class="warn">⚠️ 임계값(IP당 분당 요청 수)을 숫자로 입력하세요(예: 10).</span>`;
-    else if (rate <= 0) { M.ir.fp++; msg = `<span class="bad">❌ 임계값 0/전체 차단 — 정상 로그인까지 막혀 오탐이 폭증합니다. 분당 5~20 정도로 좁히세요.</span>`; }
-    else if (!coversLogin) msg = `<span class="warn">⚠️ 공격은 ${inc.loginPath} 로 와요. 그 로그인 경로를 지정하세요.</span>`;
-    else if (rate >= 1000) msg = `<span class="warn">⚠️ 임계값이 너무 높아(${rate}/분) 봇 폭주를 전혀 억제하지 못해요. 분당 5~20 정도로 낮추세요.</span>`;
-    else if (bot !== 'challenge') msg = `<span class="warn">⚠️ 봇 관리가 꺼져 있어요. Managed Challenge를 켜 자동화 봇을 걸러내세요.</span>`;
-    else { ok = true; msg = `<span class="good">✅ 적용됨 — ${inc.loginPath} 가 IP당 분당 ${rate}회로 제한되고 봇 챌린지가 자동화 요청을 차단합니다. 폭주가 억제됐어요.</span>`; }
-    byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>${msg}`;
-    if (ok) irContain('cf', '☁️ Cloudflare Rate limit·봇 차단 적용 — 폭주를 억제했어요', { src: 'access', sev: 'low', k: 'normal', t: `cloudflare · rate_limit ${inc.loginPath} 활성 — 봇 다수 429/challenge` });
+    if (!Number.isFinite(rate)) { byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre><span class="warn">❌ 임계값(IP당 분당 요청 수)을 숫자로 입력하세요(예: 10).</span>`; return; }
+    const covers = reqPath => /login|auth/.test(path) && reqPath.indexOf(path.replace(/\*+$/, '')) === 0;
+    // req: { path, rpm(분당 요청수), bot(자동화 여부) }
+    const decide = req => {
+      if (!covers(req.path)) return 'allow';
+      if (rate <= 0) return 'block';                     // 전부 차단 → 정상도 막힘
+      if (req.bot && bot === 'challenge') return 'block'; // 봇 챌린지
+      if (req.rpm > rate) return 'block';                 // 임계 초과 버스트
+      return 'allow';
+    };
+    const samples = [
+      { attack: true, req: { path: inc.loginPath, rpm: 600, bot: false }, fail: `단일 IP의 대량 로그인 폭주(분당 600회)가 억제되지 않았어요 — 임계값이 너무 높아요(지금 ${rate}). 분당 5~20로 낮추세요.` },
+      { attack: true, req: { path: inc.loginPath, rpm: 4, bot: true }, fail: `저속 분산 자동화 봇이 통과했어요 — 봇 관리(Managed Challenge)를 켜 자동화 요청을 걸러내세요.` },
+      { attack: false, req: { path: inc.loginPath, rpm: 3, bot: false }, fail: `정상 사용자의 로그인(분당 3회)까지 막혔어요(오탐) — 임계값 0/전체 차단 대신 5~20로.` },
+    ];
+    const res = (M.ir.strict && !irTriaged()) ? { ok: false, msg: '식별이 끝나지 않아 로그인 경로를 정확히 겨냥하지 못했어요(로그의 🚨 라인을 먼저 분류).' } : irSim(samples, decide);
+    if (res.fp) M.ir.fp++;
+    byId('cfOut').innerHTML = `<pre class="ir-rule">${esc(rule)}</pre>` + (res.ok ? `<span class="good">✅ 적용됨 — ${inc.loginPath} 가 IP당 분당 ${rate}회로 제한되고 봇 챌린지가 자동화 요청을 거르며, 정상 사용자는 통과합니다.</span>` : `<span class="${res.fp ? 'bad' : 'warn'}">❌ ${res.msg}</span>`);
+    if (res.ok) irContain('cf', '☁️ Cloudflare Rate limit·봇 차단 적용 — 폭주를 억제했어요', { src: 'access', sev: 'low', k: 'normal', t: `cloudflare · rate_limit ${inc.loginPath} 활성 — 봇 다수 429/challenge` });
   });
 }
 function irConTailscale(inc) {
