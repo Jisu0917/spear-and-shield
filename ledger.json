@@ -582,41 +582,240 @@
      }
     ]
    }
+  },
+  {
+   "record_id": "cisa-kev-count:2026-12-11",
+   "signal_id": "cisa-kev-count",
+   "record_date": "2026-12-11",
+   "normalized_value": 1825,
+   "unit": "건",
+   "first_fetched_at": "2026-12-11T02:34:55.599Z",
+   "last_fetched_at": "2026-12-11T02:34:55.599Z",
+   "update_count": 1,
+   "reading": {
+    "signal_id": "cisa-kev-count",
+    "normalized_value": 1825,
+    "unit": "건",
+    "source_name": "CISA KEV 카탈로그 (cisa.gov)",
+    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "source_time": "2026-12-10T20:48:33.541Z",
+    "fetched_at": "2026-12-11T02:34:55.599Z",
+    "record_timezone": "Asia/Seoul",
+    "record_date": "2026-12-11"
+   },
+   "evidence": {
+    "raw_excerpt": {
+     "title": "CISA Catalog of Known Exploited Vulnerabilities",
+     "catalogVersion": "2026.12.10",
+     "dateReleased": "2026-12-10T20:48:33.5411Z",
+     "count": 1825,
+     "vulnerabilities_length": 1825
+    },
+    "raw_sha256": "3753f7a53e2c032812b82e8ba137e4be7b97785ac9fa0c7f10cc93a9c2efd97f",
+    "raw_bytes": 1935636,
+    "added": [
+     {
+      "cveID": "CVE-2026-136858",
+      "vendorProject": "JetBrains",
+      "product": "TeamCity",
+      "vulnerabilityName": "JetBrains TeamCity Authorization Bypass Through User-Controlled Key Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-639"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "JetBrains TeamCity On-Premises contains an authorization bypass through user-controlled key vulnerability in build-agent registration that allows an unauthenticated remote attacker to impersonate and take over an…",
+      "advisories": [
+       "https://blog.jetbrains.com/teamcity/2026/12/cve-2026-136858",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-147577",
+      "vendorProject": "Fortinet",
+      "product": "FortiAnalyzer and FortiManager",
+      "vulnerabilityName": "Fortinet FortiAnalyzer and FortiManager Improper Authentication Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-287"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Fortinet FortiAnalyzer and FortiManager contain an improper authentication vulnerability that allows an unauthenticated attacker to execute administrative commands on the affected device via crafted HTTP or HTTPS…",
+      "advisories": [
+       "https://www.fortiguard.com/psirt/FG-IR-26-290",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-0342",
+      "vendorProject": "Palo Alto Networks",
+      "product": "PAN-OS",
+      "vulnerabilityName": "Palo Alto PAN-OS Improper Verification of Cryptographic Signature Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-347"
+      ],
+      "dueDate": "2026-12-24",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Palo Alto Networks PAN-OS contains an improper verification of cryptographic signature vulnerability in SAML authentication that allows an unauthenticated attacker to cause a denial of service or cause the affected…",
+      "advisories": [
+       "https://security.paloaltonetworks.com/CVE-2026-0342",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-105519",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Improper Resolution of Path Equivalence Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-41"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Microsoft Windows Internet Information Services (IIS) contains an improper resolution of path equivalence vulnerability that allows an unauthenticated attacker to execute code over a network. Successful exploitation…",
+      "advisories": [
+       "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519",
+       "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
+      ]
+     }
+    ],
+    "removed_count": 0,
+    "latest": [
+     {
+      "cveID": "CVE-2026-136858",
+      "vendorProject": "JetBrains",
+      "product": "TeamCity",
+      "vulnerabilityName": "JetBrains TeamCity Authorization Bypass Through User-Controlled Key Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-639"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "JetBrains TeamCity On-Premises contains an authorization bypass through user-controlled key vulnerability in build-agent registration that allows an unauthenticated remote attacker to impersonate and take over an…",
+      "advisories": [
+       "https://blog.jetbrains.com/teamcity/2026/12/cve-2026-136858",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-147577",
+      "vendorProject": "Fortinet",
+      "product": "FortiAnalyzer and FortiManager",
+      "vulnerabilityName": "Fortinet FortiAnalyzer and FortiManager Improper Authentication Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-287"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Fortinet FortiAnalyzer and FortiManager contain an improper authentication vulnerability that allows an unauthenticated attacker to execute administrative commands on the affected device via crafted HTTP or HTTPS…",
+      "advisories": [
+       "https://www.fortiguard.com/psirt/FG-IR-26-290",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-0342",
+      "vendorProject": "Palo Alto Networks",
+      "product": "PAN-OS",
+      "vulnerabilityName": "Palo Alto PAN-OS Improper Verification of Cryptographic Signature Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-347"
+      ],
+      "dueDate": "2026-12-24",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Palo Alto Networks PAN-OS contains an improper verification of cryptographic signature vulnerability in SAML authentication that allows an unauthenticated attacker to cause a denial of service or cause the affected…",
+      "advisories": [
+       "https://security.paloaltonetworks.com/CVE-2026-0342",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-105519",
+      "vendorProject": "Microsoft",
+      "product": "Windows",
+      "vulnerabilityName": "Microsoft Windows Improper Resolution of Path Equivalence Vulnerability",
+      "dateAdded": "2026-12-10",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-41"
+      ],
+      "dueDate": "2026-12-13",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Microsoft Windows Internet Information Services (IIS) contains an improper resolution of path equivalence vulnerability that allows an unauthenticated attacker to execute code over a network. Successful exploitation…",
+      "advisories": [
+       "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519",
+       "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-23871",
+      "vendorProject": "Meta Platforms",
+      "product": "WhatsApp",
+      "vulnerabilityName": "Meta Platforms WhatsApp Improper Input Validation Vulnerability",
+      "dateAdded": "2026-12-09",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-20"
+      ],
+      "dueDate": "2026-12-23",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Meta Platforms WhatsApp contains an improper input validation that could have caused a target's device to reveal its IP information to an attacker if an attacker sent media from an attacker-controlled URL when a crafted…",
+      "advisories": [
+       "https://www.whatsapp.com/security/advisories/2026",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ]
+   }
   }
  ],
  "current_reading": {
   "signal_id": "cisa-kev-count",
-  "normalized_value": 1821,
+  "normalized_value": 1825,
   "unit": "건",
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-  "source_time": "2026-12-09T20:16:27.449Z",
-  "fetched_at": "2026-12-10T14:32:51.593Z",
+  "source_time": "2026-12-10T20:48:33.541Z",
+  "fetched_at": "2026-12-11T02:34:55.599Z",
   "record_timezone": "Asia/Seoul",
-  "record_date": "2026-12-10"
+  "record_date": "2026-12-11"
  },
  "status": {
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 6,
+ "last_delta": 4,
  "last_comparison": {
   "state": "comparable",
   "direction": "increase",
-  "magnitude": 6,
-  "signed": 6,
+  "magnitude": 4,
+  "signed": 4,
   "unit": "건",
-  "previous_record_date": "2026-12-09"
+  "previous_record_date": "2026-12-10"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-10T14:32:51.593Z",
+  "at": "2026-12-11T02:34:55.599Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 11,
+ "sequence": 12,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -705,6 +904,14 @@
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-10",
    "value": 1821
+  },
+  {
+   "at": "2026-12-11T02:34:55.599Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-11",
+   "value": 1825
   }
  ],
  "signal_id": "cisa-kev-count"
