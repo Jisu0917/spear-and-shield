@@ -786,35 +786,72 @@
    "record_id": "cisa-kev-count:2026-12-12",
    "signal_id": "cisa-kev-count",
    "record_date": "2026-12-12",
-   "normalized_value": 1825,
+   "normalized_value": 1826,
    "unit": "건",
    "first_fetched_at": "2026-12-11T15:15:39.167Z",
-   "last_fetched_at": "2026-12-11T15:15:39.167Z",
-   "update_count": 1,
+   "last_fetched_at": "2026-12-12T02:26:10.304Z",
+   "update_count": 2,
    "reading": {
     "signal_id": "cisa-kev-count",
-    "normalized_value": 1825,
+    "normalized_value": 1826,
     "unit": "건",
     "source_name": "CISA KEV 카탈로그 (cisa.gov)",
     "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-    "source_time": "2026-12-10T20:48:33.541Z",
-    "fetched_at": "2026-12-11T15:15:39.167Z",
+    "source_time": "2026-12-11T20:18:40.565Z",
+    "fetched_at": "2026-12-12T02:26:10.304Z",
     "record_timezone": "Asia/Seoul",
     "record_date": "2026-12-12"
    },
    "evidence": {
     "raw_excerpt": {
      "title": "CISA Catalog of Known Exploited Vulnerabilities",
-     "catalogVersion": "2026.12.10",
-     "dateReleased": "2026-12-10T20:48:33.5411Z",
-     "count": 1825,
-     "vulnerabilities_length": 1825
+     "catalogVersion": "2026.12.11",
+     "dateReleased": "2026-12-11T20:18:40.5654Z",
+     "count": 1826,
+     "vulnerabilities_length": 1826
     },
-    "raw_sha256": "3753f7a53e2c032812b82e8ba137e4be7b97785ac9fa0c7f10cc93a9c2efd97f",
-    "raw_bytes": 1935636,
-    "added": [],
+    "raw_sha256": "efe803f6ad8c0da7e5989c87c658b3ebc656f59d9b9bbc47e84506ddfc232c22",
+    "raw_bytes": 1937523,
+    "added": [
+     {
+      "cveID": "CVE-2026-140097",
+      "vendorProject": "Vite",
+      "product": "Vite",
+      "vulnerabilityName": "Vite Improper Encoding or Escaping of Output Vulnerability",
+      "dateAdded": "2026-12-11",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-116"
+      ],
+      "dueDate": "2026-12-14",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Vite contains an improper encoding or escaping of output vulnerability that allows an unauthenticated remote attacker to inject code through crafted module identifiers. Successful exploitation can result in arbitrary…",
+      "advisories": [
+       "https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ],
     "removed_count": 0,
     "latest": [
+     {
+      "cveID": "CVE-2026-140097",
+      "vendorProject": "Vite",
+      "product": "Vite",
+      "vulnerabilityName": "Vite Improper Encoding or Escaping of Output Vulnerability",
+      "dateAdded": "2026-12-11",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-116"
+      ],
+      "dueDate": "2026-12-14",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Vite contains an improper encoding or escaping of output vulnerability that allows an unauthenticated remote attacker to inject code through crafted module identifiers. Successful exploitation can result in arbitrary…",
+      "advisories": [
+       "https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
      {
       "cveID": "CVE-2026-136858",
       "vendorProject": "JetBrains",
@@ -886,24 +923,6 @@
        "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519",
        "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
       ]
-     },
-     {
-      "cveID": "CVE-2026-23871",
-      "vendorProject": "Meta Platforms",
-      "product": "WhatsApp",
-      "vulnerabilityName": "Meta Platforms WhatsApp Improper Input Validation Vulnerability",
-      "dateAdded": "2026-12-09",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-20"
-      ],
-      "dueDate": "2026-12-23",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Meta Platforms WhatsApp contains an improper input validation that could have caused a target's device to reveal its IP information to an attacker if an attacker sent media from an attacker-controlled URL when a crafted…",
-      "advisories": [
-       "https://www.whatsapp.com/security/advisories/2026",
-       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
-      ]
      }
     ]
    }
@@ -911,12 +930,12 @@
  ],
  "current_reading": {
   "signal_id": "cisa-kev-count",
-  "normalized_value": 1825,
+  "normalized_value": 1826,
   "unit": "건",
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-  "source_time": "2026-12-10T20:48:33.541Z",
-  "fetched_at": "2026-12-11T15:15:39.167Z",
+  "source_time": "2026-12-11T20:18:40.565Z",
+  "fetched_at": "2026-12-12T02:26:10.304Z",
   "record_timezone": "Asia/Seoul",
   "record_date": "2026-12-12"
  },
@@ -924,24 +943,24 @@
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 0,
+ "last_delta": 1,
  "last_comparison": {
   "state": "comparable",
-  "direction": "unchanged",
-  "magnitude": 0,
-  "signed": 0,
+  "direction": "increase",
+  "magnitude": 1,
+  "signed": 1,
   "unit": "건",
   "previous_record_date": "2026-12-11"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-11T15:15:39.167Z",
+  "at": "2026-12-12T02:26:10.304Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 13,
+ "sequence": 14,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -1046,6 +1065,14 @@
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-12",
    "value": 1825
+  },
+  {
+   "at": "2026-12-12T02:26:10.304Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-12",
+   "value": 1826
   }
  ],
  "signal_id": "cisa-kev-count"
