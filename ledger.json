@@ -1469,41 +1469,548 @@
      }
     ]
    }
+  },
+  {
+   "record_id": "cisa-kev-count:2026-12-17",
+   "signal_id": "cisa-kev-count",
+   "record_date": "2026-12-17",
+   "normalized_value": 1849,
+   "unit": "건",
+   "first_fetched_at": "2026-12-16T19:26:24.476Z",
+   "last_fetched_at": "2026-12-16T19:26:24.476Z",
+   "update_count": 1,
+   "reading": {
+    "signal_id": "cisa-kev-count",
+    "normalized_value": 1849,
+    "unit": "건",
+    "source_name": "CISA KEV 카탈로그 (cisa.gov)",
+    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "source_time": "2026-12-16T17:50:52.835Z",
+    "fetched_at": "2026-12-16T19:26:24.476Z",
+    "record_timezone": "Asia/Seoul",
+    "record_date": "2026-12-17"
+   },
+   "evidence": {
+    "raw_excerpt": {
+     "title": "CISA Catalog of Known Exploited Vulnerabilities",
+     "catalogVersion": "2026.12.16",
+     "dateReleased": "2026-12-16T17:50:52.8355Z",
+     "count": 1849,
+     "vulnerabilities_length": 1849
+    },
+    "raw_sha256": "bcc77dad5856f437eb877005a84f8a4412339c7b265383483ed02fb35c049ea4",
+    "raw_bytes": 1978923,
+    "added": [
+     {
+      "cveID": "CVE-2022-32793",
+      "vendorProject": "Apple",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Apple Multiple Products Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS, iPadOS, macOS, tvOS, and watchOS contain an out-of-bounds write vulnerability in the GPU Drivers component that may allow an application to disclose kernel memory.",
+      "advisories": [
+       "https://support.apple.com/en-us/HT213345",
+       "https://support.apple.com/en-us/HT213340"
+      ]
+     },
+     {
+      "cveID": "CVE-2022-26771",
+      "vendorProject": "Apple",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Apple Multiple Products Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS, iPadOS, watchOS, and tvOS contain a memory corruption vulnerability that could allow a malicious application to execute arbitrary code with kernel privileges. Apple identifies the affected component as…",
+      "advisories": [
+       "https://support.apple.com/en-us/HT213258",
+       "https://support.apple.com/en-us/HT213253"
+      ]
+     },
+     {
+      "cveID": "CVE-2024-3157",
+      "vendorProject": "Google",
+      "product": "Chromium",
+      "vulnerabilityName": "Google Chromium Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-30",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Google Chromium contains an out-of-bounds write vulnerability in the Compositing component that may allow a remote attacker who has compromised the GPU process to potentially perform a sandbox escape via specific UI…",
+      "advisories": [
+       "https://chromereleases.googleblog.com/2024/04/stable-channel-update-for-desktop_10.html",
+       "https://issues.chromium.org/issues/331237485"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-120017",
+      "vendorProject": "SAP",
+      "product": "NetWeaver AS ABAP and ABAP Platform",
+      "vulnerabilityName": "SAP NetWeaver AS ABAP and ABAP Platform Improper Verification of Cryptographic Signature Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-347"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "SAP NetWeaver AS ABAP and ABAP Platform contain an improper verification of cryptographic signature vulnerability that, under certain configurations, could allow an unauthenticated attacker to bypass authentication and…",
+      "advisories": [
+       "https://me.sap.com/notes/3849308",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-29927",
+      "vendorProject": "Vercel",
+      "product": "Next.js",
+      "vulnerabilityName": "Vercel Next.js Improper Authorization Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-285"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations per vendor instructions, follow applicable BOD 22-01 guidance for cloud services, or discontinue use of the product if mitigations are…",
+      "shortDescription": "\"Vercel Next.js contains an improper authorization vulnerability that could allow an attacker to bypass authorization checks when an application relies on Next.js middleware to enforce them. This could allow…",
+      "advisories": [
+       "https://github.com/vercel/next.js/security/advisories/GHSA-f82v-jwr5-mffw",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-86934",
+      "vendorProject": "Claris",
+      "product": "FileMaker Server",
+      "vulnerabilityName": "Claris FileMaker Server Authorization Bypass Through User-Controlled Key Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-693"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Claris FileMaker Server contains an authorization bypass vulnerability that could allow a request containing an extended privilege header to bypass the disabled Custom Web Publishing with XML setting and access the XML…",
+      "advisories": [
+       "https://support.claris.com/s/answerview?anum=000049217&language=en_US",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-58072",
+      "vendorProject": "Veeam",
+      "product": "Service Provider Console",
+      "vulnerabilityName": "Veeam Service Provider Console Path Traversal Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-22"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Veeam Service Provider Console contains a path traversal vulnerability that could allow an attacker to write arbitrary files to the management server, potentially resulting in remote code execution.",
+      "advisories": [
+       "https://www.veeam.com/kb4893",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-58073",
+      "vendorProject": "Veeam",
+      "product": "Service Provider Console",
+      "vulnerabilityName": "Veeam Service Provider Console Authentication Bypass Using an Alternate Path or Channel Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-288"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Veeam Service Provider Console contains an authentication bypass using an alternate path or channel vulnerability that could allow an unauthenticated attacker to impersonate a managed agent and obtain that agent’s…",
+      "advisories": [
+       "https://www.veeam.com/kb4893",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-41225",
+      "vendorProject": "F5",
+      "product": "BIG-IP",
+      "vulnerabilityName": "F5 BIG-IP Incorrect Use of Privileged APIs Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-648"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "F5 BIG-IP contains an incorrect use of privileged APIs vulnerability in iControl REST that could allow a highly privileged, authenticated attacker with at least the Manager role to create configuration objects that run…",
+      "advisories": [
+       "https://my.f5.com/manage/s/article/K000160916",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-54249",
+      "vendorProject": "Adobe",
+      "product": "Experience Manager",
+      "vulnerabilityName": "Adobe Experience Manager Server-Side Request Forgery Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-918"
+      ],
+      "dueDate": "2026-12-30",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Adobe Experience Manager contains a server-side request forgery vulnerability that could allow a low-privileged attacker to manipulate server-side requests, bypass security controls, and obtain unauthorized read access",
+      "advisories": [
+       "https://helpx.adobe.com/security/products/experience-manager/apsb25-90.html",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-4576",
+      "vendorProject": "Liferay",
+      "product": "Portal and DXP",
+      "vulnerabilityName": "Liferay Portal and DXP Cross-Site Scripting Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-79"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Liferay Portal and Liferay DXP contain a reflected cross-site scripting vulnerability in the blogs component that could allow an unauthenticated remote attacker to inject JavaScript into a blog entry’s cover image…",
+      "advisories": [
+       "https://liferay.dev/portal/security/known-vulnerabilities/-/asset_publisher/jekt/content/CVE-2025-4576",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-4123",
+      "vendorProject": "Grafana",
+      "product": "Grafana",
+      "vulnerabilityName": "Grafana Cross-Site Scripting and Open Redirect Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-79",
+       "CWE-601"
+      ],
+      "dueDate": "2026-12-30",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Grafana contains a cross-site scripting involving client-side path traversal and an open redirect vulnerability where an attacker could redirect a user to a site hosting a malicious frontend plugin, resulting in…",
+      "advisories": [
+       "https://grafana.com/security/security-advisories/cve-2025-4123/",
+       "https://grafana.com/blog/2025/05/23/grafana-security-release-medium-and-high-severity-security-fixes-for-cve-2025-4123-and-cve-2025-3580/"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-4388",
+      "vendorProject": "Liferay",
+      "product": "Portal and DXP",
+      "vulnerabilityName": "Liferay Portal and DXP Cross-Site Scripting Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-79"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Liferay Portal and Liferay DXP contain a reflected cross-site scripting vulnerability in the Marketplace App Manager component that could allow an unauthenticated remote attacker to inject JavaScript that executes in a…",
+      "advisories": [
+       "https://liferay.dev/portal/security/known-vulnerabilities/-/asset_publisher/jekt/content/CVE-2025-4388",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-46337",
+      "vendorProject": "ADOdb",
+      "product": "ADOdb",
+      "vulnerabilityName": "ADOdb SQL Injection Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-89"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "ADOdb contains an SQL injection vulnerability that could allow an attacker to execute arbitrary SQL statements when an application connects to a PostgreSQL database and passes user-supplied data to the affected…",
+      "advisories": [
+       "https://github.com/ADOdb/ADOdb/security/advisories/GHSA-8x27-jwjr-8545",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2024-38474",
+      "vendorProject": "Apache",
+      "product": "HTTP Server",
+      "vulnerabilityName": "Apache HTTP Server Improper Encoding or Escaping of Output Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-116"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apache HTTP Server contains an improper encoding or escaping of output vulnerability in mod_rewrite that could allow an attacker to execute scripts in directories permitted by the server configuration but not directly…",
+      "advisories": [
+       "https://httpd.apache.org/security/vulnerabilities_24.html",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2024-25608",
+      "vendorProject": "Liferay",
+      "product": "Portal and DXP",
+      "vulnerabilityName": "Liferay Portal and DXP Open Redirect Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-601"
+      ],
+      "dueDate": "2026-12-30",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Liferay Portal and Liferay DXP contain an open redirect vulnerability that could allow a remote attacker to bypass redirect validation and send users to an arbitrary external URL.",
+      "advisories": [
+       "https://liferay.dev/portal/security/known-vulnerabilities/-/asset_publisher/jekt/content/cve-2024-25608",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2024-37152",
+      "vendorProject": "Argo Project",
+      "product": "Argo CD",
+      "vulnerabilityName": "Argo Project Argo CD Improper Authentication Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-287",
+       "CWE-306"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Argo CD contains an improper authentication vulnerability that could allow an unauthenticated attacker to access settings through the /api/v1/settings endpoint. The affected response hides other sensitive settings but…",
+      "advisories": [
+       "https://github.com/argoproj/argo-cd/security/advisories/GHSA-87p9-x75h-p4j2",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2023-45648",
+      "vendorProject": "Apache",
+      "product": "Tomcat",
+      "vulnerabilityName": "Apache Tomcat Improper Input Validation Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-20"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apache Tomcat contains an improper input validation vulnerability in the parsing of HTTP trailer headers. An unauthenticated remote attacker can submit a specially crafted invalid trailer header that may cause Tomcat to…",
+      "advisories": [
+       "https://tomcat.apache.org/security-9",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2022-0342",
+      "vendorProject": "Zyxel",
+      "product": "Multiple Firewalls",
+      "vulnerabilityName": "Zyxel Multiple Firewalls Improper Authentication Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-287"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Zyxel USG/ZyWALL, USG FLEX, ATP, VPN, and NSG series firewalls contain an improper authentication vulnerability in the CGI program due to a lack of a proper access control mechanism. An unauthenticated remote attacker…",
+      "advisories": [
+       "https://www.zyxel.com/support/Zyxel-security-advisory-for-authentication-bypass-vulnerability-of-firewalls.shtml",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-142383",
+      "vendorProject": "Fortinet",
+      "product": "FortiWeb",
+      "vulnerabilityName": "Fortinet FortiWeb Path Traversal Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-22"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Fortinet FortiWeb contains a path traversal vulnerability in the GUI that may allow an unauthenticated remote attacker to bypass authentication and execute requests as an administrator.",
+      "advisories": [
+       "https://www.fortiguard.com/psirt/FG-IR-26-280",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-131524",
+      "vendorProject": "Cisco",
+      "product": "Secure Firewall Adaptive Security Appliance (ASA) Software and Secure Firewall T",
+      "vulnerabilityName": "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software and Secure Firewall Threat Defense (FTD) Software Heap-based Buffer Overflo",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-122"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Cisco Secure Firewall ASA Software and Secure Firewall FTD Software contain a heap-based buffer overflow vulnerability that could allow an unauthenticated, remote attacker to execute arbitrary code on an affected device.",
+      "advisories": [
+       "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-vpn-rce-r4rHZ4QV",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ],
+    "removed_count": 0,
+    "latest": [
+     {
+      "cveID": "CVE-2022-32793",
+      "vendorProject": "Apple",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Apple Multiple Products Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS, iPadOS, macOS, tvOS, and watchOS contain an out-of-bounds write vulnerability in the GPU Drivers component that may allow an application to disclose kernel memory.",
+      "advisories": [
+       "https://support.apple.com/en-us/HT213345",
+       "https://support.apple.com/en-us/HT213340"
+      ]
+     },
+     {
+      "cveID": "CVE-2022-26771",
+      "vendorProject": "Apple",
+      "product": "Multiple Products",
+      "vulnerabilityName": "Apple Multiple Products Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS, iPadOS, watchOS, and tvOS contain a memory corruption vulnerability that could allow a malicious application to execute arbitrary code with kernel privileges. Apple identifies the affected component as…",
+      "advisories": [
+       "https://support.apple.com/en-us/HT213258",
+       "https://support.apple.com/en-us/HT213253"
+      ]
+     },
+     {
+      "cveID": "CVE-2024-3157",
+      "vendorProject": "Google",
+      "product": "Chromium",
+      "vulnerabilityName": "Google Chromium Out-of-Bounds Write Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-787"
+      ],
+      "dueDate": "2026-12-30",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Google Chromium contains an out-of-bounds write vulnerability in the Compositing component that may allow a remote attacker who has compromised the GPU process to potentially perform a sandbox escape via specific UI…",
+      "advisories": [
+       "https://chromereleases.googleblog.com/2024/04/stable-channel-update-for-desktop_10.html",
+       "https://issues.chromium.org/issues/331237485"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-120017",
+      "vendorProject": "SAP",
+      "product": "NetWeaver AS ABAP and ABAP Platform",
+      "vulnerabilityName": "SAP NetWeaver AS ABAP and ABAP Platform Improper Verification of Cryptographic Signature Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-347"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "SAP NetWeaver AS ABAP and ABAP Platform contain an improper verification of cryptographic signature vulnerability that, under certain configurations, could allow an unauthenticated attacker to bypass authentication and…",
+      "advisories": [
+       "https://me.sap.com/notes/3849308",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2025-29927",
+      "vendorProject": "Vercel",
+      "product": "Next.js",
+      "vulnerabilityName": "Vercel Next.js Improper Authorization Vulnerability",
+      "dateAdded": "2026-12-16",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-285"
+      ],
+      "dueDate": "2026-12-19",
+      "requiredAction": "Apply mitigations per vendor instructions, follow applicable BOD 22-01 guidance for cloud services, or discontinue use of the product if mitigations are…",
+      "shortDescription": "\"Vercel Next.js contains an improper authorization vulnerability that could allow an attacker to bypass authorization checks when an application relies on Next.js middleware to enforce them. This could allow…",
+      "advisories": [
+       "https://github.com/vercel/next.js/security/advisories/GHSA-f82v-jwr5-mffw",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ]
+   }
   }
  ],
  "current_reading": {
   "signal_id": "cisa-kev-count",
-  "normalized_value": 1828,
+  "normalized_value": 1849,
   "unit": "건",
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-  "source_time": "2026-12-15T17:48:53.359Z",
-  "fetched_at": "2026-12-16T11:46:44.586Z",
+  "source_time": "2026-12-16T17:50:52.835Z",
+  "fetched_at": "2026-12-16T19:26:24.476Z",
   "record_timezone": "Asia/Seoul",
-  "record_date": "2026-12-16"
+  "record_date": "2026-12-17"
  },
  "status": {
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 2,
+ "last_delta": 21,
  "last_comparison": {
   "state": "comparable",
   "direction": "increase",
-  "magnitude": 2,
-  "signed": 2,
+  "magnitude": 21,
+  "signed": 21,
   "unit": "건",
-  "previous_record_date": "2026-12-15"
+  "previous_record_date": "2026-12-16"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-16T11:46:44.586Z",
+  "at": "2026-12-16T19:26:24.476Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 23,
+ "sequence": 24,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -1688,6 +2195,14 @@
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-16",
    "value": 1828
+  },
+  {
+   "at": "2026-12-16T19:26:24.476Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-17",
+   "value": 1849
   }
  ],
  "signal_id": "cisa-kev-count"
