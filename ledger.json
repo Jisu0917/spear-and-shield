@@ -2610,6 +2610,132 @@
      }
     ]
    }
+  },
+  {
+   "record_id": "cisa-kev-count:2026-12-21",
+   "signal_id": "cisa-kev-count",
+   "record_date": "2026-12-21",
+   "normalized_value": 1861,
+   "unit": "건",
+   "first_fetched_at": "2026-12-20T15:13:59.384Z",
+   "last_fetched_at": "2026-12-20T15:13:59.384Z",
+   "update_count": 1,
+   "reading": {
+    "signal_id": "cisa-kev-count",
+    "normalized_value": 1861,
+    "unit": "건",
+    "source_name": "CISA KEV 카탈로그 (cisa.gov)",
+    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "source_time": "2026-12-18T19:46:51.561Z",
+    "fetched_at": "2026-12-20T15:13:59.384Z",
+    "record_timezone": "Asia/Seoul",
+    "record_date": "2026-12-21"
+   },
+   "evidence": {
+    "raw_excerpt": {
+     "title": "CISA Catalog of Known Exploited Vulnerabilities",
+     "catalogVersion": "2026.12.18",
+     "dateReleased": "2026-12-18T19:46:51.5617Z",
+     "count": 1861,
+     "vulnerabilities_length": 1861
+    },
+    "raw_sha256": "995789d1d2691cf7b98643f2a1bf927ad3aeb4bc507d8ffbdd6b7907c1268bd1",
+    "raw_bytes": 2001245,
+    "added": [],
+    "removed_count": 0,
+    "latest": [
+     {
+      "cveID": "CVE-2026-152070",
+      "vendorProject": "Acronis",
+      "product": "Acronis Backup",
+      "vulnerabilityName": "Acronis Backup Improper Authorization Vulnerability",
+      "dateAdded": "2026-12-18",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-863"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Acronis Backup plugin for cPanel & WHM contains an improper authorization vulnerability in the system log collectioon that allows for local privilege escalation.",
+      "advisories": [
+       "https://security-advisory.acronis.com/advisories/SEC-12765",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-152079",
+      "vendorProject": "Acronis",
+      "product": "Acronis Backup",
+      "vulnerabilityName": "Acronis Backup OS Command Injection Vulnerability",
+      "dateAdded": "2026-12-18",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-78"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Acronis Backup plugin for cPanel & WHM contains an OS command injection vulnerability that allows for local privilege escalation.",
+      "advisories": [
+       "https://security-advisory.acronis.com/advisories/SEC-12778",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-146888",
+      "vendorProject": "Mitel",
+      "product": "MiCollab",
+      "vulnerabilityName": "Mitel MiCollab OS Command Injection Vulnerability",
+      "dateAdded": "2026-12-18",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-78"
+      ],
+      "dueDate": "2026-12-21",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Mitel MiCollab contains an OS command injection vulnerability that could allow an unauthenticated remote attacker to execute arbitrary commands on the affected system due to insufficient validation of…",
+      "advisories": [
+       "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-146879",
+      "vendorProject": "Mitel",
+      "product": "MiCollab",
+      "vulnerabilityName": "Mitel MiCollab Use of Hard-coded Credentials Vulnerability",
+      "dateAdded": "2026-12-18",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-798"
+      ],
+      "dueDate": "2026-12-21",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Mitel MiCollab contains a use of hard-coded credentials vulnerability in the Audio, Web and Video Conferencing (AWV) component that could allow an unauthenticated remote attacker to gain unauthorized access to…",
+      "advisories": [
+       "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-146868",
+      "vendorProject": "Mitel",
+      "product": "MiCollab and MiVoice",
+      "vulnerabilityName": "Mitel MiCollab and MiVoice Unrestricted Upload of File with Dangerous Type Vulnerability",
+      "dateAdded": "2026-12-18",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-434"
+      ],
+      "dueDate": "2026-12-21",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Mitel MiCollab and MiVoice Business Solution Virtual Instance (MiVB SVI) contain an unrestricted upload of file with dangerous type vulnerability in the MiCollab Client Service component that could allow an…",
+      "advisories": [
+       "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ]
+   }
   }
  ],
  "current_reading": {
@@ -2619,9 +2745,9 @@
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
   "source_time": "2026-12-18T19:46:51.561Z",
-  "fetched_at": "2026-12-20T05:10:39.689Z",
+  "fetched_at": "2026-12-20T15:13:59.384Z",
   "record_timezone": "Asia/Seoul",
-  "record_date": "2026-12-20"
+  "record_date": "2026-12-21"
  },
  "status": {
   "freshness": "fresh",
@@ -2634,17 +2760,17 @@
   "magnitude": 0,
   "signed": 0,
   "unit": "건",
-  "previous_record_date": "2026-12-19"
+  "previous_record_date": "2026-12-20"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-20T05:10:39.689Z",
+  "at": "2026-12-20T15:13:59.384Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 31,
+ "sequence": 32,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -2892,6 +3018,14 @@
    "error_code": "none",
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-20",
+   "value": 1861
+  },
+  {
+   "at": "2026-12-20T15:13:59.384Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-21",
    "value": 1861
   }
  ],
