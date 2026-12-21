@@ -1,6 +1,6 @@
 // T05 고정 검사 10개 — 보안 로그를 관제 도구가 읽는 NDJSON(한 줄에 사건 하나)으로 내보내기
 //
-// 실행:  node --test studio/test/t05-checks.mjs      (Node 18 이상, 설치·브라우저 필요 없음)
+// 실행:  node studio/tools/t05-run.mjs      (Node 20 이상, 설치·브라우저 필요 없음. 이 10개를 돌리고 실행 회차를 docs/t05/runs.ndjson 에 남긴다)
 // 파일 이름이 *.test.mjs가 아닌 것은 일부러다 — 기능이 완성되기 전까지 배포 워크플로의 검사(studio/test/*.test.mjs)에 섞이지 않게.
 //
 // 이 파일은 작업 시작 전에 고정했다. 검사의 삭제 · 조건 완화 · 기대값 변경은 하지 않는다.
