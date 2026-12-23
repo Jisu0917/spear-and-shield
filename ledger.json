@@ -2867,19 +2867,19 @@
    "record_id": "cisa-kev-count:2026-12-23",
    "signal_id": "cisa-kev-count",
    "record_date": "2026-12-23",
-   "normalized_value": 1861,
+   "normalized_value": 1863,
    "unit": "건",
    "first_fetched_at": "2026-12-22T16:42:40.981Z",
-   "last_fetched_at": "2026-12-22T16:42:40.981Z",
-   "update_count": 1,
+   "last_fetched_at": "2026-12-23T06:08:37.906Z",
+   "update_count": 2,
    "reading": {
     "signal_id": "cisa-kev-count",
-    "normalized_value": 1861,
+    "normalized_value": 1863,
     "unit": "건",
     "source_name": "CISA KEV 카탈로그 (cisa.gov)",
     "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-    "source_time": "2026-12-22T15:13:22.798Z",
-    "fetched_at": "2026-12-22T16:42:40.981Z",
+    "source_time": "2026-12-22T17:44:22.387Z",
+    "fetched_at": "2026-12-23T06:08:37.906Z",
     "record_timezone": "Asia/Seoul",
     "record_date": "2026-12-23"
    },
@@ -2887,15 +2887,88 @@
     "raw_excerpt": {
      "title": "CISA Catalog of Known Exploited Vulnerabilities",
      "catalogVersion": "2026.12.22",
-     "dateReleased": "2026-12-22T15:13:22.7987Z",
-     "count": 1861,
-     "vulnerabilities_length": 1861
+     "dateReleased": "2026-12-22T17:44:22.387Z",
+     "count": 1863,
+     "vulnerabilities_length": 1863
     },
-    "raw_sha256": "b052426556823edd2b3f28d1d782f4a21b983d3db3ad3388b0c2cd6ac69fca93",
-    "raw_bytes": 2002198,
-    "added": [],
+    "raw_sha256": "2c17d8620652379dd0c5bbf42700ec7ab6176e190d50008ec1ad0a8393dc9e5c",
+    "raw_bytes": 2005563,
+    "added": [
+     {
+      "cveID": "CVE-2026-138442",
+      "vendorProject": "ServiceNow",
+      "product": "ServiceNow AI Platform",
+      "vulnerabilityName": "ServiceNow AI Platform Unsafe Reflection Vulnerability",
+      "dateAdded": "2026-12-22",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-470"
+      ],
+      "dueDate": "2026-12-25",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "ServiceNow AI Platform contains a use of externally-controlled input to select classes or code (“unsafe reflection”) vulnerability that allows an unauthenticated remote attacker to bypass script sandbox restrictions and…",
+      "advisories": [
+       "https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB3241765",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-145459",
+      "vendorProject": "Apple",
+      "product": "iOS and iPadOS",
+      "vulnerabilityName": "Apple iOS and iPadOS SQL Injection Vulnerability",
+      "dateAdded": "2026-12-22",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-89"
+      ],
+      "dueDate": "2026-12-25",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS and iPadOS contain a SQL injection vulnerability in MobileBackup in which processing a maliciously crafted SQLite database during backup may lead to arbitrary code execution.",
+      "advisories": [
+       "https://support.apple.com/en-us/150281",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ],
     "removed_count": 0,
     "latest": [
+     {
+      "cveID": "CVE-2026-138442",
+      "vendorProject": "ServiceNow",
+      "product": "ServiceNow AI Platform",
+      "vulnerabilityName": "ServiceNow AI Platform Unsafe Reflection Vulnerability",
+      "dateAdded": "2026-12-22",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-470"
+      ],
+      "dueDate": "2026-12-25",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "ServiceNow AI Platform contains a use of externally-controlled input to select classes or code (“unsafe reflection”) vulnerability that allows an unauthenticated remote attacker to bypass script sandbox restrictions and…",
+      "advisories": [
+       "https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB3241765",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-145459",
+      "vendorProject": "Apple",
+      "product": "iOS and iPadOS",
+      "vulnerabilityName": "Apple iOS and iPadOS SQL Injection Vulnerability",
+      "dateAdded": "2026-12-22",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-89"
+      ],
+      "dueDate": "2026-12-25",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Apple iOS and iPadOS contain a SQL injection vulnerability in MobileBackup in which processing a maliciously crafted SQLite database during backup may lead to arbitrary code execution.",
+      "advisories": [
+       "https://support.apple.com/en-us/150281",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
      {
       "cveID": "CVE-2026-152070",
       "vendorProject": "Acronis",
@@ -2949,42 +3022,6 @@
        "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
        "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
       ]
-     },
-     {
-      "cveID": "CVE-2026-146879",
-      "vendorProject": "Mitel",
-      "product": "MiCollab",
-      "vulnerabilityName": "Mitel MiCollab Use of Hard-coded Credentials Vulnerability",
-      "dateAdded": "2026-12-18",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-798"
-      ],
-      "dueDate": "2026-12-21",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Mitel MiCollab contains a use of hard-coded credentials vulnerability in the Audio, Web and Video Conferencing (AWV) component that could allow an unauthenticated remote attacker to gain unauthorized access to…",
-      "advisories": [
-       "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
-       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
-      ]
-     },
-     {
-      "cveID": "CVE-2026-146868",
-      "vendorProject": "Mitel",
-      "product": "MiCollab and MiVoice",
-      "vulnerabilityName": "Mitel MiCollab and MiVoice Unrestricted Upload of File with Dangerous Type Vulnerability",
-      "dateAdded": "2026-12-18",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-434"
-      ],
-      "dueDate": "2026-12-21",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Mitel MiCollab and MiVoice Business Solution Virtual Instance (MiVB SVI) contain an unrestricted upload of file with dangerous type vulnerability in the MiCollab Client Service component that could allow an…",
-      "advisories": [
-       "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015",
-       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
-      ]
      }
     ]
    }
@@ -2992,12 +3029,12 @@
  ],
  "current_reading": {
   "signal_id": "cisa-kev-count",
-  "normalized_value": 1861,
+  "normalized_value": 1863,
   "unit": "건",
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-  "source_time": "2026-12-22T15:13:22.798Z",
-  "fetched_at": "2026-12-22T16:42:40.981Z",
+  "source_time": "2026-12-22T17:44:22.387Z",
+  "fetched_at": "2026-12-23T06:08:37.906Z",
   "record_timezone": "Asia/Seoul",
   "record_date": "2026-12-23"
  },
@@ -3005,24 +3042,24 @@
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 0,
+ "last_delta": 2,
  "last_comparison": {
   "state": "comparable",
-  "direction": "unchanged",
-  "magnitude": 0,
-  "signed": 0,
+  "direction": "increase",
+  "magnitude": 2,
+  "signed": 2,
   "unit": "건",
   "previous_record_date": "2026-12-22"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-22T16:42:40.981Z",
+  "at": "2026-12-23T06:08:37.906Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 36,
+ "sequence": 37,
  "attempts": [
   {
    "at": "2026-12-07T07:43:40.501Z",
@@ -3311,6 +3348,14 @@
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-23",
    "value": 1861
+  },
+  {
+   "at": "2026-12-23T06:08:37.906Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-23",
+   "value": 1863
   }
  ],
  "signal_id": "cisa-kev-count"
