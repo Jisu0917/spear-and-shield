@@ -3916,35 +3916,184 @@
    "record_id": "cisa-kev-count:2026-12-30",
    "signal_id": "cisa-kev-count",
    "record_date": "2026-12-30",
-   "normalized_value": 1870,
+   "normalized_value": 1874,
    "unit": "건",
    "first_fetched_at": "2026-12-29T17:12:46.897Z",
-   "last_fetched_at": "2026-12-29T17:12:46.897Z",
-   "update_count": 1,
+   "last_fetched_at": "2026-12-30T06:39:17.160Z",
+   "update_count": 2,
    "reading": {
     "signal_id": "cisa-kev-count",
-    "normalized_value": 1870,
+    "normalized_value": 1874,
     "unit": "건",
     "source_name": "CISA KEV 카탈로그 (cisa.gov)",
     "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-    "source_time": "2026-12-28T18:50:03.386Z",
-    "fetched_at": "2026-12-29T17:12:46.897Z",
+    "source_time": "2026-12-29T17:48:43.069Z",
+    "fetched_at": "2026-12-30T06:39:17.160Z",
     "record_timezone": "Asia/Seoul",
     "record_date": "2026-12-30"
    },
    "evidence": {
     "raw_excerpt": {
      "title": "CISA Catalog of Known Exploited Vulnerabilities",
-     "catalogVersion": "2026.12.28",
-     "dateReleased": "2026-12-28T18:50:03.3861Z",
-     "count": 1870,
-     "vulnerabilities_length": 1870
+     "catalogVersion": "2026.12.29",
+     "dateReleased": "2026-12-29T17:48:43.0698Z",
+     "count": 1874,
+     "vulnerabilities_length": 1874
     },
-    "raw_sha256": "064544b5096a35db842b66a90c38cd6f38388380507640fc98fefe19a4fe7ab2",
-    "raw_bytes": 2018071,
-    "added": [],
+    "raw_sha256": "170adaf75666c6544ed07d34c2332c1d440c660fd5c02048f319a155f35821bc",
+    "raw_bytes": 2025820,
+    "added": [
+     {
+      "cveID": "CVE-2026-161211",
+      "vendorProject": "Validator",
+      "product": "Nu.Validator",
+      "vulnerabilityName": "Validator Nu.Validator Improper Control of Generation of Code Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-73",
+       "CWE-94"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Validator Nu.Validator contains an improper control of generation of code vulnerability which can allow an unauthenticated remote attacker to supply a malicious schema to an affected checker web service, which can…",
+      "advisories": [
+       "https://github.com/validator/validator/releases/tag/26.12.22",
+       "https://github.com/validator/validator/security/advisories/GHSA-h42g-x9f9-rgvr"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-52728",
+      "vendorProject": "pluginsGLPI",
+      "product": "GenericObject",
+      "vulnerabilityName": "pluginsGLPI GenericObject Improper Control of Generation of Code Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-78",
+       "CWE-94"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "pluginsGLPI GenericObject contains an improper control of generation of code vulnerability in object-type name handling. An authenticated user with permission to update GenericObject object types can inject PHP code…",
+      "advisories": [
+       "https://github.com/pluginsGLPI/genericobject/security/advisories/GHSA-6r3j-74pf-v7q5",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2020-15175",
+      "vendorProject": "GLPI Project / Teclib",
+      "product": "GLPI",
+      "vulnerabilityName": "Teclib GLPI Files or Directories Accessible to External Parties Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-552"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Teclib GLPI contains a files or directories accessible to external parties vulnerability in the pluginimage.send.php endpoint. An unauthenticated remote attacker can submit crafted parameters that remove the .htaccess…",
+      "advisories": [
+       "https://github.com/glpi-project/glpi/security/advisories/GHSA-rm52-jx9h-rwcp",
+       "https://www.glpi-project.org/en/glpi-9-5-2"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-149358",
+      "vendorProject": "CAREL",
+      "product": "boss Supervisors",
+      "vulnerabilityName": "CAREL boss Supervisors Use of Weak Credentials Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-1391"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "CAREL boss supervisors contain a use of weak credentials vulnerability that allows a remote attacker with access to the web management interface to use predictable credentials for a built-in privileged account…",
+      "advisories": [
+       "https://cmslr.carel.com/documents/d/global/202673_security_advisory",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ],
     "removed_count": 0,
     "latest": [
+     {
+      "cveID": "CVE-2026-161211",
+      "vendorProject": "Validator",
+      "product": "Nu.Validator",
+      "vulnerabilityName": "Validator Nu.Validator Improper Control of Generation of Code Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-73",
+       "CWE-94"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Validator Nu.Validator contains an improper control of generation of code vulnerability which can allow an unauthenticated remote attacker to supply a malicious schema to an affected checker web service, which can…",
+      "advisories": [
+       "https://github.com/validator/validator/releases/tag/26.12.22",
+       "https://github.com/validator/validator/security/advisories/GHSA-h42g-x9f9-rgvr"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-52728",
+      "vendorProject": "pluginsGLPI",
+      "product": "GenericObject",
+      "vulnerabilityName": "pluginsGLPI GenericObject Improper Control of Generation of Code Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-78",
+       "CWE-94"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "pluginsGLPI GenericObject contains an improper control of generation of code vulnerability in object-type name handling. An authenticated user with permission to update GenericObject object types can inject PHP code…",
+      "advisories": [
+       "https://github.com/pluginsGLPI/genericobject/security/advisories/GHSA-6r3j-74pf-v7q5",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2020-15175",
+      "vendorProject": "GLPI Project / Teclib",
+      "product": "GLPI",
+      "vulnerabilityName": "Teclib GLPI Files or Directories Accessible to External Parties Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-552"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Teclib GLPI contains a files or directories accessible to external parties vulnerability in the pluginimage.send.php endpoint. An unauthenticated remote attacker can submit crafted parameters that remove the .htaccess…",
+      "advisories": [
+       "https://github.com/glpi-project/glpi/security/advisories/GHSA-rm52-jx9h-rwcp",
+       "https://www.glpi-project.org/en/glpi-9-5-2"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-149358",
+      "vendorProject": "CAREL",
+      "product": "boss Supervisors",
+      "vulnerabilityName": "CAREL boss Supervisors Use of Weak Credentials Vulnerability",
+      "dateAdded": "2026-12-29",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-1391"
+      ],
+      "dueDate": "2027-01-01",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "CAREL boss supervisors contain a use of weak credentials vulnerability that allows a remote attacker with access to the web management interface to use predictable credentials for a built-in privileged account…",
+      "advisories": [
+       "https://cmslr.carel.com/documents/d/global/202673_security_advisory",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
      {
       "cveID": "CVE-2026-152654",
       "vendorProject": "SonicWall",
@@ -3962,79 +4111,6 @@
        "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0024",
        "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
       ]
-     },
-     {
-      "cveID": "CVE-2026-139968",
-      "vendorProject": "Six Apart",
-      "product": "Movable Type",
-      "vulnerabilityName": "Six Apart Movable Type Code Injection Vulnerability",
-      "dateAdded": "2026-12-28",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-94"
-      ],
-      "dueDate": "2026-12-31",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Six Apart Movable Type contains a code injection vulnerability that may allow a remote unauthenticated attacker to execute arbitrary Perl code.",
-      "advisories": [
-       "https://www.sixapart.jp/movabletype/news/2026/12/22-1100.html",
-       "https://movabletype.org/news/2026/12/mt-933-released.html"
-      ]
-     },
-     {
-      "cveID": "CVE-2026-155261",
-      "vendorProject": "Rocket Software",
-      "product": "Rocket Terminal Emulator",
-      "vulnerabilityName": "Rocket Software Rocket Terminal Emulator Missing Authentication for Critical Function Vulnerability",
-      "dateAdded": "2026-12-28",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-306",
-       "CWE-441"
-      ],
-      "dueDate": "2026-12-31",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Rocket Software Rocket Terminal Emulator Web Edition (RTE Web) contains a missing authentication for critical function vulnerability that could allow a remote, unauthenticated attacker to use the vulnerable application…",
-      "advisories": [
-       "https://community.rocketsoftware.com/rocket-host-access-24/rocket-te-web-rte-web-and-rocket-web-deployment-manager-wdm-security-vulnerability-36712",
-       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
-      ]
-     },
-     {
-      "cveID": "CVE-2026-156442",
-      "vendorProject": "Quantum",
-      "product": "CatDV",
-      "vulnerabilityName": "Quantum CatDV Server Improper Neutralization of Special Elements used in an SQL Command Vulnerability",
-      "dateAdded": "2026-12-23",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-89"
-      ],
-      "dueDate": "2026-12-26",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Quantum CatDV Server contains an improper neutralization of special elements used in an SQL command vulnerability that allows a highly privileged authenticated user to impact application confidentiality and integrity…",
-      "advisories": [
-       "https://www.quantum.com/en/service-support/downloads-and-firmware/catdv",
-       "https://www.squarebox.com/download/ServerReleaseNotes.html"
-      ]
-     },
-     {
-      "cveID": "CVE-2026-156441",
-      "vendorProject": "Quantum",
-      "product": "CatDV",
-      "vulnerabilityName": "Quantum CatDV Server Missing Authentication for Critical Function Vulnerability",
-      "dateAdded": "2026-12-23",
-      "ransomware": "Unknown",
-      "cwes": [
-       "CWE-306"
-      ],
-      "dueDate": "2026-12-26",
-      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
-      "shortDescription": "Quantum CatDV Server contains a missing authentication for critical function vulnerability that allows a remote unauthenticated attacker to create a user account, including an administrator account, and use the account…",
-      "advisories": [
-       "https://www.quantum.com/en/service-support/downloads-and-firmware/catdv",
-       "https://www.squarebox.com/download/ServerReleaseNotes.html"
-      ]
      }
     ]
    }
@@ -4042,12 +4118,12 @@
  ],
  "current_reading": {
   "signal_id": "cisa-kev-count",
-  "normalized_value": 1870,
+  "normalized_value": 1874,
   "unit": "건",
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-  "source_time": "2026-12-28T18:50:03.386Z",
-  "fetched_at": "2026-12-29T17:12:46.897Z",
+  "source_time": "2026-12-29T17:48:43.069Z",
+  "fetched_at": "2026-12-30T06:39:17.160Z",
   "record_timezone": "Asia/Seoul",
   "record_date": "2026-12-30"
  },
@@ -4055,33 +4131,25 @@
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 0,
+ "last_delta": 4,
  "last_comparison": {
   "state": "comparable",
-  "direction": "unchanged",
-  "magnitude": 0,
-  "signed": 0,
+  "direction": "increase",
+  "magnitude": 4,
+  "signed": 4,
   "unit": "건",
   "previous_record_date": "2026-12-29"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2026-12-29T17:12:46.897Z",
+  "at": "2026-12-30T06:39:17.160Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 50,
+ "sequence": 51,
  "attempts": [
-  {
-   "at": "2026-12-10T14:32:51.593Z",
-   "outcome": "success",
-   "error_code": "none",
-   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "record_date": "2026-12-10",
-   "value": 1821
-  },
   {
    "at": "2026-12-11T02:34:55.599Z",
    "outcome": "success",
@@ -4393,6 +4461,14 @@
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2026-12-30",
    "value": 1870
+  },
+  {
+   "at": "2026-12-30T06:39:17.160Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2026-12-30",
+   "value": 1874
   }
  ],
  "signal_id": "cisa-kev-count"
