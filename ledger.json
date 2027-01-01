@@ -4530,6 +4530,132 @@
      }
     ]
    }
+  },
+  {
+   "record_id": "cisa-kev-count:2027-01-02",
+   "signal_id": "cisa-kev-count",
+   "record_date": "2027-01-02",
+   "normalized_value": 1883,
+   "unit": "건",
+   "first_fetched_at": "2027-01-01T17:20:16.738Z",
+   "last_fetched_at": "2027-01-01T17:20:16.738Z",
+   "update_count": 1,
+   "reading": {
+    "signal_id": "cisa-kev-count",
+    "normalized_value": 1883,
+    "unit": "건",
+    "source_name": "CISA KEV 카탈로그 (cisa.gov)",
+    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "source_time": "2026-12-31T16:00:17.783Z",
+    "fetched_at": "2027-01-01T17:20:16.738Z",
+    "record_timezone": "Asia/Seoul",
+    "record_date": "2027-01-02"
+   },
+   "evidence": {
+    "raw_excerpt": {
+     "title": "CISA Catalog of Known Exploited Vulnerabilities",
+     "catalogVersion": "2026.12.31",
+     "dateReleased": "2026-12-31T16:00:17.7836Z",
+     "count": 1883,
+     "vulnerabilities_length": 1883
+    },
+    "raw_sha256": "a931a62022f81f7c6b89cbfc12ab7bd191e261ff6453c699990927950e33eb1e",
+    "raw_bytes": 2041903,
+    "added": [],
+    "removed_count": 0,
+    "latest": [
+     {
+      "cveID": "CVE-2026-160777",
+      "vendorProject": "Halo Service Solutions",
+      "product": "HaloPSA",
+      "vulnerabilityName": "Halo Service Solutions HaloPSA Authentication Bypass Using an Alternate Path or Channel Vulnerability",
+      "dateAdded": "2026-12-31",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-288"
+      ],
+      "dueDate": "2027-01-03",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Halo Service Solutions HaloPSA contains an authentication bypass using an alternate path or channel vulnerability in the /api/Tickets endpoint that allows an unauthenticated attacker to access trusted ticket-import…",
+      "advisories": [
+       "https://status.haloservicesolutions.com/pages/incident/63ef45da7ee94905308a1a4a/6b318584f2a4d403d2308306",
+       "https://www.usehalo.com/checking-for-a-halo2shell-exploit"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-107105",
+      "vendorProject": "Trellix",
+      "product": "Trellix HX Console",
+      "vulnerabilityName": "Trellix HX Console Authentication Bypass Using an Alternate Path or Channel Vulnerability",
+      "dateAdded": "2026-12-30",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-288"
+      ],
+      "dueDate": "2027-01-02",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Trellix HX Console contains an authentication bypass using an alternate path or channel vulnerability. An unauthenticated remote attacker with network access to an affected HX Console may send specially crafted data to…",
+      "advisories": [
+       "https://www.trellix.com/trust/information-security/security-advisory/",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-149566",
+      "vendorProject": "Broadcom",
+      "product": "VMware vCenter",
+      "vulnerabilityName": "Broadcom VMware vCenter OS Command Injection Vulnerability",
+      "dateAdded": "2026-12-30",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-78"
+      ],
+      "dueDate": "2027-01-02",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Broadcom VMware vCenter contains an OS command injection vulnerability in the sendmail workflow that allows an authenticated attacker with administrative privileges and network access to execute arbitrary commands on…",
+      "advisories": [
+       "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39937",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-13403",
+      "vendorProject": "Trellix",
+      "product": "Trellix HX Console",
+      "vulnerabilityName": "Trellix HX Console Server-Side Request Forgery Vulnerability",
+      "dateAdded": "2026-12-30",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-918"
+      ],
+      "dueDate": "2027-01-02",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Trellix HX Console contains a server-side request forgery vulnerability in an unauthenticated PDF generation endpoint. An unauthenticated remote attacker can supply an arbitrary code query parameter that causes…",
+      "advisories": [
+       "https://www.trellix.com/trust/security-update-for-trellix-hx-appliances/",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     },
+     {
+      "cveID": "CVE-2026-107101",
+      "vendorProject": "Trellix",
+      "product": "Trellix HX Console",
+      "vulnerabilityName": "Trellix HX Console Authentication Bypass by Spoofing Vulnerability",
+      "dateAdded": "2026-12-30",
+      "ransomware": "Unknown",
+      "cwes": [
+       "CWE-290"
+      ],
+      "dueDate": "2027-01-02",
+      "requiredAction": "Apply mitigations in accordance with vendor instructions, ensuring compliance with CISA’s BOD 26-04 Prioritizing Security Updates Based on Risk (see URL in…",
+      "shortDescription": "Trellix HX Console contains an authentication bypass by spoofing vulnerability caused by improper Host header validation. An unauthenticated remote attacker can inject a crafted Host header to bypass authentication and…",
+      "advisories": [
+       "https://www.trellix.com/trust/security-update-for-trellix-hx-appliances/",
+       "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk"
+      ]
+     }
+    ]
+   }
   }
  ],
  "current_reading": {
@@ -4539,41 +4665,33 @@
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
   "source_time": "2026-12-31T16:00:17.783Z",
-  "fetched_at": "2027-01-01T07:03:02.479Z",
+  "fetched_at": "2027-01-01T17:20:16.738Z",
   "record_timezone": "Asia/Seoul",
-  "record_date": "2027-01-01"
+  "record_date": "2027-01-02"
  },
  "status": {
   "freshness": "fresh",
   "error_code": "none"
  },
- "last_delta": 1,
+ "last_delta": 0,
  "last_comparison": {
   "state": "comparable",
-  "direction": "increase",
-  "magnitude": 1,
-  "signed": 1,
+  "direction": "unchanged",
+  "magnitude": 0,
+  "signed": 0,
   "unit": "건",
-  "previous_record_date": "2026-12-31"
+  "previous_record_date": "2027-01-01"
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2027-01-01T07:03:02.479Z",
+  "at": "2027-01-01T17:20:16.738Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 55,
+ "sequence": 56,
  "attempts": [
-  {
-   "at": "2026-12-13T01:08:09.625Z",
-   "outcome": "success",
-   "error_code": "none",
-   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "record_date": "2026-12-13",
-   "value": 1826
-  },
   {
    "at": "2026-12-13T13:32:44.640Z",
    "outcome": "success",
@@ -4884,6 +5002,14 @@
    "error_code": "none",
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
    "record_date": "2027-01-01",
+   "value": 1883
+  },
+  {
+   "at": "2027-01-01T17:20:16.738Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2027-01-02",
    "value": 1883
   }
  ],
