@@ -4538,8 +4538,8 @@
    "normalized_value": 1883,
    "unit": "건",
    "first_fetched_at": "2027-01-01T17:20:16.738Z",
-   "last_fetched_at": "2027-01-01T17:20:16.738Z",
-   "update_count": 1,
+   "last_fetched_at": "2027-01-02T06:33:05.247Z",
+   "update_count": 2,
    "reading": {
     "signal_id": "cisa-kev-count",
     "normalized_value": 1883,
@@ -4547,7 +4547,7 @@
     "source_name": "CISA KEV 카탈로그 (cisa.gov)",
     "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "source_time": "2026-12-31T16:00:17.783Z",
-    "fetched_at": "2027-01-01T17:20:16.738Z",
+    "fetched_at": "2027-01-02T06:33:05.247Z",
     "record_timezone": "Asia/Seoul",
     "record_date": "2027-01-02"
    },
@@ -4665,7 +4665,7 @@
   "source_name": "CISA KEV 카탈로그 (cisa.gov)",
   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
   "source_time": "2026-12-31T16:00:17.783Z",
-  "fetched_at": "2027-01-01T17:20:16.738Z",
+  "fetched_at": "2027-01-02T06:33:05.247Z",
   "record_timezone": "Asia/Seoul",
   "record_date": "2027-01-02"
  },
@@ -4684,22 +4684,14 @@
  },
  "last_run": {
   "fixture_id": null,
-  "at": "2027-01-01T17:20:16.738Z",
+  "at": "2027-01-02T06:33:05.247Z",
   "outcome": "success",
   "error_code": "none",
   "retry_after_seconds": null,
   "detail": null
  },
- "sequence": 56,
+ "sequence": 57,
  "attempts": [
-  {
-   "at": "2026-12-13T13:32:44.640Z",
-   "outcome": "success",
-   "error_code": "none",
-   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-   "record_date": "2026-12-13",
-   "value": 1826
-  },
   {
    "at": "2026-12-14T00:50:52.617Z",
    "outcome": "success",
@@ -5006,6 +4998,14 @@
   },
   {
    "at": "2027-01-01T17:20:16.738Z",
+   "outcome": "success",
+   "error_code": "none",
+   "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+   "record_date": "2027-01-02",
+   "value": 1883
+  },
+  {
+   "at": "2027-01-02T06:33:05.247Z",
    "outcome": "success",
    "error_code": "none",
    "source_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
